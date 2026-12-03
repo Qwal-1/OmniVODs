@@ -1,20 +1,22 @@
-# Stage 1: Build React + TypeScript frontend
-FROM node:22-alpine AS web-builder
+# Stage 1: Build React + TypeScript frontend natively on build host
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web-builder
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json* ./
 RUN npm install
 COPY web/ ./
 RUN npm run build
 
-# Stage 2: Build static Go binary
-FROM golang:1.23-alpine AS go-builder
+# Stage 2: Cross-compile static Go binary natively on build host
+FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS go-builder
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 WORKDIR /src
 COPY go.mod go.sum* ./
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
-RUN go mod tidy && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/omnivods ./cmd/server
+RUN go mod tidy && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/omnivods ./cmd/server
 
-# Stage 3: Minimal stateless non-root runtime
+# Stage 3: Minimal stateless non-root runtime (target platform)
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata && \
     addgroup -g 1000 -S omnivods && \
