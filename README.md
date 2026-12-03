@@ -1,6 +1,12 @@
-# OmniVODs
+<p align="center">
+  <img src="web/public/favicon.svg" alt="OmniVODs logo" width="84" height="84" />
+</p>
 
-Self-hostable Destiny VOD library and synchronized `destiny.gg` (DGG) chat replay player built with Go, React, TypeScript, Tailwind CSS, and PostgreSQL.
+<h1 align="center">OmniVODs</h1>
+
+<p align="center">
+  Self-hostable Destiny VOD library and synchronized <code>destiny.gg</code> (DGG) chat replay player built with Go, React, TypeScript, Tailwind CSS, and PostgreSQL.
+</p>
 
 ## Features
 
