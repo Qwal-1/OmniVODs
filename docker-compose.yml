@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-omnivods}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-omnivods}
+      POSTGRES_DB: ${POSTGRES_DB:-omnivods}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-omnivods} -d ${POSTGRES_DB:-omnivods}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  omnivods:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      LISTEN_ADDR: ":8080"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-omnivods}:${POSTGRES_PASSWORD:-omnivods}@postgres:5432/${POSTGRES_DB:-omnivods}?sslmode=disable"
+      LWOD_DRIVE_FOLDER_ID: "${LWOD_DRIVE_FOLDER_ID:-1aRv251i5bZIk223SDssmdvksKvrEYHdK}"
+      YOUTUBE_CHANNEL_ID: "${YOUTUBE_CHANNEL_ID:-UClt_id2lCH-wIFjiMWSMCWA}"
+      KICK_CHANNEL: "${KICK_CHANNEL:-destiny}"
+      CHAT_PROVIDER: "${CHAT_PROVIDER:-polecat}"
+      POLECAT_BASE_URL: "${POLECAT_BASE_URL:-https://polecat.me/api}"
+      SYNC_INTERVAL: "${SYNC_INTERVAL:-30m}"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

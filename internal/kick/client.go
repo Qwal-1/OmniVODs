@@ -1,0 +1,219 @@
+package kick
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Qwal-1/omnivods/internal/db"
+)
+
+const defaultUA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+type channelInfoResp struct {
+	ID   int64  `json:"id"`
+	Slug string `json:"slug"`
+}
+
+type v1VideosResp struct {
+	Data []struct {
+		ID        string `json:"id"`
+		Title     string `json:"title"`
+		StartTime string `json:"start_time"`
+		Duration  int    `json:"duration"` // seconds
+		Status    string `json:"status"`
+		Thumbnail struct {
+			Src string `json:"src"`
+		} `json:"thumbnail"`
+	} `json:"data"`
+}
+
+type playbackResp struct {
+	PlaybackURL struct {
+		VOD string `json:"vod"`
+	} `json:"playback_url"`
+	Data *struct {
+		Type    string `json:"type"`
+		Details string `json:"details"`
+	} `json:"data"`
+}
+
+func FetchChannelVODs(ctx context.Context, client *http.Client, channel string) ([]db.KickVOD, error) {
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+
+	channelID, err := fetchChannelID(ctx, client, channel)
+	if err != nil {
+		return nil, err
+	}
+
+	endpoint := fmt.Sprintf("https://web.kick.com/api/v1/channels/%d/videos", channelID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", defaultUA)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetch kick v1 videos: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("kick v1 videos returned status %d", resp.StatusCode)
+	}
+
+	var payload v1VideosResp
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return nil, fmt.Errorf("decode kick v1 videos: %w", err)
+	}
+
+	out := make([]db.KickVOD, 0, len(payload.Data))
+	for _, it := range payload.Data {
+		uuid := strings.TrimSpace(it.ID)
+		if uuid == "" {
+			continue
+		}
+		startMs := parseKickTime(it.StartTime)
+		if startMs == 0 {
+			continue
+		}
+		out = append(out, db.KickVOD{
+			UUID:         uuid,
+			Slug:         channel,
+			Title:        strings.TrimSpace(it.Title),
+			StartMs:      startMs,
+			DurationSec:  it.Duration,
+			ThumbnailURL: it.Thumbnail.Src,
+		})
+	}
+	return out, nil
+}
+
+// FetchPlaybackURL requests a fresh signed HLS (.m3u8) manifest URL for a Kick v1 VOD UUID.
+func FetchPlaybackURL(ctx context.Context, client *http.Client, uuid string) (string, error) {
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	endpoint := fmt.Sprintf("https://web.kick.com/api/v1/stream/%s/playback", url.PathEscape(uuid))
+	body := []byte(`{"video_player":{"player":{}},"video_session":{},"user_session":{"non_personalised_ads":true}}`)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", defaultUA)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("fetch kick playback: %w", err)
+	}
+	defer resp.Body.Close()
+
+	var payload playbackResp
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return "", fmt.Errorf("decode kick playback: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		if payload.Data != nil && payload.Data.Details != "" {
+			return "", fmt.Errorf("kick playback error (%d): %s", resp.StatusCode, payload.Data.Details)
+		}
+		return "", fmt.Errorf("kick playback returned status %d", resp.StatusCode)
+	}
+	if payload.PlaybackURL.VOD == "" {
+		return "", fmt.Errorf("kick playback response contained no VOD m3u8 URL")
+	}
+	return payload.PlaybackURL.VOD, nil
+}
+
+// FetchMasterManifest resolves the signed playback URL for a Kick VOD and fetches its ~2KB
+// master HLS manifest so browsers on LAN IPs / custom domains avoid web.kick.com CORS blocks.
+// All variant playlists and video segments inside the manifest are served from CloudFront/stream.kick.com
+// with Access-Control-Allow-Origin: *.
+func FetchMasterManifest(ctx context.Context, client *http.Client, uuid string) ([]byte, error) {
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	playbackURL, err := FetchPlaybackURL(ctx, client, uuid)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, playbackURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", defaultUA)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetch kick manifest: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("kick manifest returned status %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	if err != nil {
+		return nil, fmt.Errorf("read kick manifest: %w", err)
+	}
+	return data, nil
+}
+
+func fetchChannelID(ctx context.Context, client *http.Client, channel string) (int64, error) {
+	if id, err := strconv.ParseInt(channel, 10, 64); err == nil && id > 0 {
+		return id, nil
+	}
+	endpoint := fmt.Sprintf("https://kick.com/api/v2/channels/%s", url.PathEscape(channel))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("User-Agent", defaultUA)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("fetch kick channel %s: %w", channel, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("kick channel %s returned status %d", channel, resp.StatusCode)
+	}
+	var info channelInfoResp
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return 0, fmt.Errorf("decode kick channel: %w", err)
+	}
+	if info.ID <= 0 {
+		return 0, fmt.Errorf("kick channel %s had no numeric id", channel)
+	}
+	return info.ID, nil
+}
+
+func parseKickTime(raw string) int64 {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0
+	}
+	layouts := []string{
+		time.RFC3339,
+		"2006-01-02 15:04:05",
+		"2006-01-02T15:04:05.000000Z",
+	}
+	for _, layout := range layouts {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t.UTC().UnixMilli()
+		}
+	}
+	return 0
+}

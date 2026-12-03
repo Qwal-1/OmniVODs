@@ -1,0 +1,59 @@
+# OmniVODs
+
+Self-hostable Destiny VOD library and synchronized `destiny.gg` (DGG) chat replay player built with Go, React, TypeScript, Tailwind CSS, and PostgreSQL.
+
+## Features
+
+- **Unified VOD Library**: Indexes OmniBased YouTube VODs (via public RSS), Kick VODs (with native HLS playback & quality/speed controls), and community **Last Week on Destiny (LWOD)** chapter timestamps.
+- **Automatic LWOD Discovery**: Automatically resolves the current week's LWOD Google Sheet tab from the LWOD Google Drive archive on periodic sync, and searches older weeks on demand when opening a VOD without chapters.
+- **Direct LWOD Deep Links**: Opens the exact monthly sheet, weekly tab, and row for each VOD.
+- **Synchronized DGG Chat Replay**:
+  - Official DGG emotes (animated sprites & CSS variants), flairs, combo collapsing, and greentext.
+  - Click any chatter's name to highlight all their messages; click a mentioned name inside a message to highlight both participants and follow conversations.
+  - **Sync by chat message**: Search for a message seen on screen to snap chat sync to that exact moment (+ configurable delay).
+  - Live delay nudge controls, toggleable timestamps, and configurable visible line count.
+  - Plug-and-play `chat.Provider` backend (currently backed by `polecat.me` with 1-hour PostgreSQL caching).
+- **Custom Players**: Native `hls.js` Kick player with chapter-segmented seekbar + hover tooltips, plus an opt-in **Custom Player (Beta)** overlay for YouTube VODs.
+- **Resume Watch Progress**: Automatically saves and resumes playback position in PostgreSQL.
+- **Stateless Container**: All state lives in PostgreSQL; runs as non-root (`UID 1000`) with a built-in `/api/health` check for Kubernetes / TrueCharts.
+
+## Quick Start (Docker Compose)
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+```
+
+Open `http://localhost:8080`.
+
+## Environment Variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `LISTEN_ADDR` | `:8080` | HTTP listen address |
+| `STATIC_DIR` | `./web/dist` | Path to built frontend assets |
+| `DATABASE_URL` | *(required unless `PG*` set)* | PostgreSQL connection string (or use `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGSSLMODE`) |
+| `LWOD_DRIVE_FOLDER_ID` | `1aRv251i5bZIk223SDssmdvksKvrEYHdK` | Root LWOD Google Drive archive folder for automatic weekly sheet discovery |
+| `SHEETS_CONFIG` | *(empty)* | Optional JSON array `[{"id":"...","gid":"...","label":"..."}]` of extra Google Sheets to sync |
+| `YOUTUBE_CHANNEL_ID` | `UClt_id2lCH-wIFjiMWSMCWA` | YouTube channel ID for public RSS sync (`@OmniBased`) |
+| `KICK_CHANNEL` | `destiny` | Kick channel slug for VOD metadata & HLS playback |
+| `CHAT_PROVIDER` | `polecat` | Chat log provider implementation |
+| `POLECAT_BASE_URL` | `https://polecat.me/api` | Base URL for the Polecat daylogs API |
+| `SYNC_INTERVAL` | `30m` | Background sync interval (`0` disables periodic sync) |
+
+## Deployment & Access Note
+
+> **Note on authentication / multi-user access:**
+> OmniVODs is currently designed as a **single-user / private self-hosted app**. Endpoints that mutate state — including watch progress (`PATCH /api/vods/{id}/progress`), chat sync overrides (`PATCH /api/vods/{id}/sync`), custom VOD creation (`POST /api/vods/custom`), and manual sync triggers (`POST /api/sync`) — are **unauthenticated** and shared globally.
+>
+> For private deployments, run it on your LAN / Tailscale or behind an authenticating reverse proxy (e.g., Authelia, Authentik, or Cloudflare Access). If opening it publicly in the future, add authentication/per-user state or restrict write endpoints.
+
+## Development
+
+```bash
+# Backend tests
+go test -v ./...
+
+# Frontend dev server
+cd web && npm install && npm run dev
+```

@@ -1,0 +1,168 @@
+export interface Chapter {
+  id: number;
+  vodId: string;
+  startSec: number;
+  lengthLabel: string;
+  subject: string;
+  topic: string;
+  position: number;
+}
+
+export interface KickVOD {
+  uuid: string;
+  slug: string;
+  title: string;
+  startMs: number;
+  durationSec: number;
+  thumbnailUrl: string;
+  sourceUrl?: string;
+}
+
+export interface VOD {
+  id: string;
+  source: 'youtube' | 'kick';
+  externalId: string;
+  title: string;
+  date: string;
+  durationSec: number;
+  thumbnailUrl: string;
+  playbackUrl?: string;
+  sheetStartMs?: number;
+  kickStartMs?: number;
+  kickVodId?: string;
+  manualStartMs?: number;
+  manualOffsetSec: number;
+  watchedSec: number;
+  lastWatchedAt?: string;
+  sheetId?: string;
+  sheetGid?: string;
+  sheetRow?: number;
+  sheetUrl?: string;
+  chapterCount: number;
+  chatStartMs?: number;
+  startTimeSource: 'manual' | 'kick' | 'sheet' | 'none';
+}
+
+export interface VODListItem extends VOD {
+  matchedChapters?: Chapter[];
+  linkedKick?: KickVOD;
+}
+
+export interface VODDetail extends VOD {
+  chapters: Chapter[];
+  linkedKick?: KickVOD;
+}
+
+export interface ChatMessage {
+  id: number;
+  timestamp: number;
+  nick: string;
+  flairs: string;
+  text: string;
+}
+
+export interface DggEmote {
+  prefix: string;
+  image: { url: string; width: number; height: number }[];
+}
+
+export interface DggFlair {
+  label: string;
+  name: string;
+  priority: number;
+  color: string;
+  hidden?: boolean;
+  image?: { url: string; width: number; height: number }[];
+}
+
+async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(text || `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  listVODs(params: { q?: string; source?: string; limit?: number; offset?: number } = {}) {
+    const sp = new URLSearchParams();
+    if (params.q) sp.set('q', params.q);
+    if (params.source) sp.set('source', params.source);
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.offset) sp.set('offset', String(params.offset));
+    return fetchJSON<{ items: VODListItem[]; total: number }>(`/api/vods?${sp.toString()}`);
+  },
+
+  getVOD(id: string) {
+    return fetchJSON<VODDetail>(`/api/vods/${encodeURIComponent(id)}`);
+  },
+
+  updateVODSync(
+    id: string,
+    payload: { manualOffsetSec?: number; manualStartMs?: number; clearManual?: boolean }
+  ) {
+    return fetchJSON<VODDetail>(`/api/vods/${encodeURIComponent(id)}/sync`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateVODProgress(id: string, watchedSec: number, durationSec?: number) {
+    return fetch(`/api/vods/${encodeURIComponent(id)}/progress`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({
+        watchedSec: Math.floor(watchedSec),
+        durationSec: durationSec ? Math.floor(durationSec) : 0,
+      }),
+    }).catch(() => undefined);
+  },
+
+  createCustomVOD(payload: { url: string; title?: string; startMs?: number; playbackUrl?: string }) {
+    return fetchJSON<VODDetail>('/api/vods/custom', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getChat(startMs: number, endMs: number, limit = 5000) {
+    const sp = new URLSearchParams({
+      startMs: String(Math.floor(startMs)),
+      endMs: String(Math.floor(endMs)),
+      limit: String(limit),
+    });
+    return fetchJSON<{ messages: ChatMessage[] }>(`/api/chat?${sp.toString()}`);
+  },
+
+  searchChat(params: { q: string; nick?: string; aroundMs?: number; date?: string }) {
+    const sp = new URLSearchParams({ q: params.q });
+    if (params.nick) sp.set('nick', params.nick);
+    if (params.aroundMs && params.aroundMs > 0) sp.set('aroundMs', String(Math.floor(params.aroundMs)));
+    if (params.date) sp.set('date', params.date);
+    return fetchJSON<{ messages: ChatMessage[] }>(`/api/chat/search?${sp.toString()}`);
+  },
+
+  getEmotes() {
+    return fetchJSON<DggEmote[]>('/api/dgg/emotes');
+  },
+
+  getFlairs() {
+    return fetchJSON<DggFlair[]>('/api/dgg/flairs');
+  },
+
+  getKickPlayback(uuid: string) {
+    return fetchJSON<{ playbackUrl: string }>(`/api/kick/${encodeURIComponent(uuid)}/playback`);
+  },
+
+  triggerSync(target: 'all' | 'sheets' | 'youtube' | 'kick' | 'assets' = 'all') {
+    return fetchJSON<{
+      target: string;
+      stats: { sheetsVods: number; youtubeVods: number; kickVods: number; matched: number };
+      warning?: string;
+    }>(`/api/sync?target=${encodeURIComponent(target)}`, { method: 'POST' });
+  },
+};

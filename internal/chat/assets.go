@@ -1,0 +1,109 @@
+package chat
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"sync"
+	"time"
+)
+
+const (
+	dggEmotesURL = "https://cdn.destiny.gg/emotes/emotes.json"
+	dggFlairsURL = "https://cdn.destiny.gg/flairs/flairs.json"
+)
+
+type AssetsCache struct {
+	client *http.Client
+	ttl    time.Duration
+
+	mu           sync.RWMutex
+	emotesRaw    []byte
+	emotesExpiry time.Time
+	flairsRaw    []byte
+	flairsExpiry time.Time
+}
+
+func NewAssetsCache() *AssetsCache {
+	return &AssetsCache{
+		client: &http.Client{Timeout: 15 * time.Second},
+		ttl:    12 * time.Hour,
+	}
+}
+
+func (a *AssetsCache) Emotes(ctx context.Context) ([]byte, error) {
+	a.mu.RLock()
+	if len(a.emotesRaw) > 0 && time.Now().Before(a.emotesExpiry) {
+		data := a.emotesRaw
+		a.mu.RUnlock()
+		return data, nil
+	}
+	a.mu.RUnlock()
+
+	data, err := a.fetch(ctx, dggEmotesURL)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	a.emotesRaw = data
+	a.emotesExpiry = time.Now().Add(a.ttl)
+	a.mu.Unlock()
+	return data, nil
+}
+
+func (a *AssetsCache) Flairs(ctx context.Context) ([]byte, error) {
+	a.mu.RLock()
+	if len(a.flairsRaw) > 0 && time.Now().Before(a.flairsExpiry) {
+		data := a.flairsRaw
+		a.mu.RUnlock()
+		return data, nil
+	}
+	a.mu.RUnlock()
+
+	data, err := a.fetch(ctx, dggFlairsURL)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	a.flairsRaw = data
+	a.flairsExpiry = time.Now().Add(a.ttl)
+	a.mu.Unlock()
+	return data, nil
+}
+
+func (a *AssetsCache) Refresh(ctx context.Context) error {
+	emotes, err1 := a.fetch(ctx, dggEmotesURL)
+	flairs, err2 := a.fetch(ctx, dggFlairsURL)
+	a.mu.Lock()
+	if err1 == nil {
+		a.emotesRaw = emotes
+		a.emotesExpiry = time.Now().Add(a.ttl)
+	}
+	if err2 == nil {
+		a.flairsRaw = flairs
+		a.flairsExpiry = time.Now().Add(a.ttl)
+	}
+	a.mu.Unlock()
+	if err1 != nil {
+		return err1
+	}
+	return err2
+}
+
+func (a *AssetsCache) fetch(ctx context.Context, url string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "omnivods/1.0")
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetch %s: %w", url, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("fetch %s returned %d", url, resp.StatusCode)
+	}
+	return io.ReadAll(resp.Body)
+}

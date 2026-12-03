@@ -1,0 +1,127 @@
+package chat
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/Qwal-1/omnivods/internal/db"
+)
+
+const cacheBucketMs = int64(60 * time.Minute / time.Millisecond)
+
+// Service coordinates cached PostgreSQL reads with the plug-and-play Provider.
+type Service struct {
+	store    db.Store
+	provider Provider
+
+	locksMu sync.Mutex
+	locks   map[string]*sync.Mutex
+}
+
+func NewService(store db.Store, provider Provider) *Service {
+	return &Service{
+		store:    store,
+		provider: provider,
+		locks:    make(map[string]*sync.Mutex),
+	}
+}
+
+func (s *Service) GetMessages(ctx context.Context, startMs, endMs int64, limit int) ([]db.ChatMessage, error) {
+	if endMs < startMs {
+		return []db.ChatMessage{}, nil
+	}
+	// Cap single request span to 60 minutes to prevent abuse.
+	const maxSpanMs = int64(60 * time.Minute / time.Millisecond)
+	if endMs-startMs > maxSpanMs {
+		endMs = startMs + maxSpanMs
+	}
+
+	firstBucket := (startMs / cacheBucketMs) * cacheBucketMs
+	lastBucket := (endMs / cacheBucketMs) * cacheBucketMs
+
+	for b := firstBucket; b <= lastBucket; b += cacheBucketMs {
+		if err := s.ensureBucketCached(ctx, b, b+cacheBucketMs-1); err != nil {
+			return nil, err
+		}
+	}
+
+	return s.store.GetChatMessages(ctx, startMs, endMs, limit)
+}
+
+func (s *Service) SearchMessages(ctx context.Context, startMs, endMs int64, query, nick string, aroundMs int64, fetchMissing bool, limit int) ([]db.ChatMessage, error) {
+	if endMs < startMs {
+		return []db.ChatMessage{}, nil
+	}
+	if fetchMissing {
+		// Cap live-fetching during search to at most 2 hours to stay gentle on upstream logs.
+		const maxFetchSpanMs = int64(2 * time.Hour / time.Millisecond)
+		fStart, fEnd := startMs, endMs
+		if fEnd-fStart > maxFetchSpanMs {
+			mid := aroundMs
+			if mid < fStart || mid > fEnd {
+				mid = (fStart + fEnd) / 2
+			}
+			fStart = mid - maxFetchSpanMs/2
+			fEnd = mid + maxFetchSpanMs/2
+		}
+		firstBucket := (fStart / cacheBucketMs) * cacheBucketMs
+		lastBucket := (fEnd / cacheBucketMs) * cacheBucketMs
+		for b := firstBucket; b <= lastBucket; b += cacheBucketMs {
+			if err := s.ensureBucketCached(ctx, b, b+cacheBucketMs-1); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return s.store.SearchChatMessages(ctx, startMs, endMs, query, nick, aroundMs, limit)
+}
+
+func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) error {
+	key := fmt.Sprintf("%s:1h:%d", s.provider.Name(), bStart)
+
+	cached, err := s.store.HasCachedChatWindow(ctx, key)
+	if err != nil {
+		return err
+	}
+	if cached {
+		return nil
+	}
+
+	mu := s.bucketLock(key)
+	mu.Lock()
+	defer mu.Unlock()
+
+	// Re-check after acquiring per-bucket lock.
+	cached, err = s.store.HasCachedChatWindow(ctx, key)
+	if err != nil {
+		return err
+	}
+	if cached {
+		return nil
+	}
+
+	msgs, err := s.provider.FetchRange(ctx, bStart, bEnd)
+	if err != nil {
+		return err
+	}
+
+	// For recent/in-progress buckets, skip marking permanently complete in cache
+	// and fall back to a direct fetch below.
+	if bEnd > time.Now().UTC().Add(-2*time.Minute).UnixMilli() {
+		return nil
+	}
+
+	return s.store.SaveChatMessages(ctx, key, bStart, bEnd, msgs)
+}
+
+func (s *Service) bucketLock(key string) *sync.Mutex {
+	s.locksMu.Lock()
+	defer s.locksMu.Unlock()
+	if mu, ok := s.locks[key]; ok {
+		return mu
+	}
+	mu := &sync.Mutex{}
+	s.locks[key] = mu
+	return mu
+}
