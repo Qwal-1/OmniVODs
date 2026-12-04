@@ -37,12 +37,22 @@ type v1VideosResp struct {
 
 type playbackResp struct {
 	PlaybackURL struct {
-		VOD string `json:"vod"`
+		VOD       string `json:"vod"`
+		Thumbnail string `json:"thumbnail"`
 	} `json:"playback_url"`
+	VideoSession *struct {
+		VideoDuration int `json:"video_duration"`
+	} `json:"video_session"`
 	Data *struct {
 		Type    string `json:"type"`
 		Details string `json:"details"`
 	} `json:"data"`
+}
+
+type PlaybackInfo struct {
+	PlaybackURL       string `json:"playbackUrl"`
+	ThumbnailTemplate string `json:"thumbnailTemplate,omitempty"`
+	DurationSec       int    `json:"durationSec,omitempty"`
 }
 
 func FetchChannelVODs(ctx context.Context, client *http.Client, channel string) ([]db.KickVOD, error) {
@@ -100,8 +110,9 @@ func FetchChannelVODs(ctx context.Context, client *http.Client, channel string) 
 	return out, nil
 }
 
-// FetchPlaybackURL requests a fresh signed HLS (.m3u8) manifest URL for a Kick v1 VOD UUID.
-func FetchPlaybackURL(ctx context.Context, client *http.Client, uuid string) (string, error) {
+// FetchPlaybackInfo requests a fresh signed HLS (.m3u8) manifest URL and sprite-sheet
+// thumbnail template for a Kick v1 VOD UUID.
+func FetchPlaybackInfo(ctx context.Context, client *http.Client, uuid string) (*PlaybackInfo, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}
 	}
@@ -110,7 +121,7 @@ func FetchPlaybackURL(ctx context.Context, client *http.Client, uuid string) (st
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	req.Header.Set("User-Agent", defaultUA)
 	req.Header.Set("Content-Type", "application/json")
@@ -118,24 +129,40 @@ func FetchPlaybackURL(ctx context.Context, client *http.Client, uuid string) (st
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("fetch kick playback: %w", err)
+		return nil, fmt.Errorf("fetch kick playback: %w", err)
 	}
 	defer resp.Body.Close()
 
 	var payload playbackResp
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return "", fmt.Errorf("decode kick playback: %w", err)
+		return nil, fmt.Errorf("decode kick playback: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		if payload.Data != nil && payload.Data.Details != "" {
-			return "", fmt.Errorf("kick playback error (%d): %s", resp.StatusCode, payload.Data.Details)
+			return nil, fmt.Errorf("kick playback error (%d): %s", resp.StatusCode, payload.Data.Details)
 		}
-		return "", fmt.Errorf("kick playback returned status %d", resp.StatusCode)
+		return nil, fmt.Errorf("kick playback returned status %d", resp.StatusCode)
 	}
 	if payload.PlaybackURL.VOD == "" {
-		return "", fmt.Errorf("kick playback response contained no VOD m3u8 URL")
+		return nil, fmt.Errorf("kick playback response contained no VOD m3u8 URL")
 	}
-	return payload.PlaybackURL.VOD, nil
+	info := &PlaybackInfo{
+		PlaybackURL:       payload.PlaybackURL.VOD,
+		ThumbnailTemplate: strings.TrimSpace(payload.PlaybackURL.Thumbnail),
+	}
+	if payload.VideoSession != nil && payload.VideoSession.VideoDuration > 0 {
+		info.DurationSec = payload.VideoSession.VideoDuration
+	}
+	return info, nil
+}
+
+// FetchPlaybackURL requests a fresh signed HLS (.m3u8) manifest URL for a Kick v1 VOD UUID.
+func FetchPlaybackURL(ctx context.Context, client *http.Client, uuid string) (string, error) {
+	info, err := FetchPlaybackInfo(ctx, client, uuid)
+	if err != nil {
+		return "", err
+	}
+	return info.PlaybackURL, nil
 }
 
 // FetchMasterManifest resolves the signed playback URL for a Kick VOD and fetches its ~2KB

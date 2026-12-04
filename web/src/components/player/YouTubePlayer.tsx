@@ -1,8 +1,9 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Check, Gauge, Maximize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Check, Gauge, Maximize, Pause, Play, Subtitles, Volume2, VolumeX } from 'lucide-react';
 import type { Chapter } from '../../api/client';
-import { formatHMS, subjectColor } from '../../lib/format';
+import { formatHMS } from '../../lib/format';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
+import { SeekbarTooltip } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
 
 declare global {
@@ -16,6 +17,7 @@ declare global {
           events?: {
             onReady?: (e: { target: YTPlayerInstance }) => void;
             onStateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
+            onApiChange?: (e: { target: YTPlayerInstance }) => void;
           };
         }
       ) => YTPlayerInstance;
@@ -41,15 +43,77 @@ interface YTPlayerInstance {
   setPlaybackRate?: (rate: number) => void;
   getPlaybackRate?: () => number;
   getAvailablePlaybackRates?: () => number[];
+  loadModule?: (module: string) => void;
+  unloadModule?: (module: string) => void;
+  getOption?: (module: string, option: string) => unknown;
+  setOption?: (module: string, option: string, value: unknown) => void;
   destroy: () => void;
 }
 
 interface YouTubePlayerProps extends PlayerProps {
   chapters?: Chapter[];
   customControls?: boolean;
+  thumbnailTemplate?: string;
+  thumbnailDurationSec?: number;
+}
+
+interface YouTubeCaptionTrack {
+  key: string;
+  label: string;
+  lang: string;
+  raw: Record<string, unknown>;
 }
 
 const DEFAULT_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+const FALLBACK_YOUTUBE_TRACKS: YouTubeCaptionTrack[] = [
+  { key: 'en', label: 'English', lang: 'en', raw: { languageCode: 'en' } },
+  {
+    key: 'en->de',
+    label: 'German (auto-translate)',
+    lang: 'de',
+    raw: { languageCode: 'en', translationLanguage: { languageCode: 'de' } },
+  },
+  {
+    key: 'en->es',
+    label: 'Spanish (auto-translate)',
+    lang: 'es',
+    raw: { languageCode: 'en', translationLanguage: { languageCode: 'es' } },
+  },
+  {
+    key: 'en->fr',
+    label: 'French (auto-translate)',
+    lang: 'fr',
+    raw: { languageCode: 'en', translationLanguage: { languageCode: 'fr' } },
+  },
+  {
+    key: 'en->pt',
+    label: 'Portuguese (auto-translate)',
+    lang: 'pt',
+    raw: { languageCode: 'en', translationLanguage: { languageCode: 'pt' } },
+  },
+];
+
+function parseYouTubeTracks(rawList: unknown): YouTubeCaptionTrack[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: YouTubeCaptionTrack[] = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const item = rawList[i];
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const lang = typeof rec.languageCode === 'string' ? rec.languageCode : '';
+    const displayName =
+      (typeof rec.displayName === 'string' && rec.displayName) ||
+      (typeof rec.languageName === 'string' && rec.languageName) ||
+      lang ||
+      `Track ${i + 1}`;
+    const vssId = typeof rec.vss_id === 'string' ? rec.vss_id : '';
+    const kind = typeof rec.kind === 'string' ? rec.kind : '';
+    const key = vssId || `${lang}:${kind}:${i}`;
+    out.push({ key, label: displayName, lang: lang.toLowerCase(), raw: rec });
+  }
+  return out;
+}
 
 let ytApiPromise: Promise<void> | null = null;
 
@@ -70,7 +134,16 @@ function loadYouTubeAPI(): Promise<void> {
 }
 
 export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(function YouTubePlayer(
-  { externalId, initialTimeSec = 0, chapters = [], customControls = false, onTimeUpdate, onDuration },
+  {
+    externalId,
+    initialTimeSec = 0,
+    chapters = [],
+    customControls = false,
+    thumbnailTemplate,
+    thumbnailDurationSec,
+    onTimeUpdate,
+    onDuration,
+  },
   ref
 ) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -91,7 +164,11 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   const [duration, setDuration] = useState(0);
   const [rate, setRate] = useState(1);
   const [speedOptions, setSpeedOptions] = useState<number[]>(DEFAULT_SPEED_OPTIONS);
-  const [openMenu, setOpenMenu] = useState<'speed' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'speed' | 'subtitles' | null>(null);
+  const [captionTracks, setCaptionTracks] = useState<YouTubeCaptionTrack[]>([]);
+  const [selectedCaptionKey, setSelectedCaptionKey] = useState<string>(''); // '' = Off
+  const selectedCaptionRef = useRef<string>('');
+  const lastCaptionKeyRef = useRef<string>('');
   const [hoverPct, setHoverPct] = useState<number | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimerRef = useRef<number | null>(null);
@@ -131,6 +208,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
         playerVars.disablekb = 1;
         playerVars.fs = 0;
         playerVars.iv_load_policy = 3;
+        playerVars.cc_load_policy = 0;
       }
 
       const player = new window.YT.Player(mount, {
@@ -161,11 +239,19 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
               setCurrentTime(initialTimeSec);
               timeCbRef.current(initialTimeSec, false);
             }
+            if (customControls && !selectedCaptionRef.current) {
+              e.target.setOption?.('captions', 'track', {});
+              e.target.unloadModule?.('captions');
+            }
           },
           onStateChange: (e) => {
             if (cancelled) return;
             const isPlaying = e.data === 1;
             setPlaying(isPlaying);
+            if (isPlaying && customControls && !selectedCaptionRef.current) {
+              e.target.setOption?.('captions', 'track', {});
+              e.target.unloadModule?.('captions');
+            }
             const cur = e.target.getCurrentTime?.() ?? 0;
             setCurrentTime(cur);
             timeCbRef.current(cur, isPlaying);
@@ -173,6 +259,21 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
             if (dur > 0) {
               setDuration(dur);
               durCbRef.current?.(dur);
+            }
+          },
+          onApiChange: (e) => {
+            if (cancelled) return;
+            const list =
+              parseYouTubeTracks(e.target.getOption?.('captions', 'tracklist')) ||
+              [];
+            if (list.length > 0) {
+              setCaptionTracks(list);
+            } else {
+              const ccList = parseYouTubeTracks(e.target.getOption?.('cc', 'tracklist'));
+              if (ccList.length > 0) setCaptionTracks(ccList);
+            }
+            if (customControls && !selectedCaptionRef.current) {
+              e.target.setOption?.('captions', 'track', {});
             }
           },
         },
@@ -246,6 +347,105 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     }
   }, []);
 
+  const refreshCaptionTracks = useCallback(() => {
+    const p = playerRef.current;
+    if (!p) return [];
+    let parsed = parseYouTubeTracks(p.getOption?.('captions', 'tracklist'));
+    if (parsed.length === 0) {
+      parsed = parseYouTubeTracks(p.getOption?.('cc', 'tracklist'));
+    }
+    if (parsed.length > 0) {
+      setCaptionTracks(parsed);
+    }
+    return parsed;
+  }, []);
+
+  const selectCaptionTrack = useCallback((track: YouTubeCaptionTrack | null) => {
+    const p = playerRef.current;
+    if (!track) {
+      selectedCaptionRef.current = '';
+      setSelectedCaptionKey('');
+      if (p) {
+        p.setOption?.('captions', 'track', {});
+        p.unloadModule?.('captions');
+      }
+      setOpenMenu(null);
+      return;
+    }
+
+    selectedCaptionRef.current = track.key;
+    lastCaptionKeyRef.current = track.key;
+    setSelectedCaptionKey(track.key);
+    setOpenMenu(null);
+    if (!p) return;
+
+    const apply = () => {
+      if (selectedCaptionRef.current !== track.key || !playerRef.current) return;
+      playerRef.current.setOption?.('captions', 'track', track.raw);
+    };
+    p.loadModule?.('captions');
+    apply();
+    window.setTimeout(apply, 200);
+  }, []);
+
+  const openSubtitlesMenu = useCallback(() => {
+    setOpenMenu((prev) => {
+      const next = prev === 'subtitles' ? null : 'subtitles';
+      if (next === 'subtitles' && playerRef.current) {
+        const existing = refreshCaptionTracks();
+        if (existing.length === 0) {
+          playerRef.current.loadModule?.('captions');
+          if (!selectedCaptionRef.current) {
+            playerRef.current.setOption?.('captions', 'track', {});
+          }
+          window.setTimeout(() => {
+            refreshCaptionTracks();
+            if (!selectedCaptionRef.current) {
+              playerRef.current?.setOption?.('captions', 'track', {});
+            }
+          }, 250);
+        }
+      }
+      return next;
+    });
+  }, [refreshCaptionTracks]);
+
+  const toggleCaptions = useCallback(() => {
+    const p = playerRef.current;
+    if (selectedCaptionRef.current) {
+      selectCaptionTrack(null);
+      return;
+    }
+    if (!p) return;
+
+    const pickAndEnable = () => {
+      const tracks = refreshCaptionTracks();
+      if (tracks.length > 0) {
+        const preferred =
+          tracks.find((t) => t.key === lastCaptionKeyRef.current) ||
+          tracks.find((t) => t.lang.startsWith('en')) ||
+          tracks[0];
+        selectCaptionTrack(preferred);
+      } else {
+        const fallback: YouTubeCaptionTrack = {
+          key: 'en',
+          label: 'English',
+          lang: 'en',
+          raw: { languageCode: 'en' },
+        };
+        selectCaptionTrack(fallback);
+      }
+    };
+
+    p.loadModule?.('captions');
+    const immediate = refreshCaptionTracks();
+    if (immediate.length > 0) {
+      pickAndEnable();
+    } else {
+      window.setTimeout(pickAndEnable, 200);
+    }
+  }, [refreshCaptionTracks, selectCaptionTrack]);
+
   const toggleFullscreen = useCallback(() => {
     if (!wrapperRef.current) return;
     if (document.fullscreenElement) {
@@ -308,6 +508,11 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
           toggleMute();
           bumpControlsVisibility();
           break;
+        case 'c':
+          e.preventDefault();
+          toggleCaptions();
+          bumpControlsVisibility();
+          break;
         case 'f':
           e.preventDefault();
           toggleFullscreen();
@@ -316,7 +521,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [customControls, togglePlay, toggleMute, toggleFullscreen, seekBy, bumpControlsVisibility]);
+  }, [customControls, togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, bumpControlsVisibility]);
 
   const seekFromClientX = useCallback(
     (clientX: number, commit: boolean) => {
@@ -427,36 +632,16 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
               }}
               className="relative py-2.5 mb-1 cursor-pointer group/bar"
             >
-              {/* Floating Chapter + Timestamp Tooltip */}
+              {/* Floating Thumbnail + Chapter + Timestamp Tooltip */}
               {hoverPct !== null && hoverTimeSec !== null && (
-                <div
-                  style={{
-                    left: `${Math.min(90, Math.max(10, hoverPct * 100))}%`,
-                  }}
-                  className="pointer-events-none absolute bottom-7 -translate-x-1/2 z-30 flex flex-col items-center"
-                >
-                  <div className="max-w-[260px] rounded-lg bg-[#111318]/95 border border-zinc-700/90 px-2.5 py-1.5 shadow-xl text-center backdrop-blur">
-                    {hoverChapter && (
-                      <div className="mb-1 space-y-0.5">
-                        {hoverChapter.subject && (
-                          <span
-                            className={`inline-block px-1.5 py-0 rounded border text-[10px] font-medium ${subjectColor(
-                              hoverChapter.subject
-                            )}`}
-                          >
-                            {hoverChapter.subject}
-                          </span>
-                        )}
-                        <p className="text-[11px] font-medium text-white leading-snug line-clamp-2">
-                          {hoverChapter.topic}
-                        </p>
-                      </div>
-                    )}
-                    <span className="font-mono text-[11px] text-zinc-200 font-semibold">
-                      {formatHMS(hoverTimeSec)}
-                    </span>
-                  </div>
-                </div>
+                <SeekbarTooltip
+                  hoverPct={hoverPct}
+                  hoverTimeSec={hoverTimeSec}
+                  duration={duration}
+                  hoverChapter={hoverChapter}
+                  thumbnailTemplate={thumbnailTemplate}
+                  thumbnailDurationSec={thumbnailDurationSec}
+                />
               )}
 
               {/* Track Background */}
@@ -551,6 +736,54 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
               </div>
 
               <div className="flex items-center gap-2 relative">
+                {/* Captions / Subtitles Dropdown */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={openSubtitlesMenu}
+                    className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors relative ${
+                      openMenu === 'subtitles' || selectedCaptionKey !== ''
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white/10 hover:bg-white/20 text-zinc-400 hover:text-zinc-200'
+                    }`}
+                    title={selectedCaptionKey ? 'Subtitles on (C to toggle)' : 'Subtitles off (C to toggle)'}
+                  >
+                    <Subtitles className="w-4 h-4" />
+                    {selectedCaptionKey !== '' && (
+                      <span className="absolute bottom-0.5 inset-x-1.5 h-[2px] rounded-full bg-[#FF0000]" />
+                    )}
+                  </button>
+
+                  {openMenu === 'subtitles' && (
+                    <div className="absolute right-0 bottom-9 z-40 w-44 max-h-60 overflow-y-auto rounded-lg bg-[#14161b]/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
+                      <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-500 font-semibold border-b border-zinc-800">
+                        Subtitles
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => selectCaptionTrack(null)}
+                        className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
+                      >
+                        <span>Off</span>
+                        {selectedCaptionKey === '' && <Check className="w-3.5 h-3.5 text-[#FF0000]" />}
+                      </button>
+                      {(captionTracks.length > 0 ? captionTracks : FALLBACK_YOUTUBE_TRACKS).map((tr) => (
+                        <button
+                          key={tr.key}
+                          type="button"
+                          onClick={() => selectCaptionTrack(tr)}
+                          className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between gap-2 text-zinc-200 cursor-pointer"
+                        >
+                          <span className="truncate">{tr.label}</span>
+                          {selectedCaptionKey === tr.key && (
+                            <Check className="w-3.5 h-3.5 text-[#FF0000] shrink-0" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 {/* Playback Speed Dropdown */}
                 <div className="relative">
                   <button

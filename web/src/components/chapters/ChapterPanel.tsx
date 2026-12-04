@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ListVideo, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Crosshair, ListVideo, PanelBottom, PanelRight, Search } from 'lucide-react';
 import type { Chapter } from '../../api/client';
 import { formatHMS, subjectColor } from '../../lib/format';
 
@@ -18,10 +18,20 @@ export function findActiveChapterIndex(chapters: Chapter[], currentTimeSec: numb
 interface ActiveChapterBarProps {
   chapters: Chapter[];
   currentTimeSec: number;
+  durationSec?: number;
+  compact?: boolean;
+  onTogglePosition?: () => void;
   onSeek: (sec: number) => void;
 }
 
-export function ActiveChapterBar({ chapters, currentTimeSec, onSeek }: ActiveChapterBarProps) {
+export function ActiveChapterBar({
+  chapters,
+  currentTimeSec,
+  durationSec = 0,
+  compact = false,
+  onTogglePosition,
+  onSeek,
+}: ActiveChapterBarProps) {
   const activeIdx = useMemo(
     () => findActiveChapterIndex(chapters, currentTimeSec),
     [chapters, currentTimeSec]
@@ -31,6 +41,79 @@ export function ActiveChapterBar({ chapters, currentTimeSec, onSeek }: ActiveCha
   const current = activeIdx >= 0 ? chapters[activeIdx] : chapters[0];
   const prev = activeIdx > 0 ? chapters[activeIdx - 1] : null;
   const next = activeIdx + 1 < chapters.length ? chapters[activeIdx + 1] : null;
+
+  const chapterEndSec = next
+    ? next.startSec
+    : durationSec > current.startSec
+      ? durationSec
+      : null;
+  const remainingSec =
+    chapterEndSec !== null ? Math.max(0, Math.ceil(chapterEndSec - currentTimeSec)) : null;
+
+  if (compact) {
+    return (
+      <div className="bg-[#13151a] border-b border-zinc-800/90 px-2.5 py-2 text-xs space-y-1 shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-mono text-[11px] text-zinc-400 shrink-0">
+              {formatHMS(current.startSec)}
+            </span>
+            {current.subject && (
+              <span
+                className={`px-1.5 py-0 rounded border text-[10px] font-medium shrink-0 ${subjectColor(
+                  current.subject
+                )}`}
+              >
+                {current.subject}
+              </span>
+            )}
+            {current.lengthLabel && (
+              <span className="text-[11px] text-zinc-500 shrink-0">({current.lengthLabel})</span>
+            )}
+            {remainingSec !== null && (
+              <span
+                className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0"
+                title="Time remaining in current chapter"
+              >
+                · {formatHMS(remainingSec)} left
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              disabled={!prev}
+              onClick={() => prev && onSeek(prev.startSec)}
+              className="inline-flex items-center p-1 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-200 cursor-pointer"
+              title={prev ? `Previous: ${prev.topic}` : 'No previous chapter'}
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              disabled={!next}
+              onClick={() => next && onSeek(next.startSec)}
+              className="inline-flex items-center p-1 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-200 cursor-pointer"
+              title={next ? `Next: ${next.topic}` : 'No next chapter'}
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            {onTogglePosition && (
+              <button
+                type="button"
+                onClick={onTogglePosition}
+                className="inline-flex items-center p-1 rounded bg-zinc-800/60 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                title="Move chapter bar below video (more chat space)"
+              >
+                <PanelBottom className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="text-xs text-zinc-100 font-medium leading-snug line-clamp-2" title={current.topic}>
+          {current.topic}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center justify-between gap-3 bg-[#13151a] border-t border-zinc-800/90 px-3 py-2 text-xs">
@@ -50,6 +133,14 @@ export function ActiveChapterBar({ chapters, currentTimeSec, onSeek }: ActiveCha
         </span>
         {current.lengthLabel && (
           <span className="text-zinc-500 shrink-0 hidden sm:inline">({current.lengthLabel})</span>
+        )}
+        {remainingSec !== null && (
+          <span
+            className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0"
+            title="Time remaining in current chapter"
+          >
+            · {formatHMS(remainingSec)} left
+          </span>
         )}
       </div>
 
@@ -72,6 +163,16 @@ export function ActiveChapterBar({ chapters, currentTimeSec, onSeek }: ActiveCha
           <span className="hidden md:inline">Next</span>
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
+        {onTogglePosition && (
+          <button
+            type="button"
+            onClick={onTogglePosition}
+            className="inline-flex items-center p-1 rounded bg-zinc-800/60 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-100 cursor-pointer ml-0.5"
+            title="Move chapter bar above chat (more video space)"
+          >
+            <PanelRight className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -80,17 +181,49 @@ export function ActiveChapterBar({ chapters, currentTimeSec, onSeek }: ActiveCha
 interface ChapterListProps {
   chapters: Chapter[];
   currentTimeSec: number;
+  isOpen?: boolean;
   onSeek: (sec: number) => void;
 }
 
-export function ChapterList({ chapters, currentTimeSec, onSeek }: ChapterListProps) {
+export function ChapterList({ chapters, currentTimeSec, isOpen = true, onSeek }: ChapterListProps) {
   const [filter, setFilter] = useState('');
   const [selectedSubject, setSelectedSubject] = useState<string>('ALL');
+  const activeItemRef = useRef<HTMLButtonElement | null>(null);
+  const pendingScrollRef = useRef(false);
 
   const activeIdx = useMemo(
     () => findActiveChapterIndex(chapters, currentTimeSec),
     [chapters, currentTimeSec]
   );
+
+  // Auto-scroll to the currently playing chapter whenever the Chapters tab becomes visible
+  useEffect(() => {
+    if (!isOpen || activeIdx < 0) return;
+    const raf = window.requestAnimationFrame(() => {
+      activeItemRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [isOpen]);
+
+  // Complete a deferred jump-to-current scroll after clearing filters
+  useEffect(() => {
+    if (!pendingScrollRef.current) return;
+    if (activeItemRef.current) {
+      activeItemRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      pendingScrollRef.current = false;
+    }
+  }, [filter, selectedSubject, activeIdx]);
+
+  const jumpToCurrent = useCallback(() => {
+    if (activeIdx < 0) return;
+    if (activeItemRef.current) {
+      activeItemRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } else {
+      pendingScrollRef.current = true;
+      setFilter('');
+      setSelectedSubject('ALL');
+    }
+  }, [activeIdx]);
 
   const subjects = useMemo(() => {
     const set = new Set<string>();
@@ -123,15 +256,28 @@ export function ChapterList({ chapters, currentTimeSec, onSeek }: ChapterListPro
   return (
     <div className="flex flex-col h-full bg-[#111214]">
       <div className="p-2.5 border-b border-zinc-800/90 space-y-2">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter chapters..."
-            className="w-full bg-[#1a1c22] border border-zinc-800 rounded px-2.5 pl-8 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
-          />
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Filter chapters..."
+              className="w-full bg-[#1a1c22] border border-zinc-800 rounded px-2.5 pl-8 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+            />
+          </div>
+          {activeIdx >= 0 && (
+            <button
+              type="button"
+              onClick={jumpToCurrent}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded bg-zinc-800/90 hover:bg-zinc-700 border border-zinc-700/80 text-[11px] font-medium text-zinc-200 hover:text-white shrink-0 cursor-pointer"
+              title="Scroll to currently playing chapter"
+            >
+              <Crosshair className="w-3.5 h-3.5 text-sky-400" />
+              <span>Now</span>
+            </button>
+          )}
         </div>
 
         {subjects.length > 1 && (
@@ -169,6 +315,7 @@ export function ChapterList({ chapters, currentTimeSec, onSeek }: ChapterListPro
           return (
             <button
               key={c.id || `${c.startSec}-${idx}`}
+              ref={isActive ? activeItemRef : undefined}
               onClick={() => onSeek(c.startSec)}
               className={`w-full text-left px-3 py-2.5 transition-colors flex items-start gap-2.5 cursor-pointer ${
                 isActive ? 'bg-sky-500/15 border-l-2 border-l-sky-400' : 'hover:bg-zinc-800/50'

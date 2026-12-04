@@ -57,3 +57,36 @@ func TestParseCSV(t *testing.T) {
 		t.Errorf("unexpected chapters on second VOD: %+v", v1.Chapters)
 	}
 }
+
+func TestParseCSVIgnoresUnfilledTemplateRows(t *testing.T) {
+	csvWithTemplates := `,Date,Timestamp,Length,Subject,Topic,Link to VOD,?t=
+,,,,,,https://youtu.be/YLE7nATEI24,?t=
+,03/12/26,Jensen Testimony | Supreme Court AR-15 arguments | Other memes,,,,Start time: 14:53h Miami Steve,
+,,00:00:00,00 min,AFK,Intro screen (made by mrGemzar),https://youtu.be/YLE7nATEI24?t=0,?t=0
+,,00:31:20,204 min,Watching,Jensen hearing,https://youtu.be/YLE7nATEI24?t=1880,?t=1880
+,,,00 min,Chatting,Jon Stewart,https://youtu.be/YLE7nATEI24?t=0,?t=0
+,,,00 min,Chatting,,https://youtu.be/YLE7nATEI24?t=0,?t=0
+,,,00 min,Watching,,https://youtu.be/YLE7nATEI24?t=0,?t=0
+,,,N/A,Chatting,END,https://youtu.be/YLE7nATEI24?t=0,?t=0
+`
+	vods, err := ParseCSV(strings.NewReader(csvWithTemplates))
+	if err != nil {
+		t.Fatalf("ParseCSV error: %v", err)
+	}
+	if len(vods) != 1 {
+		t.Fatalf("expected 1 vod (template rows must not split VOD), got %d", len(vods))
+	}
+	v := vods[0]
+	if v.VOD.ID != "yt:YLE7nATEI24" {
+		t.Errorf("id = %q, want yt:YLE7nATEI24", v.VOD.ID)
+	}
+	if v.VOD.Title != "Jensen Testimony | Supreme Court AR-15 arguments | Other memes" {
+		t.Errorf("title = %q, want real title", v.VOD.Title)
+	}
+	if v.VOD.SheetRow != 2 {
+		t.Errorf("sheetRow = %d, want 2", v.VOD.SheetRow)
+	}
+	if len(v.Chapters) != 2 {
+		t.Fatalf("expected 2 real chapters (ignoring unfilled template rows), got %d: %+v", len(v.Chapters), v.Chapters)
+	}
+}

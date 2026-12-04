@@ -1,13 +1,16 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { Check, Gauge, Maximize, Pause, Play, Settings, Volume2, VolumeX } from 'lucide-react';
+import { Check, Gauge, Maximize, Pause, Play, Settings, Subtitles, Volume2, VolumeX } from 'lucide-react';
 import type { Chapter } from '../../api/client';
-import { formatHMS, subjectColor } from '../../lib/format';
+import { formatHMS } from '../../lib/format';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
+import { SeekbarTooltip } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
 
 interface KickHlsProps extends PlayerProps {
   chapters?: Chapter[];
+  thumbnailTemplate?: string;
+  thumbnailDurationSec?: number;
 }
 
 interface QualityLevel {
@@ -17,10 +20,24 @@ interface QualityLevel {
   bitrate: number;
 }
 
+interface SubtitleTrackOption {
+  index: number;
+  label: string;
+  lang: string;
+}
+
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function KickHlsPlayer(
-  { playbackUrl, initialTimeSec = 0, chapters = [], onTimeUpdate, onDuration },
+  {
+    playbackUrl,
+    initialTimeSec = 0,
+    chapters = [],
+    thumbnailTemplate,
+    thumbnailDurationSec,
+    onTimeUpdate,
+    onDuration,
+  },
   ref
 ) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -42,8 +59,13 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
   const [selectedLevel, setSelectedLevel] = useState<number>(-1); // -1 = Auto
   const [activeAutoLevel, setActiveAutoLevel] = useState<number>(-1);
 
+  // Subtitles state (default OFF)
+  const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrackOption[]>([]);
+  const [selectedSubtitle, setSelectedSubtitle] = useState<number>(-1); // -1 = Off
+  const lastSubtitleRef = useRef<number>(-1);
+
   // Menus
-  const [openMenu, setOpenMenu] = useState<'quality' | 'speed' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'quality' | 'speed' | 'subtitles' | null>(null);
 
   // Seekbar hover state
   const [hoverPct, setHoverPct] = useState<number | null>(null);
@@ -70,6 +92,9 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     setLevels([]);
     setSelectedLevel(-1);
     setActiveAutoLevel(-1);
+    setSubtitleTracks([]);
+    setSelectedSubtitle(-1);
+    lastSubtitleRef.current = -1;
     setHlsError(null);
 
     if (Hls.isSupported()) {
@@ -77,6 +102,23 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
       hlsRef.current = hls;
       hls.loadSource(playbackUrl);
       hls.attachMedia(video);
+
+      const syncSubtitles = (tracks: { name?: string; lang?: string }[]) => {
+        const parsedSubs: SubtitleTrackOption[] = tracks.map((t, idx) => ({
+          index: idx,
+          label: t.name || t.lang || `Track ${idx + 1}`,
+          lang: (t.lang || '').toLowerCase(),
+        }));
+        setSubtitleTracks(parsedSubs);
+        // Keep subtitles off by default on load
+        if (hls) {
+          hls.subtitleTrack = -1;
+          hls.subtitleDisplay = false;
+        }
+        for (let i = 0; i < video.textTracks.length; i++) {
+          video.textTracks[i].mode = 'disabled';
+        }
+      };
 
       hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
         const parsed: QualityLevel[] = data.levels
@@ -88,8 +130,15 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           }))
           .sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
         setLevels(parsed);
+        if (hls && hls.subtitleTracks.length > 0) {
+          syncSubtitles(hls.subtitleTracks);
+        }
         if (initialTimeSec > 0) video.currentTime = initialTimeSec;
         void video.play().catch(() => undefined);
+      });
+
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_evt, data) => {
+        syncSubtitles(data.subtitleTracks || []);
       });
 
       hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
@@ -144,6 +193,38 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     }
   }, []);
 
+  const selectSubtitle = useCallback((trackIdx: number) => {
+    setSelectedSubtitle(trackIdx);
+    if (trackIdx >= 0) {
+      lastSubtitleRef.current = trackIdx;
+    }
+    const hls = hlsRef.current;
+    if (hls) {
+      hls.subtitleTrack = trackIdx;
+      hls.subtitleDisplay = trackIdx >= 0;
+    }
+    const v = videoRef.current;
+    if (v) {
+      for (let i = 0; i < v.textTracks.length; i++) {
+        v.textTracks[i].mode = i === trackIdx ? 'showing' : 'disabled';
+      }
+    }
+    setOpenMenu(null);
+  }, []);
+
+  const toggleSubtitles = useCallback(() => {
+    if (subtitleTracks.length === 0) return;
+    if (selectedSubtitle >= 0) {
+      selectSubtitle(-1);
+    } else {
+      const preferred =
+        lastSubtitleRef.current >= 0
+          ? lastSubtitleRef.current
+          : (subtitleTracks.find((t) => t.lang.startsWith('en'))?.index ?? subtitleTracks[0].index);
+      selectSubtitle(preferred);
+    }
+  }, [subtitleTracks, selectedSubtitle, selectSubtitle]);
+
   // Keyboard shortcuts when not focused on an input
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -178,6 +259,10 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           e.preventDefault();
           toggleMute();
           break;
+        case 'c':
+          e.preventDefault();
+          toggleSubtitles();
+          break;
         case 'f':
           e.preventDefault();
           toggleFullscreen();
@@ -186,7 +271,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePlay, toggleMute, toggleFullscreen]);
+  }, [togglePlay, toggleMute, toggleSubtitles, toggleFullscreen]);
 
   const selectQuality = (levelIdx: number) => {
     setSelectedLevel(levelIdx);
@@ -338,36 +423,16 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           }}
           className="relative py-2.5 mb-1 cursor-pointer touch-none group/bar"
         >
-          {/* Floating Chapter + Timestamp Tooltip */}
+          {/* Floating Thumbnail + Chapter + Timestamp Tooltip */}
           {hoverPct !== null && hoverTimeSec !== null && (
-            <div
-              style={{
-                left: `${Math.min(90, Math.max(10, hoverPct * 100))}%`,
-              }}
-              className="pointer-events-none absolute bottom-7 -translate-x-1/2 z-30 flex flex-col items-center"
-            >
-              <div className="max-w-[260px] rounded-lg bg-[#111318]/95 border border-zinc-700/90 px-2.5 py-1.5 shadow-xl text-center backdrop-blur">
-                {hoverChapter && (
-                  <div className="mb-1 space-y-0.5">
-                    {hoverChapter.subject && (
-                      <span
-                        className={`inline-block px-1.5 py-0 rounded border text-[10px] font-medium ${subjectColor(
-                          hoverChapter.subject
-                        )}`}
-                      >
-                        {hoverChapter.subject}
-                      </span>
-                    )}
-                    <p className="text-[11px] font-medium text-white leading-snug line-clamp-2">
-                      {hoverChapter.topic}
-                    </p>
-                  </div>
-                )}
-                <span className="font-mono text-[11px] text-zinc-200 font-semibold">
-                  {formatHMS(hoverTimeSec)}
-                </span>
-              </div>
-            </div>
+            <SeekbarTooltip
+              hoverPct={hoverPct}
+              hoverTimeSec={hoverTimeSec}
+              duration={duration}
+              hoverChapter={hoverChapter}
+              thumbnailTemplate={thumbnailTemplate}
+              thumbnailDurationSec={thumbnailDurationSec}
+            />
           )}
 
           {/* Track Background */}
@@ -447,6 +512,51 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           </div>
 
           <div className="flex items-center gap-2 relative">
+            {/* Subtitles / CC Dropdown */}
+            {subtitleTracks.length > 0 && (
+              <div className="relative">
+                <button
+                  onClick={() => setOpenMenu((m) => (m === 'subtitles' ? null : 'subtitles'))}
+                  className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors relative ${
+                    openMenu === 'subtitles' || selectedSubtitle >= 0
+                      ? 'bg-white/20 text-white'
+                      : 'bg-white/10 hover:bg-white/20 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                  title={selectedSubtitle >= 0 ? 'Subtitles on (C to toggle)' : 'Subtitles off (C to toggle)'}
+                >
+                  <Subtitles className="w-4 h-4" />
+                  {selectedSubtitle >= 0 && (
+                    <span className="absolute bottom-0.5 inset-x-1.5 h-[2px] rounded-full bg-[#53FC18]" />
+                  )}
+                </button>
+
+                {openMenu === 'subtitles' && (
+                  <div className="absolute right-0 bottom-9 z-40 w-36 rounded-lg bg-[#14161b]/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
+                    <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-500 font-semibold border-b border-zinc-800">
+                      Subtitles
+                    </div>
+                    <button
+                      onClick={() => selectSubtitle(-1)}
+                      className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
+                    >
+                      <span>Off</span>
+                      {selectedSubtitle === -1 && <Check className="w-3.5 h-3.5 text-[#53FC18]" />}
+                    </button>
+                    {subtitleTracks.map((tr) => (
+                      <button
+                        key={tr.index}
+                        onClick={() => selectSubtitle(tr.index)}
+                        className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
+                      >
+                        <span>{tr.label}</span>
+                        {selectedSubtitle === tr.index && <Check className="w-3.5 h-3.5 text-[#53FC18]" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Playback Speed Dropdown */}
             <div className="relative">
               <button

@@ -367,7 +367,7 @@ func (s *Server) handleEmotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(data)
 }
 
@@ -378,7 +378,7 @@ func (s *Server) handleFlairs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(data)
 }
 
@@ -388,13 +388,13 @@ func (s *Server) handleKickPlayback(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "uuid is required")
 		return
 	}
-	playbackURL, err := kick.FetchPlaybackURL(r.Context(), nil, uuid)
+	info, err := kick.FetchPlaybackInfo(r.Context(), nil, uuid)
 	if err != nil {
 		slog.Warn("kick playback resolution failed", "uuid", uuid, "err", err)
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"playbackUrl": playbackURL})
+	writeJSON(w, http.StatusOK, info)
 }
 
 func (s *Server) handleKickManifest(w http.ResponseWriter, r *http.Request) {

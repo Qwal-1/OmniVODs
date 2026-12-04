@@ -6,16 +6,26 @@ import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { ActiveChapterBar, ChapterList } from '../components/chapters/ChapterPanel';
 import { ChatReplay } from '../components/chat/ChatReplay';
 import { KickHlsPlayer } from '../components/player/KickHlsPlayer';
+import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/player/SeekbarTooltip';
 import type { PlayerHandle } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
 
 const LS_YT_CUSTOM_PLAYER = 'omnivods:yt-custom-player';
+const LS_CHAPTER_BAR_POS = 'omnivods:chapter-bar-pos';
 
 function readStoredYtCustomPlayer(): boolean {
   try {
     return window.localStorage.getItem(LS_YT_CUSTOM_PLAYER) === 'true';
   } catch {
     return false;
+  }
+}
+
+function readStoredChapterBarPos(): 'video' | 'sidebar' {
+  try {
+    return window.localStorage.getItem(LS_CHAPTER_BAR_POS) === 'sidebar' ? 'sidebar' : 'video';
+  } catch {
+    return 'video';
   }
 }
 
@@ -33,12 +43,16 @@ export function WatchPage() {
   const [currentTimeSec, setCurrentTimeSec] = useState(querySec);
   const [rightTab, setRightTab] = useState<'chat' | 'chapters'>('chat');
   const [ytCustomPlayer, setYtCustomPlayer] = useState<boolean>(readStoredYtCustomPlayer);
+  const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(readStoredChapterBarPos);
+  const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
+  const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
 
   const playerRef = useRef<PlayerHandle | null>(null);
   const durationRef = useRef<number>(0);
   const lastSavedSecRef = useRef<number>(0);
   const lastSaveTimeRef = useRef<number>(0);
   const latestSecRef = useRef<number>(0);
+  const dirtyProgressRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (!id) return;
@@ -58,6 +72,7 @@ export function WatchPage() {
         setCurrentTimeSec(resumeAt);
         latestSecRef.current = resumeAt;
         lastSavedSecRef.current = resumeAt;
+        dirtyProgressRef.current = false;
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load VOD'))
       .finally(() => setLoading(false));
@@ -86,16 +101,24 @@ export function WatchPage() {
       }
       lastSaveTimeRef.current = now;
       lastSavedSecRef.current = sec;
+      dirtyProgressRef.current = false;
       void api.updateVODProgress(vod.id, sec, durationRef.current);
     },
     [vod]
   );
 
-  // Flush final watch position on unmount or tab close
+  // Flush final watch position on unmount or tab close only if local playback has unsaved progress.
+  // A paused tab that already saved its position must not overwrite newer progress from another device.
   useEffect(() => {
     if (!vod) return;
     const onHide = () => {
-      if (latestSecRef.current >= 3) {
+      if (
+        dirtyProgressRef.current &&
+        latestSecRef.current >= 3 &&
+        Math.abs(latestSecRef.current - lastSavedSecRef.current) >= 1
+      ) {
+        dirtyProgressRef.current = false;
+        lastSavedSecRef.current = latestSecRef.current;
         void api.updateVODProgress(vod.id, latestSecRef.current, durationRef.current);
       }
     };
@@ -110,9 +133,13 @@ export function WatchPage() {
     (sec: number, playing: boolean) => {
       setCurrentTimeSec(sec);
       latestSecRef.current = sec;
+      const delta = Math.abs(sec - lastSavedSecRef.current);
       if (playing) {
+        if (delta >= 1) {
+          dirtyProgressRef.current = true;
+        }
         persistProgress(sec, false);
-      } else if (Math.abs(sec - lastSavedSecRef.current) >= 3) {
+      } else if (dirtyProgressRef.current || delta >= 3) {
         persistProgress(sec, true);
       }
     },
@@ -142,12 +169,50 @@ export function WatchPage() {
     [vod]
   );
 
+  const toggleChapterBarPos = useCallback(() => {
+    setChapterBarPos((prev) => {
+      const next = prev === 'video' ? 'sidebar' : 'video';
+      try {
+        window.localStorage.setItem(LS_CHAPTER_BAR_POS, next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
   const useKickPlayer = Boolean(vod && (vod.source === 'kick' || (preferKick && vod.linkedKick)));
   const kickUUID = vod ? (vod.source === 'kick' ? vod.externalId : vod.linkedKick?.uuid ?? '') : '';
   const staticKickUrl = vod ? (vod.source === 'kick' ? vod.playbackUrl : vod.linkedKick?.sourceUrl) : undefined;
   const kickPlaybackUrl =
     staticKickUrl ||
     (useKickPlayer && kickUUID ? `/api/kick/${encodeURIComponent(kickUUID)}/manifest.m3u8` : undefined);
+  const needsSeekbarThumbnails = Boolean(
+    kickUUID && !kickUUID.startsWith('hls-') && (useKickPlayer || ytCustomPlayer)
+  );
+
+  useEffect(() => {
+    setKickThumbTemplate(undefined);
+    setKickThumbDurationSec(undefined);
+    if (!needsSeekbarThumbnails || !kickUUID) return;
+
+    let cancelled = false;
+    api
+      .getKickPlayback(kickUUID)
+      .then((info) => {
+        if (cancelled) return;
+        if (info.thumbnailTemplate) {
+          setKickThumbTemplate(info.thumbnailTemplate);
+          setKickThumbDurationSec(info.durationSec || vod?.linkedKick?.durationSec || vod?.durationSec);
+          preloadThumbnailSheet(resolveKickSpriteUrl(info.thumbnailTemplate, 0));
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [kickUUID, needsSeekbarThumbnails, vod?.linkedKick?.durationSec, vod?.durationSec]);
 
   if (loading) {
     return (
@@ -305,6 +370,8 @@ export function WatchPage() {
                 initialTimeSec={startSec}
                 chapters={vod.chapters}
                 customControls={ytCustomPlayer}
+                thumbnailTemplate={kickThumbTemplate}
+                thumbnailDurationSec={kickThumbDurationSec}
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
               />
@@ -315,6 +382,8 @@ export function WatchPage() {
                 playbackUrl={kickPlaybackUrl}
                 initialTimeSec={startSec}
                 chapters={vod.chapters}
+                thumbnailTemplate={kickThumbTemplate}
+                thumbnailDurationSec={kickThumbDurationSec}
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
               />
@@ -334,15 +403,29 @@ export function WatchPage() {
             )}
           </div>
 
-          <ActiveChapterBar
-            chapters={vod.chapters}
-            currentTimeSec={currentTimeSec}
-            onSeek={handleSeek}
-          />
+          {chapterBarPos === 'video' && (
+            <ActiveChapterBar
+              chapters={vod.chapters}
+              currentTimeSec={currentTimeSec}
+              durationSec={vod.durationSec || kickThumbDurationSec || 0}
+              onTogglePosition={toggleChapterBarPos}
+              onSeek={handleSeek}
+            />
+          )}
         </div>
 
         {/* Right: DGG Chat Replay + Chapters Tabs */}
         <aside className="w-full lg:w-[370px] xl:w-[400px] h-[45vh] lg:h-auto shrink-0 border-t lg:border-t-0 lg:border-l border-zinc-800/90 flex flex-col min-h-0 bg-[#0e0f12]">
+          {chapterBarPos === 'sidebar' && (
+            <ActiveChapterBar
+              chapters={vod.chapters}
+              currentTimeSec={currentTimeSec}
+              durationSec={vod.durationSec || kickThumbDurationSec || 0}
+              compact
+              onTogglePosition={toggleChapterBarPos}
+              onSeek={handleSeek}
+            />
+          )}
           <div className="flex border-b border-zinc-800/90 bg-[#13151a] shrink-0 text-xs font-medium">
             <button
               onClick={() => setRightTab('chat')}
@@ -385,6 +468,7 @@ export function WatchPage() {
               <ChapterList
                 chapters={vod.chapters}
                 currentTimeSec={currentTimeSec}
+                isOpen={rightTab === 'chapters'}
                 onSeek={(sec) => {
                   handleSeek(sec);
                 }}

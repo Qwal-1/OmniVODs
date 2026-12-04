@@ -43,7 +43,16 @@ func (m *memStore) ListKickVODs(ctx context.Context) ([]db.KickVOD, error) {
 func (m *memStore) GetKickVOD(ctx context.Context, uuid string) (*db.KickVOD, error) {
 	return nil, nil
 }
-func (m *memStore) UpdateVODKickMatch(ctx context.Context, vodID, kickUUID string, kickStartMs int64) error {
+func (m *memStore) UpdateVODKickMatch(ctx context.Context, vodID, kickUUID string, kickStartMs int64, kickTitle string) error {
+	return nil
+}
+func (m *memStore) FindYouTubeVODsByKickID(ctx context.Context, kickUUID string) ([]db.VOD, error) {
+	return nil, nil
+}
+func (m *memStore) FindYouTubeVODsByDate(ctx context.Context, date string) ([]db.VOD, error) {
+	return nil, nil
+}
+func (m *memStore) MergeVODInto(ctx context.Context, fromID, targetID string) error {
 	return nil
 }
 func (m *memStore) ListVODs(ctx context.Context, params db.ListVODsParams) ([]db.VODListItem, int, error) {

@@ -22,6 +22,7 @@ type VOD struct {
 	SheetGID        string     `json:"sheetGid,omitempty"`
 	SheetRow        int        `json:"sheetRow,omitempty"`
 	SheetURL        string     `json:"sheetUrl,omitempty"`
+	FromYouTubeRSS  bool       `json:"fromYoutubeRss,omitempty"`
 	ChapterCount    int        `json:"chapterCount"`
 	CreatedAt       time.Time  `json:"createdAt"`
 	UpdatedAt       time.Time  `json:"updatedAt"`

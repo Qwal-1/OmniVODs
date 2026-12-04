@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	dggEmotesURL = "https://cdn.destiny.gg/emotes/emotes.json"
-	dggFlairsURL = "https://cdn.destiny.gg/flairs/flairs.json"
+	dggEmotesURL = "https://r2cdn.destiny.gg/emotes/emotes.json"
+	dggFlairsURL = "https://r2cdn.destiny.gg/flairs/flairs.json"
 )
 
 type AssetsCache struct {

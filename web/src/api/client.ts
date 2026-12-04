@@ -147,15 +147,19 @@ export const api = {
   },
 
   getEmotes() {
-    return fetchJSON<DggEmote[]>('/api/dgg/emotes');
+    return fetchJSON<DggEmote[]>('/api/dgg/emotes', { cache: 'no-cache' });
   },
 
   getFlairs() {
-    return fetchJSON<DggFlair[]>('/api/dgg/flairs');
+    return fetchJSON<DggFlair[]>('/api/dgg/flairs', { cache: 'no-cache' });
   },
 
   getKickPlayback(uuid: string) {
-    return fetchJSON<{ playbackUrl: string }>(`/api/kick/${encodeURIComponent(uuid)}/playback`);
+    return fetchJSON<{
+      playbackUrl: string;
+      thumbnailTemplate?: string;
+      durationSec?: number;
+    }>(`/api/kick/${encodeURIComponent(uuid)}/playback`);
   },
 
   triggerSync(target: 'all' | 'sheets' | 'youtube' | 'kick' | 'assets' = 'all') {

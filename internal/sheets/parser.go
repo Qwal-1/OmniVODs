@@ -78,7 +78,10 @@ func ParseCSV(r io.Reader) ([]ParsedVOD, error) {
 
 	flush := func() {
 		if current != nil && current.VOD.ExternalID != "" {
-			if current.VOD.Title == "" {
+			if isPlaceholderTitle(current.VOD.Title) {
+				current.VOD.Title = ""
+			}
+			if current.VOD.Title == "" && current.VOD.Date != "" {
 				current.VOD.Title = fmt.Sprintf("Destiny VOD (%s)", current.VOD.Date)
 			}
 			results = append(results, *current)
@@ -117,10 +120,12 @@ func ParseCSV(r io.Reader) ([]ParsedVOD, error) {
 			continue
 		}
 
-		// Case 1: VOD header row — has a YouTube link in col 6 and no timestamp/topic/date
-		if dateCol == "" && tsCol == "" && topicCol == "" && linkCol != "" {
+		// Case 1: VOD header row — has a bare YouTube link in col 6 (no timestamp/length/subject/topic/date and no ?t=<sec>)
+		if dateCol == "" && tsCol == "" && lenCol == "" && subjCol == "" && topicCol == "" && linkCol != "" {
+			_, hasLinkT := parseTParam(linkCol)
+			_, hasColT := parseTParam(tCol)
 			lowerLink := strings.ToLower(linkCol)
-			if strings.Contains(lowerLink, "youtu.be/") || strings.Contains(lowerLink, "youtube.com/") {
+			if !hasLinkT && !hasColT && (strings.Contains(lowerLink, "youtu.be/") || strings.Contains(lowerLink, "youtube.com/")) {
 				flush()
 				if ytID := ExtractYouTubeID(linkCol); ytID != "" {
 					current = &ParsedVOD{
@@ -160,13 +165,14 @@ func ParseCSV(r io.Reader) ([]ParsedVOD, error) {
 			}
 		}
 
-		// Case 3: Chapter row — has Timestamp (HH:MM:SS) in col 2 or ?t= in col 6/7
+		// Case 3: Chapter row — has Timestamp (HH:MM:SS) in col 2, or non-zero ?t= in col 6/7.
+		// Unfilled LWOD template rows have an empty Timestamp cell and formula-generated ?t=0, so ignore ?t=0 when tsCol is empty.
 		startSec, ok := parseTimestampSec(tsCol)
 		if !ok {
-			if sec, ok2 := parseTParam(tCol); ok2 {
+			if sec, ok2 := parseTParam(tCol); ok2 && sec > 0 {
 				startSec = sec
 				ok = true
-			} else if sec, ok2 := parseTParam(linkCol); ok2 {
+			} else if sec, ok2 := parseTParam(linkCol); ok2 && sec > 0 {
 				startSec = sec
 				ok = true
 			}
@@ -309,4 +315,17 @@ func parseTParam(s string) (int, bool) {
 		return 0, false
 	}
 	return v, true
+}
+
+var tbdTitleRe = regexp.MustCompile(`(?i)^tbd\d*$`)
+
+func isPlaceholderTitle(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return true
+	}
+	if tbdTitleRe.MatchString(s) {
+		return true
+	}
+	return strings.HasPrefix(s, "Destiny VOD (")
 }

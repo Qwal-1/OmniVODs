@@ -67,12 +67,13 @@ func FetchChannelRSS(ctx context.Context, client *http.Client, channelID string)
 		}
 
 		out = append(out, db.VOD{
-			ID:           "yt:" + vid,
-			Source:       "youtube",
-			ExternalID:   vid,
-			Title:        title,
-			Date:         date,
-			ThumbnailURL: fmt.Sprintf("https://i.ytimg.com/vi/%s/hqdefault.jpg", vid),
+			ID:             "yt:" + vid,
+			Source:         "youtube",
+			ExternalID:     vid,
+			Title:          title,
+			Date:           date,
+			ThumbnailURL:   fmt.Sprintf("https://i.ytimg.com/vi/%s/hqdefault.jpg", vid),
+			FromYouTubeRSS: true,
 		})
 	}
 	return out, nil

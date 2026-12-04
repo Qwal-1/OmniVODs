@@ -1,10 +1,13 @@
 package sync
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/Qwal-1/omnivods/internal/config"
 	"github.com/Qwal-1/omnivods/internal/db"
+	"github.com/Qwal-1/omnivods/internal/sheets"
 )
 
 func TestMatchKickVOD(t *testing.T) {
@@ -30,5 +33,312 @@ func TestMatchKickVOD(t *testing.T) {
 	}
 	if got.UUID != "match-uuid" {
 		t.Errorf("got uuid %s, want match-uuid", got.UUID)
+	}
+}
+
+func TestMatchKickVODUsesDurationOnSameDay(t *testing.T) {
+	sheetStart := int64(1796147400000)
+	candidates := []db.KickVOD{
+		{UUID: "short-kick", Title: "chillin' breh", StartMs: 1796144698000, DurationSec: 114},
+		{UUID: "long-kick", Title: "chillin' breh", StartMs: 1796144882000, DurationSec: 31107},
+	}
+
+	shortYT := db.VOD{
+		ID:           "yt:HdEp2eYpmdE",
+		Title:        "chillin' breh",
+		Date:         "2026-12-01",
+		DurationSec:  115,
+		SheetStartMs: &sheetStart,
+	}
+	longYT := db.VOD{
+		ID:           "yt:6EnQdrG6-So",
+		Title:        "chillin' breh",
+		Date:         "2026-12-01",
+		DurationSec:  31110,
+		SheetStartMs: &sheetStart,
+	}
+
+	if got := MatchKickVOD(shortYT, candidates); got == nil || got.UUID != "short-kick" {
+		t.Fatalf("short stream matched %+v, want short-kick", got)
+	}
+	if got := MatchKickVOD(longYT, candidates); got == nil || got.UUID != "long-kick" {
+		t.Fatalf("long stream matched %+v, want long-kick", got)
+	}
+}
+
+func TestMatchKickVODWithPlaceholderTitle(t *testing.T) {
+	sheetStart := int64(1796327580000)
+	candidates := []db.KickVOD{
+		{UUID: "live-kick", Title: "Jensen Testimony | Supreme Court AR-15 arguments", StartMs: 1796327576000, DurationSec: 27742},
+	}
+	yt := db.VOD{
+		ID:           "yt:YLE7nATEI24",
+		Title:        "Destiny VOD ()",
+		Date:         "2026-12-03",
+		DurationSec:  27741,
+		SheetStartMs: &sheetStart,
+	}
+	if got := MatchKickVOD(yt, candidates); got == nil || got.UUID != "live-kick" {
+		t.Fatalf("placeholder-title vod matched %+v, want live-kick", got)
+	}
+}
+
+type syncMemStore struct {
+	vods     map[string]db.VOD
+	chapters map[string][]db.Chapter
+	kicks    map[string]db.KickVOD
+}
+
+func newSyncMemStore() *syncMemStore {
+	return &syncMemStore{
+		vods:     map[string]db.VOD{},
+		chapters: map[string][]db.Chapter{},
+		kicks:    map[string]db.KickVOD{},
+	}
+}
+
+func (m *syncMemStore) Ping(ctx context.Context) error { return nil }
+func (m *syncMemStore) Close()                         {}
+func (m *syncMemStore) UpsertVODWithChapters(ctx context.Context, v db.VOD, ch []db.Chapter) error {
+	if existing, ok := m.vods[v.ID]; ok {
+		if v.Title == "" || isPlaceholderTitle(v.Title) {
+			if existing.Title != "" && !isPlaceholderTitle(existing.Title) {
+				v.Title = existing.Title
+			}
+		}
+		if v.Date == "" {
+			v.Date = existing.Date
+		}
+		if v.DurationSec == 0 {
+			v.DurationSec = existing.DurationSec
+		}
+		if v.SheetStartMs == nil {
+			v.SheetStartMs = existing.SheetStartMs
+		}
+		if v.KickStartMs == nil {
+			v.KickStartMs = existing.KickStartMs
+		}
+		if v.KickVODID == "" {
+			v.KickVODID = existing.KickVODID
+		}
+		if v.SheetID == "" {
+			v.SheetID = existing.SheetID
+			v.SheetGID = existing.SheetGID
+			v.SheetRow = existing.SheetRow
+		}
+		v.WatchedSec = existing.WatchedSec
+		v.ManualStartMs = existing.ManualStartMs
+		v.ManualOffsetSec = existing.ManualOffsetSec
+		v.FromYouTubeRSS = existing.FromYouTubeRSS || v.FromYouTubeRSS
+	}
+	m.vods[v.ID] = v
+	if len(ch) > 0 {
+		m.chapters[v.ID] = append([]db.Chapter(nil), ch...)
+	}
+	return nil
+}
+func (m *syncMemStore) UpsertKickVOD(ctx context.Context, k db.KickVOD) error {
+	m.kicks[k.UUID] = k
+	return nil
+}
+func (m *syncMemStore) ListKickVODs(ctx context.Context) ([]db.KickVOD, error) {
+	out := make([]db.KickVOD, 0, len(m.kicks))
+	for _, k := range m.kicks {
+		out = append(out, k)
+	}
+	return out, nil
+}
+func (m *syncMemStore) GetKickVOD(ctx context.Context, uuid string) (*db.KickVOD, error) {
+	if k, ok := m.kicks[uuid]; ok {
+		return &k, nil
+	}
+	return nil, nil
+}
+func (m *syncMemStore) UpdateVODKickMatch(ctx context.Context, vodID, kickUUID string, kickStartMs int64, kickTitle string) error {
+	v, ok := m.vods[vodID]
+	if !ok {
+		return nil
+	}
+	v.KickVODID = kickUUID
+	v.KickStartMs = &kickStartMs
+	if kickTitle != "" && (!v.FromYouTubeRSS || isPlaceholderTitle(v.Title)) {
+		v.Title = kickTitle
+	}
+	m.vods[vodID] = v
+	return nil
+}
+func (m *syncMemStore) FindYouTubeVODsByKickID(ctx context.Context, kickUUID string) ([]db.VOD, error) {
+	var out []db.VOD
+	for _, v := range m.vods {
+		if v.Source == "youtube" && v.KickVODID == kickUUID {
+			v.ChapterCount = len(m.chapters[v.ID])
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+func (m *syncMemStore) FindYouTubeVODsByDate(ctx context.Context, date string) ([]db.VOD, error) {
+	var out []db.VOD
+	for _, v := range m.vods {
+		if v.Source == "youtube" && v.Date == date {
+			v.ChapterCount = len(m.chapters[v.ID])
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+func (m *syncMemStore) MergeVODInto(ctx context.Context, fromID, targetID string) error {
+	if fromID == targetID {
+		return nil
+	}
+	from, ok1 := m.vods[fromID]
+	target, ok2 := m.vods[targetID]
+	if !ok1 || !ok2 || from.FromYouTubeRSS {
+		return nil
+	}
+	if target.SheetID == "" && from.SheetID != "" {
+		target.SheetID = from.SheetID
+		target.SheetGID = from.SheetGID
+		target.SheetRow = from.SheetRow
+	}
+	if target.SheetStartMs == nil {
+		target.SheetStartMs = from.SheetStartMs
+	}
+	if from.WatchedSec > target.WatchedSec {
+		target.WatchedSec = from.WatchedSec
+	}
+	if len(m.chapters[fromID]) > len(m.chapters[targetID]) {
+		moved := append([]db.Chapter(nil), m.chapters[fromID]...)
+		for i := range moved {
+			moved[i].VODID = targetID
+		}
+		m.chapters[targetID] = moved
+	}
+	m.vods[targetID] = target
+	delete(m.vods, fromID)
+	delete(m.chapters, fromID)
+	return nil
+}
+func (m *syncMemStore) ListVODs(ctx context.Context, params db.ListVODsParams) ([]db.VODListItem, int, error) {
+	return nil, 0, nil
+}
+func (m *syncMemStore) GetVODDetail(ctx context.Context, id string) (*db.VODDetail, error) {
+	return nil, db.ErrNotFound
+}
+func (m *syncMemStore) UpdateVODSync(ctx context.Context, id string, override db.SyncOverride) (*db.VODDetail, error) {
+	return nil, nil
+}
+func (m *syncMemStore) UpdateVODProgress(ctx context.Context, id string, watchedSec, durationSec int) error {
+	v := m.vods[id]
+	v.WatchedSec = watchedSec
+	m.vods[id] = v
+	return nil
+}
+func (m *syncMemStore) HasCachedChatWindow(ctx context.Context, windowKey string) (bool, error) {
+	return false, nil
+}
+func (m *syncMemStore) SaveChatMessages(ctx context.Context, windowKey string, startMs, endMs int64, msgs []db.ChatMessage) error {
+	return nil
+}
+func (m *syncMemStore) GetChatMessages(ctx context.Context, startMs, endMs int64, limit int) ([]db.ChatMessage, error) {
+	return nil, nil
+}
+func (m *syncMemStore) SearchChatMessages(ctx context.Context, startMs, endMs int64, query, nick string, aroundMs int64, limit int) ([]db.ChatMessage, error) {
+	return nil, nil
+}
+
+func TestLiveStreamHandoverToOmniBased(t *testing.T) {
+	ctx := context.Background()
+	store := newSyncMemStore()
+	syncer := NewSyncer(store, config.Config{})
+
+	kickStart := int64(1796327576000)
+	sheetStart := int64(1796327580000)
+	allKick := []db.KickVOD{
+		{
+			UUID:        "01a23d77-91c0-7a86-8f5e-2734b3c1d0fe",
+			Title:       "Jensen Testimony | Supreme Court AR-15 arguments | Other memes",
+			StartMs:     kickStart,
+			DurationSec: 27742,
+		},
+	}
+
+	// 1. Stream is LIVE: LWOD has the YouTube livestream ID (with placeholder title) + 2 chapters.
+	liveItem := sheets.ParsedVOD{
+		VOD: db.VOD{
+			ID:           "yt:YLE7nATEI24",
+			Source:       "youtube",
+			ExternalID:   "YLE7nATEI24",
+			Title:        "Destiny VOD (2026-12-03)",
+			Date:         "2026-12-03",
+			DurationSec:  19399,
+			SheetStartMs: &sheetStart,
+			SheetID:      "sheet-1",
+			SheetGID:     "914453519",
+			SheetRow:     115,
+		},
+		Chapters: []db.Chapter{
+			{VODID: "yt:YLE7nATEI24", StartSec: 0, Subject: "AFK", Topic: "Intro"},
+			{VODID: "yt:YLE7nATEI24", StartSec: 1880, Subject: "Watching", Topic: "Jensen hearing"},
+		},
+	}
+	savedID, matched, err := syncer.upsertSheetVOD(ctx, liveItem, allKick)
+	if err != nil || !matched || savedID != "yt:YLE7nATEI24" {
+		t.Fatalf("live upsert failed: savedID=%s matched=%v err=%v", savedID, matched, err)
+	}
+	if store.vods["yt:YLE7nATEI24"].Title != allKick[0].Title {
+		t.Errorf("live title = %q, want Kick title %q", store.vods["yt:YLE7nATEI24"].Title, allKick[0].Title)
+	}
+	// User watches 19532s of the live VOD before OmniBased uploads.
+	_ = store.UpdateVODProgress(ctx, "yt:YLE7nATEI24", 19532, 27741)
+
+	// 2. Stream finishes and OmniBased uploads yt:Cl5_Ico8pH4 via YouTube RSS.
+	omniVOD := db.VOD{
+		ID:             "yt:Cl5_Ico8pH4",
+		Source:         "youtube",
+		ExternalID:     "Cl5_Ico8pH4",
+		Title:          "Jensen Testimony | Supreme Court AR-15 arguments | Other memes",
+		Date:           "2026-12-03",
+		DurationSec:    27742,
+		KickStartMs:    &kickStart,
+		KickVODID:      allKick[0].UUID,
+		FromYouTubeRSS: true,
+	}
+	if err := store.UpsertVODWithChapters(ctx, omniVOD, nil); err != nil {
+		t.Fatalf("upsert omniVOD: %v", err)
+	}
+	syncer.handoverToOmniBased(ctx, omniVOD, allKick)
+
+	if _, stillExists := store.vods["yt:YLE7nATEI24"]; stillExists {
+		t.Fatalf("expected superseded live VOD yt:YLE7nATEI24 to be deleted after handover")
+	}
+	got := store.vods["yt:Cl5_Ico8pH4"]
+	if got.WatchedSec != 19532 {
+		t.Errorf("watchedSec = %d, want 19532 preserved from live VOD", got.WatchedSec)
+	}
+	if got.SheetID != "sheet-1" || got.SheetRow != 115 {
+		t.Errorf("sheet metadata not transferred: %+v", got)
+	}
+	if len(store.chapters["yt:Cl5_Ico8pH4"]) != 2 {
+		t.Fatalf("expected 2 chapters transferred to OmniBased VOD, got %d", len(store.chapters["yt:Cl5_Ico8pH4"]))
+	}
+
+	// 3. Subsequent LWOD sync STILL links yt:YLE7nATEI24, now with 3 chapters.
+	// It must redirect onto yt:Cl5_Ico8pH4 and NOT recreate yt:YLE7nATEI24.
+	liveItem.Chapters = append(liveItem.Chapters, db.Chapter{
+		VODID: "yt:YLE7nATEI24", StartSec: 14145, Subject: "Other", Topic: "New Twitch CEO",
+	})
+	savedID, _, err = syncer.upsertSheetVOD(ctx, liveItem, allKick)
+	if err != nil {
+		t.Fatalf("subsequent lwod upsert failed: %v", err)
+	}
+	if savedID != "yt:Cl5_Ico8pH4" {
+		t.Errorf("savedID = %q, want redirected yt:Cl5_Ico8pH4", savedID)
+	}
+	if _, recreated := store.vods["yt:YLE7nATEI24"]; recreated {
+		t.Fatalf("yt:YLE7nATEI24 must not be recreated by subsequent LWOD sync")
+	}
+	if len(store.chapters["yt:Cl5_Ico8pH4"]) != 3 {
+		t.Fatalf("expected 3 updated chapters on yt:Cl5_Ico8pH4, got %d", len(store.chapters["yt:Cl5_Ico8pH4"]))
 	}
 }

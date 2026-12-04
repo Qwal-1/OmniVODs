@@ -141,12 +141,16 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 					if v.DurationSec == 0 && match.DurationSec > 0 {
 						v.DurationSec = match.DurationSec
 					}
+					if isPlaceholderTitle(v.Title) && match.Title != "" {
+						v.Title = match.Title
+					}
 					stats.Matched++
 				}
 				if err := s.store.UpsertVODWithChapters(ctx, v, nil); err != nil {
 					slog.Warn("upsert youtube rss vod failed", "id", v.ID, "err", err)
 					continue
 				}
+				s.handoverToOmniBased(ctx, v, allKick)
 				stats.YouTubeVODs++
 			}
 		}
@@ -156,18 +160,13 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 	if target == "all" || target == "sheets" {
 		upsertParsed := func(parsed []sheets.ParsedVOD) {
 			for _, item := range parsed {
-				if match := MatchKickVOD(item.VOD, allKick); match != nil {
-					startMs := match.StartMs
-					item.VOD.KickStartMs = &startMs
-					item.VOD.KickVODID = match.UUID
-					if item.VOD.DurationSec == 0 && match.DurationSec > 0 {
-						item.VOD.DurationSec = match.DurationSec
-					}
-					stats.Matched++
-				}
-				if err := s.store.UpsertVODWithChapters(ctx, item.VOD, item.Chapters); err != nil {
+				_, matched, err := s.upsertSheetVOD(ctx, item, allKick)
+				if err != nil {
 					slog.Warn("upsert sheet vod failed", "id", item.VOD.ID, "err", err)
 					continue
+				}
+				if matched {
+					stats.Matched++
 				}
 				stats.SheetsVODs++
 			}
@@ -207,14 +206,20 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 			upsertParsed(parsed)
 		}
 	} else if target == "kick" {
-		// Re-match existing YouTube VODs against freshly synced Kick VODs.
+		// Re-match existing YouTube VODs against freshly synced Kick VODs and refresh live titles.
 		ytItems, _, err := s.store.ListVODs(ctx, db.ListVODsParams{Source: "youtube", Limit: 100})
 		if err == nil {
 			for _, it := range ytItems {
 				if match := MatchKickVOD(it.VOD, allKick); match != nil {
-					if err := s.store.UpdateVODKickMatch(ctx, it.ID, match.UUID, match.StartMs); err == nil {
+					if err := s.store.UpdateVODKickMatch(ctx, it.ID, match.UUID, match.StartMs, match.Title); err == nil {
+						it.VOD.KickVODID = match.UUID
+						startMs := match.StartMs
+						it.VOD.KickStartMs = &startMs
 						stats.Matched++
 					}
+				}
+				if it.FromYouTubeRSS {
+					s.handoverToOmniBased(ctx, it.VOD, allKick)
 				}
 			}
 		}
@@ -245,26 +250,25 @@ func (s *Syncer) LookupChaptersForVOD(ctx context.Context, detail *db.VODDetail)
 	foundForTarget := false
 
 	for _, item := range parsed {
-		if match := MatchKickVOD(item.VOD, allKick); match != nil {
-			startMs := match.StartMs
-			item.VOD.KickStartMs = &startMs
-			item.VOD.KickVODID = match.UUID
-		}
-		if err := s.store.UpsertVODWithChapters(ctx, item.VOD, item.Chapters); err != nil {
+		savedID, _, err := s.upsertSheetVOD(ctx, item, allKick)
+		if err != nil {
 			slog.Warn("upsert lwod vod failed", "id", item.VOD.ID, "err", err)
 			continue
 		}
-		if item.VOD.ID == detail.ID && len(item.Chapters) > 0 {
+		if savedID == detail.ID && len(item.Chapters) > 0 {
 			foundForTarget = true
 		}
 		// If the user opened a standalone Kick VOD, attach chapters if this LWOD entry matched it!
-		if detail.Source == "kick" && item.VOD.KickVODID == detail.ExternalID && len(item.Chapters) > 0 {
-			updated := detail.VOD
-			updated.SheetID = item.VOD.SheetID
-			updated.SheetGID = item.VOD.SheetGID
-			updated.SheetRow = item.VOD.SheetRow
-			_ = s.store.UpsertVODWithChapters(ctx, updated, item.Chapters)
-			foundForTarget = true
+		if detail.Source == "kick" && len(item.Chapters) > 0 {
+			match := MatchKickVOD(item.VOD, allKick)
+			if match != nil && match.UUID == detail.ExternalID {
+				updated := detail.VOD
+				updated.SheetID = item.VOD.SheetID
+				updated.SheetGID = item.VOD.SheetGID
+				updated.SheetRow = item.VOD.SheetRow
+				_ = s.store.UpsertVODWithChapters(ctx, updated, item.Chapters)
+				foundForTarget = true
+			}
 		}
 	}
 
@@ -276,8 +280,164 @@ func (s *Syncer) LookupChaptersForVOD(ctx context.Context, detail *db.VODDetail)
 	return foundForTarget
 }
 
-// MatchKickVOD finds the best matching Kick VOD for an OmniBased YouTube VOD
-// based on date/start-time proximity and normalized title similarity.
+// upsertSheetVOD matches a parsed LWOD sheet VOD against Kick and any existing canonical
+// OmniBased YouTube RSS VOD. If an OmniBased upload already exists for the same stream,
+// LWOD chapters and sheet metadata are redirected onto it (and any superseded live-stream
+// row is merged and removed).
+func (s *Syncer) upsertSheetVOD(ctx context.Context, item sheets.ParsedVOD, allKick []db.KickVOD) (string, bool, error) {
+	matched := false
+	var kickMatch *db.KickVOD
+	if match := MatchKickVOD(item.VOD, allKick); match != nil {
+		kickMatch = match
+		startMs := match.StartMs
+		item.VOD.KickStartMs = &startMs
+		item.VOD.KickVODID = match.UUID
+		if match.DurationSec > item.VOD.DurationSec {
+			item.VOD.DurationSec = match.DurationSec
+		}
+		matched = true
+	}
+
+	canonical := s.findCanonicalOmniBased(ctx, item.VOD)
+	if canonical != nil {
+		if canonical.ID != item.VOD.ID {
+			if err := s.store.MergeVODInto(ctx, item.VOD.ID, canonical.ID); err != nil {
+				slog.Warn("merge live vod before lwod redirect failed", "from", item.VOD.ID, "to", canonical.ID, "err", err)
+			}
+			slog.Info("redirecting lwod chapters from live stream to omnibased upload", "live_id", item.VOD.ID, "canonical_id", canonical.ID, "chapters", len(item.Chapters))
+			item.VOD.ID = canonical.ID
+			item.VOD.ExternalID = canonical.ExternalID
+			item.VOD.ThumbnailURL = canonical.ThumbnailURL
+		}
+		item.VOD.FromYouTubeRSS = true
+		if !isPlaceholderTitle(canonical.Title) {
+			item.VOD.Title = canonical.Title
+		} else if kickMatch != nil && kickMatch.Title != "" {
+			item.VOD.Title = kickMatch.Title
+		}
+		for i := range item.Chapters {
+			item.Chapters[i].VODID = canonical.ID
+		}
+	} else if kickMatch != nil && kickMatch.Title != "" {
+		// For live / non-OmniBased streams, Kick is the most consistent and freshest title source.
+		item.VOD.Title = kickMatch.Title
+	}
+
+	if err := s.store.UpsertVODWithChapters(ctx, item.VOD, item.Chapters); err != nil {
+		return "", matched, err
+	}
+	return item.VOD.ID, matched, nil
+}
+
+// findCanonicalOmniBased returns the canonical OmniBased YouTube RSS VOD corresponding
+// to a parsed LWOD VOD, matching first by Kick VOD ID and falling back to date + title.
+func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) *db.VOD {
+	if v.KickVODID != "" {
+		if list, err := s.store.FindYouTubeVODsByKickID(ctx, v.KickVODID); err == nil {
+			for i := range list {
+				if list[i].FromYouTubeRSS {
+					return &list[i]
+				}
+			}
+		}
+	}
+	if v.Date != "" {
+		if list, err := s.store.FindYouTubeVODsByDate(ctx, v.Date); err == nil {
+			// Exact ID match first (LWOD already points to the OmniBased video ID).
+			for i := range list {
+				if list[i].FromYouTubeRSS && list[i].ID == v.ID {
+					return &list[i]
+				}
+			}
+			// Fallback: same date + strong title similarity when Kick wasn't linked on one side.
+			if !isPlaceholderTitle(v.Title) {
+				vNorm := normalizeTitle(v.Title)
+				for i := range list {
+					c := &list[i]
+					if !c.FromYouTubeRSS || isPlaceholderTitle(c.Title) {
+						continue
+					}
+					if v.KickVODID != "" && c.KickVODID != "" && v.KickVODID != c.KickVODID {
+						continue
+					}
+					if titleSimilarity(vNorm, normalizeTitle(c.Title)) >= 0.75 {
+						return c
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// handoverToOmniBased finds any superseded non-OmniBased (live stream) YouTube VODs
+// belonging to the same stream as omniVOD and merges their LWOD chapters, sheet metadata,
+// and watch progress into omniVOD before deleting the dead live-stream record.
+func (s *Syncer) handoverToOmniBased(ctx context.Context, omniVOD db.VOD, allKick []db.KickVOD) {
+	if !omniVOD.FromYouTubeRSS {
+		return
+	}
+
+	seen := map[string]struct{}{}
+	var candidates []db.VOD
+	addCandidates := func(list []db.VOD) {
+		for _, c := range list {
+			if c.ID == omniVOD.ID || c.FromYouTubeRSS {
+				continue
+			}
+			if _, ok := seen[c.ID]; ok {
+				continue
+			}
+			seen[c.ID] = struct{}{}
+			candidates = append(candidates, c)
+		}
+	}
+
+	if omniVOD.KickVODID != "" {
+		if list, err := s.store.FindYouTubeVODsByKickID(ctx, omniVOD.KickVODID); err == nil {
+			addCandidates(list)
+		}
+	}
+	if omniVOD.Date != "" {
+		if list, err := s.store.FindYouTubeVODsByDate(ctx, omniVOD.Date); err == nil {
+			addCandidates(list)
+		}
+	}
+
+	omniNorm := normalizeTitle(omniVOD.Title)
+	for _, c := range candidates {
+		// Re-verify candidate's Kick match against current Kick list so a stale match
+		// (e.g. two streams on the same day with different durations) is corrected instead of wrongly merged.
+		if len(allKick) > 0 {
+			if cMatch := MatchKickVOD(c, allKick); cMatch != nil && cMatch.UUID != c.KickVODID {
+				_ = s.store.UpdateVODKickMatch(ctx, c.ID, cMatch.UUID, cMatch.StartMs, cMatch.Title)
+				c.KickVODID = cMatch.UUID
+			}
+		}
+
+		sameStream := false
+		if omniVOD.KickVODID != "" && c.KickVODID == omniVOD.KickVODID {
+			sameStream = true
+		} else if (omniVOD.KickVODID == "" || c.KickVODID == "") &&
+			c.Date != "" && c.Date == omniVOD.Date &&
+			!isPlaceholderTitle(c.Title) && !isPlaceholderTitle(omniVOD.Title) &&
+			titleSimilarity(omniNorm, normalizeTitle(c.Title)) >= 0.75 {
+			sameStream = true
+		}
+		if !sameStream {
+			continue
+		}
+
+		if err := s.store.MergeVODInto(ctx, c.ID, omniVOD.ID); err != nil {
+			slog.Warn("handover merge failed", "from", c.ID, "to", omniVOD.ID, "err", err)
+			continue
+		}
+		slog.Info("handed over live stream vod to omnibased upload", "from", c.ID, "to", omniVOD.ID, "kick_vod_id", omniVOD.KickVODID)
+	}
+}
+
+// MatchKickVOD finds the best matching Kick VOD for a YouTube VOD
+// based on date/start-time proximity, normalized title similarity, and duration.
 func MatchKickVOD(yt db.VOD, candidates []db.KickVOD) *db.KickVOD {
 	if len(candidates) == 0 {
 		return nil
@@ -293,7 +453,10 @@ func MatchKickVOD(yt db.VOD, candidates []db.KickVOD) *db.KickVOD {
 		return nil
 	}
 
-	ytNorm := normalizeTitle(yt.Title)
+	ytNorm := ""
+	if !isPlaceholderTitle(yt.Title) {
+		ytNorm = normalizeTitle(yt.Title)
+	}
 	bestScore := 0.0
 	var best *db.KickVOD
 
@@ -304,15 +467,45 @@ func MatchKickVOD(yt db.VOD, candidates []db.KickVOD) *db.KickVOD {
 			continue
 		}
 
-		// Time proximity score: 0..1 (1.0 when within 1h, linearly decaying to 0 at 24h)
+		// Time proximity score: 0..1 (1.0 when exact, linearly decaying to 0 at 24h)
 		timeScore := math.Max(0, 1.0-(diffHours/24.0))
 		titleScore := titleSimilarity(ytNorm, normalizeTitle(c.Title))
 
-		score := titleScore*0.65 + timeScore*0.35
-		// Require either strong title match or very close start time (< 2 hours).
-		if titleScore < 0.35 && diffHours > 2.0 {
-			continue
+		hasDur := yt.DurationSec > 0 && c.DurationSec > 0
+		durScore := 0.0
+		if hasDur {
+			minD := math.Min(float64(yt.DurationSec), float64(c.DurationSec))
+			maxD := math.Max(float64(yt.DurationSec), float64(c.DurationSec))
+			durScore = minD / maxD
 		}
+
+		var score float64
+		if ytNorm == "" {
+			// Placeholder/missing title: only match when we have an exact sheet start time close to Kick.
+			if yt.SheetStartMs == nil || diffHours > 1.5 {
+				continue
+			}
+			if hasDur {
+				score = timeScore*0.70 + durScore*0.30
+			} else {
+				score = timeScore
+			}
+		} else {
+			// Require either strong title match or very close start time (< 2 hours).
+			if titleScore < 0.35 && diffHours > 2.0 {
+				continue
+			}
+			if hasDur {
+				score = titleScore*0.50 + timeScore*0.30 + durScore*0.20
+			} else {
+				score = titleScore*0.65 + timeScore*0.35
+				// When YouTube duration is unknown (e.g. RSS feed), prefer full streams over short crash/restart VODs (<10m).
+				if yt.DurationSec == 0 && c.DurationSec > 0 && c.DurationSec < 600 {
+					score *= 0.75
+				}
+			}
+		}
+
 		if score > bestScore {
 			bestScore = score
 			best = c
@@ -323,6 +516,31 @@ func MatchKickVOD(yt db.VOD, candidates []db.KickVOD) *db.KickVOD {
 		return nil
 	}
 	return best
+}
+
+func isPlaceholderTitle(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return true
+	}
+	if strings.HasPrefix(s, "Destiny VOD (") {
+		return true
+	}
+	lower := strings.ToLower(s)
+	if strings.HasPrefix(lower, "tbd") {
+		rest := lower[3:]
+		allDigits := true
+		for _, r := range rest {
+			if r < '0' || r > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeTitle(s string) string {
