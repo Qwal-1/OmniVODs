@@ -100,7 +100,7 @@ export function ActiveChapterBar({
               <button
                 type="button"
                 onClick={onTogglePosition}
-                className="inline-flex items-center p-1 rounded bg-zinc-800/60 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                className="hidden lg:inline-flex items-center p-1 rounded bg-zinc-800/60 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-100 cursor-pointer"
                 title="Move chapter bar below video (more chat space)"
               >
                 <PanelBottom className="w-3.5 h-3.5" />
@@ -116,64 +116,74 @@ export function ActiveChapterBar({
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 bg-[#13151a] border-t border-zinc-800/90 px-3 py-2 text-xs">
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="font-mono text-zinc-400 shrink-0">{formatHMS(current.startSec)}</span>
-        {current.subject && (
-          <span
-            className={`px-1.5 py-0.5 rounded border text-[11px] font-medium shrink-0 ${subjectColor(
-              current.subject
-            )}`}
-          >
-            {current.subject}
+    <div className="bg-[#13151a] border-t border-zinc-800/90 px-2.5 sm:px-3 py-2 text-xs shrink-0">
+      <div className="flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <span className="font-mono text-[11px] sm:text-xs text-zinc-400 shrink-0">
+            {formatHMS(current.startSec)}
           </span>
-        )}
-        <span className="text-zinc-100 truncate font-medium" title={current.topic}>
-          {current.topic}
-        </span>
-        {current.lengthLabel && (
-          <span className="text-zinc-500 shrink-0 hidden sm:inline">({current.lengthLabel})</span>
-        )}
-        {remainingSec !== null && (
-          <span
-            className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0"
-            title="Time remaining in current chapter"
-          >
-            · {formatHMS(remainingSec)} left
+          {current.subject && (
+            <span
+              className={`px-1.5 py-0 sm:py-0.5 rounded border text-[10px] sm:text-[11px] font-medium shrink-0 ${subjectColor(
+                current.subject
+              )}`}
+            >
+              {current.subject}
+            </span>
+          )}
+          <span className="hidden sm:inline text-zinc-100 truncate font-medium" title={current.topic}>
+            {current.topic}
           </span>
-        )}
-      </div>
+          {current.lengthLabel && (
+            <span className="text-zinc-500 shrink-0 hidden sm:inline">({current.lengthLabel})</span>
+          )}
+          {remainingSec !== null && (
+            <span
+              className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0"
+              title="Time remaining in current chapter"
+            >
+              · {formatHMS(remainingSec)} left
+            </span>
+          )}
+        </div>
 
-      <div className="flex items-center gap-1 shrink-0">
-        <button
-          disabled={!prev}
-          onClick={() => prev && onSeek(prev.startSec)}
-          className="inline-flex items-center gap-0.5 px-2 py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-200 cursor-pointer"
-          title={prev ? `Previous: ${prev.topic}` : 'No previous chapter'}
-        >
-          <ChevronLeft className="w-3.5 h-3.5" />
-          <span className="hidden md:inline">Prev</span>
-        </button>
-        <button
-          disabled={!next}
-          onClick={() => next && onSeek(next.startSec)}
-          className="inline-flex items-center gap-0.5 px-2 py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-200 cursor-pointer"
-          title={next ? `Next: ${next.topic}` : 'No next chapter'}
-        >
-          <span className="hidden md:inline">Next</span>
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
-        {onTogglePosition && (
+        <div className="flex items-center gap-1 shrink-0">
           <button
-            type="button"
-            onClick={onTogglePosition}
-            className="inline-flex items-center p-1 rounded bg-zinc-800/60 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-100 cursor-pointer ml-0.5"
-            title="Move chapter bar above chat (more video space)"
+            disabled={!prev}
+            onClick={() => prev && onSeek(prev.startSec)}
+            className="inline-flex items-center gap-0.5 p-1 sm:px-2 sm:py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-200 cursor-pointer"
+            title={prev ? `Previous: ${prev.topic}` : 'No previous chapter'}
           >
-            <PanelRight className="w-3.5 h-3.5" />
+            <ChevronLeft className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Prev</span>
           </button>
-        )}
+          <button
+            disabled={!next}
+            onClick={() => next && onSeek(next.startSec)}
+            className="inline-flex items-center gap-0.5 p-1 sm:px-2 sm:py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-200 cursor-pointer"
+            title={next ? `Next: ${next.topic}` : 'No next chapter'}
+          >
+            <span className="hidden md:inline">Next</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+          {onTogglePosition && (
+            <button
+              type="button"
+              onClick={onTogglePosition}
+              className="hidden lg:inline-flex items-center p-1 rounded bg-zinc-800/60 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-100 cursor-pointer ml-0.5"
+              title="Move chapter bar above chat (more video space)"
+            >
+              <PanelRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
+      <p
+        className="sm:hidden mt-1 text-xs text-zinc-100 font-medium leading-snug line-clamp-2"
+        title={current.topic}
+      >
+        {current.topic}
+      </p>
     </div>
   );
 }

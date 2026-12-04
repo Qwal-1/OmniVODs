@@ -340,70 +340,72 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-full bg-black group select-none"
+      className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black group select-none"
       onClick={() => {
         if (openMenu) setOpenMenu(null);
       }}
     >
-      <video
-        ref={videoRef}
-        playsInline
-        className="w-full h-full object-contain cursor-pointer"
-        onClick={(e) => {
-          e.stopPropagation();
-          if (openMenu) {
-            setOpenMenu(null);
-          } else {
-            togglePlay();
-          }
-        }}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration;
-          if (Number.isFinite(d)) {
-            setDuration(d);
-            onDuration?.(d);
-          }
-        }}
-        onProgress={(e) => {
-          const v = e.currentTarget;
-          if (v.buffered.length > 0) {
-            setBufferedEnd(v.buffered.end(v.buffered.length - 1));
-          }
-        }}
-        onTimeUpdate={(e) => {
-          const t = e.currentTarget.currentTime;
-          setCurrentTime(t);
-          onTimeUpdate(t, !e.currentTarget.paused);
-        }}
-      />
-
-      {/* Centered Play Button when paused (essential for mobile tap-to-play) */}
-      {!playing && !hlsError && (
-        <button
-          type="button"
+      <div className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black">
+        <video
+          ref={videoRef}
+          playsInline
+          className="w-full h-full object-contain cursor-pointer"
           onClick={(e) => {
             e.stopPropagation();
-            togglePlay();
+            if (openMenu) {
+              setOpenMenu(null);
+            } else {
+              togglePlay();
+            }
           }}
-          aria-label="Play video"
-          className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 border border-[#53FC18]/60 text-[#53FC18] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer z-10"
-        >
-          <Play className="w-6 h-6 ml-0.5 fill-current" />
-        </button>
-      )}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d)) {
+              setDuration(d);
+              onDuration?.(d);
+            }
+          }}
+          onProgress={(e) => {
+            const v = e.currentTarget;
+            if (v.buffered.length > 0) {
+              setBufferedEnd(v.buffered.end(v.buffered.length - 1));
+            }
+          }}
+          onTimeUpdate={(e) => {
+            const t = e.currentTarget.currentTime;
+            setCurrentTime(t);
+            onTimeUpdate(t, !e.currentTarget.paused);
+          }}
+        />
 
-      {hlsError && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-4 text-center">
-          <p className="text-xs text-red-300">{hlsError}</p>
-        </div>
-      )}
+        {/* Centered Play Button when paused (essential for mobile tap-to-play) */}
+        {!playing && !hlsError && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              togglePlay();
+            }}
+            aria-label="Play video"
+            className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 border border-[#53FC18]/60 text-[#53FC18] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer z-10"
+          >
+            <Play className="w-6 h-6 ml-0.5 fill-current" />
+          </button>
+        )}
 
-      {/* YouTube-like overlay control bar */}
+        {hlsError && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-4 text-center">
+            <p className="text-xs text-red-300">{hlsError}</p>
+          </div>
+        )}
+      </div>
+
+      {/* YouTube-like overlay control bar (sits below video on mobile portrait) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 ${
+        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-1 max-lg:portrait:pb-2 max-lg:portrait:opacity-100 ${
           openMenu || !playing ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
         }`}
       >
@@ -472,7 +474,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           {/* Scrubber thumb */}
           <div
             style={{ left: `${playedPct}%` }}
-            className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#53FC18] shadow-[0_0_8px_rgba(83,252,24,0.8)] scale-0 group-hover/bar:scale-100 transition-transform"
+            className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#53FC18] shadow-[0_0_8px_rgba(83,252,24,0.8)] scale-0 max-lg:portrait:scale-100 group-hover/bar:scale-100 transition-transform"
           />
         </div>
 

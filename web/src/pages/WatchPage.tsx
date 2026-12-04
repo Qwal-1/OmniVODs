@@ -260,7 +260,7 @@ export function WatchPage() {
 
   if (loading) {
     return (
-      <div className="h-screen bg-[#0b0c0e] text-zinc-400 flex items-center justify-center text-sm">
+      <div className="h-dvh bg-[#0b0c0e] text-zinc-400 flex items-center justify-center text-sm">
         Loading VOD...
       </div>
     );
@@ -268,7 +268,7 @@ export function WatchPage() {
 
   if (error || !vod) {
     return (
-      <div className="h-screen bg-[#0b0c0e] text-zinc-300 flex flex-col items-center justify-center gap-3">
+      <div className="h-dvh bg-[#0b0c0e] text-zinc-300 flex flex-col items-center justify-center gap-3">
         <p className="text-red-400">{error || 'VOD not found'}</p>
         <Link to="/" className="text-sky-400 hover:underline text-sm">
           Back to library
@@ -278,7 +278,7 @@ export function WatchPage() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-[#0b0c0e] text-[#e4e6eb] overflow-hidden">
+    <div className="h-dvh flex flex-col bg-[#0b0c0e] text-[#e4e6eb] overflow-hidden">
       {/* Compact Top Bar */}
       <header className="h-11 shrink-0 bg-[#111216] border-b border-zinc-800/90 px-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -361,7 +361,10 @@ export function WatchPage() {
               ) : (
                 <KickLogo className="w-3.5 h-3.5 shrink-0" />
               )}
-              {preferKick ? 'Switch to YouTube' : 'Switch to Kick'}
+              <span>
+                <span className="hidden sm:inline">Switch to </span>
+                {preferKick ? 'YouTube' : 'Kick'}
+              </span>
             </button>
           )}
         </div>
@@ -370,8 +373,8 @@ export function WatchPage() {
       {/* Main Theater Split */}
       <div className="flex-1 flex flex-col lg:flex-row min-h-0">
         {/* Left: Player + Active Chapter Bar */}
-        <div className="flex-1 flex flex-col min-w-0 bg-black">
-          <div className="flex-1 min-h-[240px] relative">
+        <div className="flex-1 max-lg:portrait:flex-none flex flex-col min-w-0 bg-black">
+          <div className="flex-1 min-h-[240px] max-lg:portrait:flex-none max-lg:portrait:min-h-0 max-lg:portrait:w-full relative">
             {!useKickPlayer ? (
               <YouTubePlayer
                 ref={playerRef}
@@ -396,7 +399,7 @@ export function WatchPage() {
                 onDuration={handleDuration}
               />
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-zinc-300">
+              <div className="w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-zinc-300">
                 <p className="text-zinc-400">Could not resolve Kick HLS playback URL.</p>
                 <a
                   href={`https://kick.com/destiny/videos/${encodeURIComponent(kickUUID)}`}
@@ -423,7 +426,7 @@ export function WatchPage() {
         </div>
 
         {/* Right: DGG Chat Replay + Chapters Tabs */}
-        <aside className="w-full lg:w-[370px] xl:w-[400px] h-[45vh] lg:h-auto shrink-0 border-t lg:border-t-0 lg:border-l border-zinc-800/90 flex flex-col min-h-0 bg-[#0e0f12]">
+        <aside className="w-full lg:w-[370px] xl:w-[400px] h-[45vh] lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t lg:border-t-0 lg:border-l border-zinc-800/90 flex flex-col min-h-0 bg-[#0e0f12]">
           {!isCustomVod && chapterBarPos === 'sidebar' && (
             <ActiveChapterBar
               chapters={vod.chapters}

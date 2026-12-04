@@ -18,6 +18,7 @@ declare global {
             onReady?: (e: { target: YTPlayerInstance }) => void;
             onStateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
             onApiChange?: (e: { target: YTPlayerInstance }) => void;
+            onError?: (e: { data: number; target: YTPlayerInstance }) => void;
           };
         }
       ) => YTPlayerInstance;
@@ -194,8 +195,11 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       const mount = document.createElement('div');
       iframeHostRef.current.appendChild(mount);
 
+      const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
       const playerVars: Record<string, string | number> = {
-        autoplay: 1,
+        autoplay: isCoarsePointer ? 0 : 1,
+        playsinline: 1,
+        enablejsapi: 1,
         rel: 0,
         modestbranding: 1,
         start: Math.floor(initialTimeSec),
@@ -213,6 +217,10 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
         events: {
           onReady: (e) => {
             if (cancelled) return;
+            const iframe = iframeHostRef.current?.querySelector('iframe');
+            if (iframe) {
+              iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+            }
             const dur = e.target.getDuration?.() ?? 0;
             if (dur > 0) {
               setDuration(dur);
@@ -271,6 +279,9 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
             if (!selectedCaptionRef.current) {
               e.target.setOption?.('captions', 'track', {});
             }
+          },
+          onError: (e) => {
+            console.warn('[YouTubePlayer] embed error code:', e.data, 'origin:', window.location.origin);
           },
         },
       });
@@ -534,20 +545,22 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   );
 
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       if (draggingRef.current) seekFromClientX(e.clientX, false);
     };
-    const onUp = (e: MouseEvent) => {
+    const onUp = (e: PointerEvent) => {
       if (draggingRef.current) {
         draggingRef.current = false;
         seekFromClientX(e.clientX, true);
       }
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
   }, [seekFromClientX]);
 
@@ -574,53 +587,55 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       onClick={() => {
         if (openMenu) setOpenMenu(null);
       }}
-      className="relative w-full h-full bg-black select-none overflow-hidden"
+      className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black select-none overflow-hidden max-lg:portrait:overflow-visible"
     >
+      <div className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black overflow-hidden">
+        <div
+          ref={iframeHostRef}
+          className="w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full pointer-events-none"
+        />
+
+        {/* Click / Double-click surface over iframe */}
+        <div
+          onClick={(e) => {
+            e.stopPropagation();
+            if (openMenu) {
+              setOpenMenu(null);
+            } else {
+              togglePlay();
+              bumpControlsVisibility();
+            }
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            toggleFullscreen();
+          }}
+          className="absolute inset-0 z-10 cursor-pointer"
+        />
+      </div>
+
+      {/* Custom Controls Overlay (sits below video on mobile portrait) */}
       <div
-        ref={iframeHostRef}
-        className="w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full pointer-events-none"
-      />
-
-      {/* Click / Double-click surface over iframe */}
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              if (openMenu) {
-                setOpenMenu(null);
-              } else {
-                togglePlay();
-                bumpControlsVisibility();
-              }
-            }}
-            onDoubleClick={(e) => {
-              e.stopPropagation();
-              toggleFullscreen();
-            }}
-            className="absolute inset-0 z-10 cursor-pointer"
-          />
-
-          {/* Custom Controls Overlay */}
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 ${
-              showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
-            }`}
-          >
+        onClick={(e) => e.stopPropagation()}
+        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-1 max-lg:portrait:pb-2 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
+          showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
             {/* Interactive Chapter-Segmented Seekbar */}
             <div
               ref={seekbarRef}
-              onMouseMove={(e) => {
+              onPointerMove={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 if (rect.width > 0) {
                   setHoverPct(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)));
                 }
               }}
-              onMouseLeave={() => setHoverPct(null)}
-              onMouseDown={(e) => {
+              onPointerLeave={() => setHoverPct(null)}
+              onPointerDown={(e) => {
                 draggingRef.current = true;
                 seekFromClientX(e.clientX, false);
               }}
-              className="relative py-2.5 mb-1 cursor-pointer group/bar"
+              className="relative py-2.5 mb-1 cursor-pointer touch-none group/bar"
             >
               {/* Floating Thumbnail + Chapter + Timestamp Tooltip */}
               {hoverPct !== null && hoverTimeSec !== null && (
@@ -671,7 +686,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
               {/* Scrubber thumb */}
               <div
                 style={{ left: `${playedPct}%` }}
-                className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#FF0000] shadow-[0_0_8px_rgba(255,0,0,0.8)] scale-0 group-hover/bar:scale-100 transition-transform"
+                className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#FF0000] shadow-[0_0_8px_rgba(255,0,0,0.8)] scale-0 max-lg:portrait:scale-100 group-hover/bar:scale-100 transition-transform"
               />
             </div>
 
