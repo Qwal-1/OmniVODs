@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, SlidersHorizontal } from 'lucide-react';
 import { api, type VODDetail } from '../api/client';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -31,10 +31,14 @@ function readStoredChapterBarPos(): 'video' | 'sidebar' {
 
 export function WatchPage() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const hasExplicitTime = searchParams.has('t');
   const querySec = Number(searchParams.get('t') || '0') || 0;
   const preferKick = searchParams.get('player') === 'kick';
+  const customUrl = searchParams.get('url');
+  const customStartMsRaw = searchParams.get('startMs');
+  const isCustomVod = id === 'custom' && Boolean(customUrl);
 
   const [vod, setVod] = useState<VODDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,25 +62,48 @@ export function WatchPage() {
     if (!id) return;
     setLoading(true);
     setError(null);
+
+    const applyDetail = (detail: VODDetail) => {
+      setVod(detail);
+      durationRef.current = detail.durationSec || 0;
+      const canResume =
+        !isCustomVod &&
+        !hasExplicitTime &&
+        detail.watchedSec > 5 &&
+        (detail.durationSec <= 0 || detail.watchedSec < detail.durationSec - 30);
+      const resumeAt = canResume ? detail.watchedSec : querySec;
+      setStartSec(resumeAt);
+      setCurrentTimeSec(resumeAt);
+      latestSecRef.current = resumeAt;
+      lastSavedSecRef.current = resumeAt;
+      dirtyProgressRef.current = false;
+    };
+
+    if (isCustomVod && customUrl) {
+      const preloaded = (location.state as { customVod?: VODDetail } | null)?.customVod;
+      if (preloaded) {
+        applyDetail(preloaded);
+        setLoading(false);
+        return;
+      }
+      const parsedStartMs = customStartMsRaw ? Number(customStartMsRaw) : undefined;
+      api
+        .resolveCustomVOD({
+          url: customUrl,
+          startMs: parsedStartMs && Number.isFinite(parsedStartMs) ? parsedStartMs : undefined,
+        })
+        .then(applyDetail)
+        .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load custom URL'))
+        .finally(() => setLoading(false));
+      return;
+    }
+
     api
       .getVOD(id)
-      .then((detail) => {
-        setVod(detail);
-        durationRef.current = detail.durationSec || 0;
-        const canResume =
-          !hasExplicitTime &&
-          detail.watchedSec > 5 &&
-          (detail.durationSec <= 0 || detail.watchedSec < detail.durationSec - 30);
-        const resumeAt = canResume ? detail.watchedSec : querySec;
-        setStartSec(resumeAt);
-        setCurrentTimeSec(resumeAt);
-        latestSecRef.current = resumeAt;
-        lastSavedSecRef.current = resumeAt;
-        dirtyProgressRef.current = false;
-      })
+      .then(applyDetail)
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load VOD'))
       .finally(() => setLoading(false));
-  }, [id, hasExplicitTime, querySec]);
+  }, [id, isCustomVod, customUrl, customStartMsRaw, location.state, hasExplicitTime, querySec]);
 
   // Update browser tab title to match the current VOD
   useEffect(() => {
@@ -94,7 +121,7 @@ export function WatchPage() {
 
   const persistProgress = useCallback(
     (sec: number, force = false) => {
-      if (!vod || sec < 3) return;
+      if (!vod || isCustomVod || sec < 3) return;
       const now = Date.now();
       if (!force && (now - lastSaveTimeRef.current < 5000 || Math.abs(sec - lastSavedSecRef.current) < 3)) {
         return;
@@ -104,13 +131,13 @@ export function WatchPage() {
       dirtyProgressRef.current = false;
       void api.updateVODProgress(vod.id, sec, durationRef.current);
     },
-    [vod]
+    [vod, isCustomVod]
   );
 
   // Flush final watch position on unmount or tab close only if local playback has unsaved progress.
   // A paused tab that already saved its position must not overwrite newer progress from another device.
   useEffect(() => {
-    if (!vod) return;
+    if (!vod || isCustomVod) return;
     const onHide = () => {
       if (
         dirtyProgressRef.current &&
@@ -163,10 +190,39 @@ export function WatchPage() {
   const handleSaveSync = useCallback(
     async (payload: { manualOffsetSec?: number; manualStartMs?: number; clearManual?: boolean }) => {
       if (!vod) return;
+      if (isCustomVod) {
+        setVod((prev) => {
+          if (!prev) return prev;
+          const nextManualStart = payload.clearManual
+            ? undefined
+            : payload.manualStartMs !== undefined
+              ? payload.manualStartMs
+              : prev.manualStartMs;
+          const nextOffset =
+            payload.manualOffsetSec !== undefined ? payload.manualOffsetSec : prev.manualOffsetSec;
+          const base = nextManualStart ?? prev.kickStartMs ?? prev.sheetStartMs;
+          const startTimeSource: VODDetail['startTimeSource'] =
+            nextManualStart !== undefined
+              ? 'manual'
+              : prev.kickStartMs !== undefined
+                ? 'kick'
+                : prev.sheetStartMs !== undefined
+                  ? 'sheet'
+                  : 'none';
+          return {
+            ...prev,
+            manualStartMs: nextManualStart,
+            manualOffsetSec: nextOffset,
+            chatStartMs: base !== undefined ? base + nextOffset * 1000 : undefined,
+            startTimeSource,
+          };
+        });
+        return;
+      }
       const updated = await api.updateVODSync(vod.id, payload);
       setVod(updated);
     },
-    [vod]
+    [vod, isCustomVod]
   );
 
   const toggleChapterBarPos = useCallback(() => {
@@ -254,16 +310,18 @@ export function WatchPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <a
-            href={vod.sheetUrl || 'https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK'}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 text-xs text-zinc-200"
-            title={vod.sheetUrl ? 'Open this VOD section in the LWOD Google Sheet' : 'Open the LWOD Google Drive archive'}
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">LWOD</span>
-          </a>
+          {!isCustomVod && (
+            <a
+              href={vod.sheetUrl || 'https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK'}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 text-xs text-zinc-200"
+              title={vod.sheetUrl ? 'Open this VOD section in the LWOD Google Sheet' : 'Open the LWOD Google Drive archive'}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="hidden sm:inline">LWOD</span>
+            </a>
+          )}
           {vod.source === 'youtube' && !useKickPlayer && (
             <button
               type="button"
@@ -368,7 +426,7 @@ export function WatchPage() {
                 ref={playerRef}
                 externalId={vod.externalId}
                 initialTimeSec={startSec}
-                chapters={vod.chapters}
+                chapters={isCustomVod ? [] : vod.chapters}
                 customControls={ytCustomPlayer}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
@@ -381,7 +439,7 @@ export function WatchPage() {
                 externalId={kickUUID}
                 playbackUrl={kickPlaybackUrl}
                 initialTimeSec={startSec}
-                chapters={vod.chapters}
+                chapters={isCustomVod ? [] : vod.chapters}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
                 onTimeUpdate={handleTimeUpdate}
@@ -403,7 +461,7 @@ export function WatchPage() {
             )}
           </div>
 
-          {chapterBarPos === 'video' && (
+          {!isCustomVod && chapterBarPos === 'video' && (
             <ActiveChapterBar
               chapters={vod.chapters}
               currentTimeSec={currentTimeSec}
@@ -416,7 +474,7 @@ export function WatchPage() {
 
         {/* Right: DGG Chat Replay + Chapters Tabs */}
         <aside className="w-full lg:w-[370px] xl:w-[400px] h-[45vh] lg:h-auto shrink-0 border-t lg:border-t-0 lg:border-l border-zinc-800/90 flex flex-col min-h-0 bg-[#0e0f12]">
-          {chapterBarPos === 'sidebar' && (
+          {!isCustomVod && chapterBarPos === 'sidebar' && (
             <ActiveChapterBar
               chapters={vod.chapters}
               currentTimeSec={currentTimeSec}
@@ -426,33 +484,35 @@ export function WatchPage() {
               onSeek={handleSeek}
             />
           )}
-          <div className="flex border-b border-zinc-800/90 bg-[#13151a] shrink-0 text-xs font-medium">
-            <button
-              onClick={() => setRightTab('chat')}
-              className={`flex-1 py-2.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
-                rightTab === 'chat'
-                  ? 'border-sky-400 text-white'
-                  : 'border-transparent text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              DGG Chat
-            </button>
-            <button
-              onClick={() => setRightTab('chapters')}
-              className={`flex-1 py-2.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
-                rightTab === 'chapters'
-                  ? 'border-sky-400 text-white'
-                  : 'border-transparent text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <ListVideo className="w-3.5 h-3.5" />
-              Chapters ({vod.chapters.length})
-            </button>
-          </div>
+          {!isCustomVod && (
+            <div className="flex border-b border-zinc-800/90 bg-[#13151a] shrink-0 text-xs font-medium">
+              <button
+                onClick={() => setRightTab('chat')}
+                className={`flex-1 py-2.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                  rightTab === 'chat'
+                    ? 'border-sky-400 text-white'
+                    : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                DGG Chat
+              </button>
+              <button
+                onClick={() => setRightTab('chapters')}
+                className={`flex-1 py-2.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                  rightTab === 'chapters'
+                    ? 'border-sky-400 text-white'
+                    : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <ListVideo className="w-3.5 h-3.5" />
+                Chapters ({vod.chapters.length})
+              </button>
+            </div>
+          )}
 
           <div className="flex-1 min-h-0">
-            <div className={rightTab === 'chat' ? 'h-full' : 'hidden'}>
+            <div className={isCustomVod || rightTab === 'chat' ? 'h-full' : 'hidden'}>
               <ChatReplay
                 vodId={vod.id}
                 vodDate={vod.date}
@@ -464,16 +524,18 @@ export function WatchPage() {
                 onSaveSync={handleSaveSync}
               />
             </div>
-            <div className={rightTab === 'chapters' ? 'h-full' : 'hidden'}>
-              <ChapterList
-                chapters={vod.chapters}
-                currentTimeSec={currentTimeSec}
-                isOpen={rightTab === 'chapters'}
-                onSeek={(sec) => {
-                  handleSeek(sec);
-                }}
-              />
-            </div>
+            {!isCustomVod && (
+              <div className={rightTab === 'chapters' ? 'h-full' : 'hidden'}>
+                <ChapterList
+                  chapters={vod.chapters}
+                  currentTimeSec={currentTimeSec}
+                  isOpen={rightTab === 'chapters'}
+                  onSeek={(sec) => {
+                    handleSeek(sec);
+                  }}
+                />
+              </div>
+            )}
           </div>
         </aside>
       </div>

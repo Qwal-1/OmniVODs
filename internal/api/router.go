@@ -21,6 +21,7 @@ import (
 	"github.com/Qwal-1/omnivods/internal/kick"
 	"github.com/Qwal-1/omnivods/internal/sheets"
 	"github.com/Qwal-1/omnivods/internal/sync"
+	"github.com/Qwal-1/omnivods/internal/youtube"
 )
 
 type Server struct {
@@ -190,14 +191,18 @@ func (s *Server) handleUpdateVODProgress(w http.ResponseWriter, r *http.Request)
 }
 
 type customVODRequest struct {
-	URL         string `json:"url"`
-	Title       string `json:"title"`
-	StartMs     *int64 `json:"startMs"`
-	PlaybackURL string `json:"playbackUrl"`
+	URL     string `json:"url"`
+	StartMs *int64 `json:"startMs"`
 }
 
-var kickUUIDRe = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+var (
+	kickUUIDRe    = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	kickChannelRe = regexp.MustCompile(`(?i)kick\.com/([^/?#]+)/videos/`)
+)
 
+// handleCreateCustomVOD resolves a one-off YouTube, Kick, or .m3u8 URL into an ephemeral
+// VODDetail without persisting it to the library database. Real YouTube livestream VODs
+// and Kick VODs automatically resolve their stream start timestamp for chat sync.
 func (s *Server) handleCreateCustomVOD(w http.ResponseWriter, r *http.Request) {
 	var req customVODRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -211,35 +216,48 @@ func (s *Server) handleCreateCustomVOD(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var vod db.VOD
+	var linkedKick *db.KickVOD
+	chapters := []db.Chapter{}
+
 	if ytID := sheets.ExtractYouTubeID(rawURL); ytID != "" {
-		vod = db.VOD{
-			ID:           "yt:" + ytID,
-			Source:       "youtube",
-			ExternalID:   ytID,
-			Title:        strings.TrimSpace(req.Title),
-			ThumbnailURL: "https://i.ytimg.com/vi/" + ytID + "/hqdefault.jpg",
-			ManualStartMs: req.StartMs,
-		}
-		if vod.Title == "" {
-			vod.Title = "Custom YouTube VOD (" + ytID + ")"
-		}
-	} else if strings.Contains(strings.ToLower(rawURL), "kick.com") {
-		uuid := kickUUIDRe.FindString(rawURL)
-		if uuid == "" {
-			writeErr(w, http.StatusBadRequest, "could not extract Kick video UUID from URL")
+		// If this YouTube VOD is already in the library, reuse its start-time metadata in-memory (no chapters).
+		if existing, err := s.store.GetVODDetail(r.Context(), "yt:"+ytID); err == nil && existing != nil {
+			detail := *existing
+			detail.Chapters = []db.Chapter{}
+			detail.SheetURL = ""
+			detail.SheetID = ""
+			detail.SheetGID = ""
+			detail.SheetRow = 0
+			if req.StartMs != nil {
+				detail.ManualStartMs = req.StartMs
+				chatStart, src := detail.ResolvedChatStart()
+				detail.ChatStartMs = chatStart
+				detail.StartTimeSource = src
+			}
+			writeJSON(w, http.StatusOK, detail)
 			return
 		}
+
 		vod = db.VOD{
-			ID:            "kick:" + uuid,
-			Source:        "kick",
-			ExternalID:    uuid,
-			Title:         strings.TrimSpace(req.Title),
-			PlaybackURL:   strings.TrimSpace(req.PlaybackURL),
+			ID:            "yt:" + ytID,
+			Source:        "youtube",
+			ExternalID:    ytID,
+			Title:         "YouTube Video (" + ytID + ")",
+			ThumbnailURL:  "https://i.ytimg.com/vi/" + ytID + "/hqdefault.jpg",
 			ManualStartMs: req.StartMs,
-			KickVODID:     uuid,
 		}
-		if vod.Title == "" {
-			vod.Title = "Custom Kick VOD (" + uuid[:8] + ")"
+		if meta, err := youtube.FetchVideoMetadata(r.Context(), nil, ytID); err == nil && meta != nil {
+			if meta.Title != "" {
+				vod.Title = meta.Title
+			}
+			if meta.DurationSec > 0 {
+				vod.DurationSec = meta.DurationSec
+			}
+			if meta.LiveStartMs != nil && vod.ManualStartMs == nil {
+				vod.SheetStartMs = meta.LiveStartMs
+			}
+		} else if err != nil {
+			slog.Debug("custom youtube metadata fetch failed", "id", ytID, "err", err)
 		}
 	} else if strings.HasSuffix(strings.ToLower(rawURL), ".m3u8") || strings.Contains(strings.ToLower(rawURL), ".m3u8?") {
 		id := strconv.FormatInt(time.Now().Unix(), 10)
@@ -247,38 +265,71 @@ func (s *Server) handleCreateCustomVOD(w http.ResponseWriter, r *http.Request) {
 			ID:            "kick:hls-" + id,
 			Source:        "kick",
 			ExternalID:    "hls-" + id,
-			Title:         strings.TrimSpace(req.Title),
+			Title:         "Custom HLS Stream",
 			PlaybackURL:   rawURL,
 			ManualStartMs: req.StartMs,
 		}
-		if vod.Title == "" {
-			vod.Title = "Custom HLS Stream"
+	} else if strings.Contains(strings.ToLower(rawURL), "kick.com") {
+		uuid := kickUUIDRe.FindString(rawURL)
+		if uuid == "" {
+			writeErr(w, http.StatusBadRequest, "could not extract Kick video UUID from URL")
+			return
+		}
+		channelHint := ""
+		if m := kickChannelRe.FindStringSubmatch(rawURL); len(m) == 2 {
+			channelHint = m[1]
+		}
+		vod = db.VOD{
+			ID:            "kick:" + uuid,
+			Source:        "kick",
+			ExternalID:    uuid,
+			Title:         "Kick VOD (" + uuid[:8] + ")",
+			ManualStartMs: req.StartMs,
+			KickVODID:     uuid,
+		}
+
+		var kv *db.KickVOD
+		if cached, err := s.store.GetKickVOD(r.Context(), uuid); err == nil && cached != nil {
+			kv = cached
+		} else if fetched, err := kick.FetchVODMetadata(r.Context(), nil, uuid, channelHint); err == nil && fetched != nil {
+			kv = fetched
+		} else if err != nil {
+			slog.Debug("custom kick metadata fetch failed", "uuid", uuid, "err", err)
+		}
+
+		if kv != nil {
+			linkedKick = kv
+			if kv.Title != "" {
+				vod.Title = kv.Title
+			}
+			if kv.DurationSec > 0 {
+				vod.DurationSec = kv.DurationSec
+			}
+			if kv.ThumbnailURL != "" {
+				vod.ThumbnailURL = kv.ThumbnailURL
+			}
+			if kv.StartMs > 0 {
+				startMs := kv.StartMs
+				vod.KickStartMs = &startMs
+			}
 		}
 	} else {
 		writeErr(w, http.StatusBadRequest, "unsupported URL: provide a YouTube, Kick VOD, or .m3u8 URL")
 		return
 	}
 
-	if req.StartMs != nil {
-		vod.Date = time.UnixMilli(*req.StartMs).UTC().Format("2006-01-02")
-	} else {
-		vod.Date = time.Now().UTC().Format("2006-01-02")
+	chatStart, startSource := vod.ResolvedChatStart()
+	if chatStart != nil {
+		vod.Date = time.UnixMilli(*chatStart).UTC().Format("2006-01-02")
 	}
 
-	if err := s.store.UpsertVODWithChapters(r.Context(), vod, nil); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if req.StartMs != nil {
-		_, _ = s.store.UpdateVODSync(r.Context(), vod.ID, db.SyncOverride{ManualStartMs: req.StartMs})
-	}
-
-	detail, err := s.store.GetVODDetail(r.Context(), vod.ID)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, detail)
+	writeJSON(w, http.StatusOK, db.VODDetail{
+		VOD:             vod,
+		ChatStartMs:     chatStart,
+		StartTimeSource: startSource,
+		Chapters:        chapters,
+		LinkedKick:      linkedKick,
+	})
 }
 
 func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {

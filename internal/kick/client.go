@@ -41,7 +41,9 @@ type playbackResp struct {
 		Thumbnail string `json:"thumbnail"`
 	} `json:"playback_url"`
 	VideoSession *struct {
-		VideoDuration int `json:"video_duration"`
+		VideoDuration int    `json:"video_duration"`
+		VideoTitle    string `json:"video_title"`
+		CreatorID     string `json:"creator_id"`
 	} `json:"video_session"`
 	Data *struct {
 		Type    string `json:"type"`
@@ -53,6 +55,8 @@ type PlaybackInfo struct {
 	PlaybackURL       string `json:"playbackUrl"`
 	ThumbnailTemplate string `json:"thumbnailTemplate,omitempty"`
 	DurationSec       int    `json:"durationSec,omitempty"`
+	Title             string `json:"title,omitempty"`
+	CreatorID         string `json:"-"`
 }
 
 func FetchChannelVODs(ctx context.Context, client *http.Client, channel string) ([]db.KickVOD, error) {
@@ -150,10 +154,59 @@ func FetchPlaybackInfo(ctx context.Context, client *http.Client, uuid string) (*
 		PlaybackURL:       payload.PlaybackURL.VOD,
 		ThumbnailTemplate: strings.TrimSpace(payload.PlaybackURL.Thumbnail),
 	}
-	if payload.VideoSession != nil && payload.VideoSession.VideoDuration > 0 {
-		info.DurationSec = payload.VideoSession.VideoDuration
+	if payload.VideoSession != nil {
+		if payload.VideoSession.VideoDuration > 0 {
+			info.DurationSec = payload.VideoSession.VideoDuration
+		}
+		info.Title = strings.TrimSpace(payload.VideoSession.VideoTitle)
+		info.CreatorID = strings.TrimSpace(payload.VideoSession.CreatorID)
 	}
 	return info, nil
+}
+
+// FetchVODMetadata resolves title, duration, and exact stream start time for an arbitrary Kick VOD UUID.
+func FetchVODMetadata(ctx context.Context, client *http.Client, uuid string, channelHint string) (*db.KickVOD, error) {
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	info, err := FetchPlaybackInfo(ctx, client, uuid)
+	if err != nil {
+		return nil, err
+	}
+
+	out := &db.KickVOD{
+		UUID:        uuid,
+		Slug:        channelHint,
+		Title:       info.Title,
+		DurationSec: info.DurationSec,
+	}
+
+	lookupChannel := info.CreatorID
+	if lookupChannel == "" {
+		lookupChannel = channelHint
+	}
+	if lookupChannel != "" {
+		if vods, err := FetchChannelVODs(ctx, client, lookupChannel); err == nil {
+			for _, v := range vods {
+				if strings.EqualFold(v.UUID, uuid) {
+					if v.Title != "" {
+						out.Title = v.Title
+					}
+					if v.StartMs > 0 {
+						out.StartMs = v.StartMs
+					}
+					if v.DurationSec > 0 {
+						out.DurationSec = v.DurationSec
+					}
+					if v.ThumbnailURL != "" {
+						out.ThumbnailURL = v.ThumbnailURL
+					}
+					break
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 // FetchPlaybackURL requests a fresh signed HLS (.m3u8) manifest URL for a Kick v1 VOD UUID.

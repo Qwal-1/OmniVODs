@@ -151,15 +151,26 @@ func TestRouterBasicEndpoints(t *testing.T) {
 		t.Fatalf("health status = %d", rec.Code)
 	}
 
-	// 2. Create custom YouTube VOD
-	body := `{"url":"https://youtu.be/6EnQdrG6-So","title":"Test VOD","startMs":1700000000000}`
+	// 2. Resolve custom HLS URL (ephemeral: must NOT persist to store)
+	body := `{"url":"https://stream.kick.com/test/master.m3u8","startMs":1700000000000}`
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/vods/custom", strings.NewReader(body)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("custom vod status = %d body=%s", rec.Code, rec.Body.String())
 	}
+	if len(store.vods) != 0 {
+		t.Fatalf("expected custom vod NOT to be persisted, got %d stored vods", len(store.vods))
+	}
 
-	// 3. Patch offset
+	// 3. Patch offset on a stored VOD
+	startMs := int64(1700000000000)
+	_ = store.UpsertVODWithChapters(context.Background(), db.VOD{
+		ID:            "yt:6EnQdrG6-So",
+		Source:        "youtube",
+		ExternalID:    "6EnQdrG6-So",
+		Title:         "Test VOD",
+		ManualStartMs: &startMs,
+	}, nil)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch, "/api/vods/yt:6EnQdrG6-So/sync", strings.NewReader(`{"manualOffsetSec":15}`)))
 	if rec.Code != http.StatusOK {

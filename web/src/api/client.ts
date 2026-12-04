@@ -121,7 +121,7 @@ export const api = {
     }).catch(() => undefined);
   },
 
-  createCustomVOD(payload: { url: string; title?: string; startMs?: number; playbackUrl?: string }) {
+  resolveCustomVOD(payload: { url: string; startMs?: number }) {
     return fetchJSON<VODDetail>('/api/vods/custom', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

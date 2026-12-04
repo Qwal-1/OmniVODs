@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, Clock, ExternalLink, FileSpreadsheet, ListVideo, Plus, RefreshCw, Search, Smile, Tv } from 'lucide-react';
-import { api, type VODListItem } from '../api/client';
+import { api, type VODDetail, type VODListItem } from '../api/client';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { resetDggAssetsCache } from '../components/chat/dggAssets';
 import { formatHMS, subjectColor } from '../lib/format';
@@ -11,17 +11,16 @@ export function HomePage() {
   const [items, setItems] = useState<VODListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState('');
-  const [sourceFilter, setSourceFilter] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [syncingTarget, setSyncingTarget] = useState<string | null>(null);
   const [syncMenuOpen, setSyncMenuOpen] = useState(false);
   const [syncToast, setSyncToast] = useState<string | null>(null);
   const [showCustomModal, setShowCustomModal] = useState(false);
 
-  const loadVODs = async (q = query, src = sourceFilter) => {
+  const loadVODs = async (q = query) => {
     setLoading(true);
     try {
-      const res = await api.listVODs({ q, source: src, limit: 60 });
+      const res = await api.listVODs({ q, limit: 60 });
       setItems(res.items);
       setTotal(res.total);
     } finally {
@@ -31,10 +30,10 @@ export function HomePage() {
 
   useEffect(() => {
     const t = window.setTimeout(() => {
-      void loadVODs(query, sourceFilter);
+      void loadVODs(query);
     }, 200);
     return () => window.clearTimeout(t);
-  }, [query, sourceFilter]);
+  }, [query]);
 
   const handleSync = async (target: 'all' | 'sheets' | 'youtube' | 'kick' | 'assets' = 'all') => {
     setSyncMenuOpen(false);
@@ -46,7 +45,7 @@ export function HomePage() {
         resetDggAssetsCache();
       }
       if (target !== 'assets') {
-        await loadVODs(query, sourceFilter);
+        await loadVODs(query);
       }
       if (target === 'assets') {
         setSyncToast('DGG emotes & flairs refreshed');
@@ -68,7 +67,7 @@ export function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0c0e] text-[#e4e6eb]">
+    <div className="min-h-screen flex flex-col bg-[#0b0c0e] text-[#e4e6eb]">
       <header className="sticky top-0 z-40 bg-[#111216]/95 backdrop-blur border-b border-zinc-800/90">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <Link to="/" className="flex items-center gap-2.5 group">
@@ -164,31 +163,10 @@ export function HomePage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-6">
-        <div className="flex items-center justify-between gap-3 mb-5">
-          <div className="flex items-center gap-1.5 text-xs">
-            {[
-              { id: '', label: 'All Sources' },
-              { id: 'youtube', label: 'YouTube (OmniBased)' },
-              { id: 'kick', label: 'Kick' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setSourceFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-lg border font-medium cursor-pointer ${
-                  sourceFilter === tab.id
-                    ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                    : 'bg-[#14161b] text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-3 text-xs">
-            {syncToast && <span className="text-emerald-400 font-medium">{syncToast}</span>}
-            <span className="text-zinc-500">{total} VODs indexed</span>
-          </div>
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-6">
+        <div className="flex items-center justify-end gap-3 mb-4 text-xs">
+          {syncToast && <span className="text-emerald-400 font-medium">{syncToast}</span>}
+          <span className="text-zinc-500">{total} VODs indexed</span>
         </div>
 
         {loading && items.length === 0 ? (
@@ -255,12 +233,20 @@ export function HomePage() {
         )}
       </main>
 
+      {import.meta.env.VITE_APP_VERSION && (
+        <footer className="max-w-7xl w-full mx-auto px-4 py-4 border-t border-zinc-800/60 flex items-center justify-end text-[11px] font-mono text-zinc-500">
+          OmniVODs {import.meta.env.VITE_APP_VERSION}
+        </footer>
+      )}
+
       {showCustomModal && (
         <CustomVODModal
           onClose={() => setShowCustomModal(false)}
-          onCreated={(vodId) => {
+          onResolved={(vod, rawUrl, startMs) => {
             setShowCustomModal(false);
-            navigate(`/watch/${encodeURIComponent(vodId)}`);
+            const sp = new URLSearchParams({ url: rawUrl });
+            if (startMs) sp.set('startMs', String(startMs));
+            navigate(`/watch/custom?${sp.toString()}`, { state: { customVod: vod } });
           }}
         />
       )}
@@ -534,15 +520,13 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
 
 function CustomVODModal({
   onClose,
-  onCreated,
+  onResolved,
 }: {
   onClose: () => void;
-  onCreated: (vodId: string) => void;
+  onResolved: (vod: VODDetail, rawUrl: string, startMs?: number) => void;
 }) {
   const [url, setUrl] = useState('');
-  const [title, setTitle] = useState('');
   const [startIso, setStartIso] = useState('');
-  const [playbackUrl, setPlaybackUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -555,15 +539,14 @@ function CustomVODModal({
       if (startIso.trim() && Number.isNaN(startMs)) {
         throw new Error('Invalid ISO timestamp (example: 2026-12-01T17:50:00Z)');
       }
-      const vod = await api.createCustomVOD({
-        url: url.trim(),
-        title: title.trim() || undefined,
+      const trimmedUrl = url.trim();
+      const vod = await api.resolveCustomVOD({
+        url: trimmedUrl,
         startMs,
-        playbackUrl: playbackUrl.trim() || undefined,
       });
-      onCreated(vod.id);
+      onResolved(vod, trimmedUrl, startMs);
     } catch (error) {
-      setErr(error instanceof Error ? error.message : 'Failed to create VOD');
+      setErr(error instanceof Error ? error.message : 'Failed to open URL');
     } finally {
       setSubmitting(false);
     }
@@ -573,7 +556,7 @@ function CustomVODModal({
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-xl bg-[#14161b] border border-zinc-800 p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-white">Watch Custom YouTube / Kick / HLS URL</h2>
+          <h2 className="font-semibold text-white">Watch Custom URL</h2>
           <button onClick={onClose} className="text-zinc-400 hover:text-white text-sm cursor-pointer">
             Close
           </button>
@@ -584,37 +567,23 @@ function CustomVODModal({
             <label className="block text-zinc-400 mb-1">Video URL (YouTube, Kick VOD, or .m3u8)</label>
             <input
               required
+              autoFocus
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://youtu.be/... or https://kick.com/destiny/videos/..."
               className="w-full bg-[#0b0c0e] border border-zinc-700 rounded px-3 py-2 text-zinc-100"
             />
+            <p className="text-[11px] text-zinc-500 mt-1">
+              Chat syncs automatically for real YouTube livestream VODs &amp; Kick VODs.
+            </p>
           </div>
           <div>
-            <label className="block text-zinc-400 mb-1">Title (optional)</label>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Stream title"
-              className="w-full bg-[#0b0c0e] border border-zinc-700 rounded px-3 py-2 text-zinc-100"
-            />
-          </div>
-          <div>
-            <label className="block text-zinc-400 mb-1">Stream Start UTC ISO (optional, for chat sync)</label>
+            <label className="block text-zinc-400 mb-1">Stream Start UTC ISO (optional override)</label>
             <input
               value={startIso}
               onChange={(e) => setStartIso(e.target.value)}
               placeholder="2026-12-01T17:50:00Z"
               className="w-full bg-[#0b0c0e] border border-zinc-700 rounded px-3 py-2 font-mono text-zinc-100"
-            />
-          </div>
-          <div>
-            <label className="block text-zinc-400 mb-1">Direct .m3u8 HLS URL (optional, for Kick HLS player)</label>
-            <input
-              value={playbackUrl}
-              onChange={(e) => setPlaybackUrl(e.target.value)}
-              placeholder="https://stream.kick.com/.../master.m3u8"
-              className="w-full bg-[#0b0c0e] border border-zinc-700 rounded px-3 py-2 text-zinc-100"
             />
           </div>
 
