@@ -82,7 +82,7 @@ export function HomePage() {
             </div>
           </Link>
 
-          <div className="flex-1 max-w-xl relative">
+          <div className="order-3 basis-full max-w-none md:order-none md:basis-auto md:flex-1 md:max-w-xl relative">
             <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
