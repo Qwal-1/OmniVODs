@@ -55,6 +55,10 @@ func (m *memStore) FindYouTubeVODsByDate(ctx context.Context, date string) ([]db
 func (m *memStore) MergeVODInto(ctx context.Context, fromID, targetID string) error {
 	return nil
 }
+func (m *memStore) DeleteVOD(ctx context.Context, id string) error {
+	delete(m.vods, id)
+	return nil
+}
 func (m *memStore) ListVODs(ctx context.Context, params db.ListVODsParams) ([]db.VODListItem, int, error) {
 	var out []db.VODListItem
 	for _, v := range m.vods {

@@ -182,6 +182,15 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     getCurrentTime() {
       return playerRef.current?.getCurrentTime?.() ?? 0;
     },
+    play() {
+      playerRef.current?.playVideo?.();
+    },
+    pause() {
+      playerRef.current?.pauseVideo?.();
+    },
+    getPlaybackRate() {
+      return playerRef.current?.getPlaybackRate?.() ?? 1;
+    },
   }));
 
   useEffect(() => {

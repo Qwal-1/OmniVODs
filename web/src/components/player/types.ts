@@ -1,6 +1,9 @@
 export interface PlayerHandle {
   seekTo: (seconds: number) => void;
   getCurrentTime: () => number;
+  play?: () => void;
+  pause?: () => void;
+  getPlaybackRate?: () => number;
 }
 
 export interface PlayerProps {

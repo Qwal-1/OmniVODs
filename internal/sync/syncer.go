@@ -18,12 +18,13 @@ import (
 )
 
 type Syncer struct {
-	store      db.Store
-	cfg        config.Config
-	httpClient *http.Client
-	lwod       *sheets.LWODResolver
-	mu         sync.Mutex
-	lastRun    time.Time
+	store                 db.Store
+	cfg                   config.Config
+	httpClient            *http.Client
+	lwod                  *sheets.LWODResolver
+	checkYouTubeAvailable func(ctx context.Context, videoID string) (bool, error)
+	mu                    sync.Mutex
+	lastRun               time.Time
 }
 
 func NewSyncer(store db.Store, cfg config.Config) *Syncer {
@@ -33,6 +34,9 @@ func NewSyncer(store db.Store, cfg config.Config) *Syncer {
 		cfg:        cfg,
 		httpClient: client,
 		lwod:       sheets.NewLWODResolver(cfg.LWODFolderID, client),
+		checkYouTubeAvailable: func(ctx context.Context, videoID string) (bool, error) {
+			return youtube.CheckVideoAvailable(ctx, client, videoID)
+		},
 	}
 }
 
@@ -225,6 +229,10 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 		}
 	}
 
+	if target == "all" || target == "sheets" || target == "youtube" {
+		s.pruneUnavailableYouTubeVODs(ctx)
+	}
+
 	s.lastRun = time.Now().UTC()
 	stats.SyncedAt = s.lastRun
 	slog.Info("sync completed", "target", target, "sheets_vods", stats.SheetsVODs, "youtube_vods", stats.YouTubeVODs, "kick_vods", stats.KickVODs, "matched", stats.Matched)
@@ -321,12 +329,50 @@ func (s *Syncer) upsertSheetVOD(ctx context.Context, item sheets.ParsedVOD, allK
 	} else if kickMatch != nil && kickMatch.Title != "" {
 		// For live / non-OmniBased streams, Kick is the most consistent and freshest title source.
 		item.VOD.Title = kickMatch.Title
+	} else if item.VOD.Source == "youtube" && !item.VOD.FromYouTubeRSS {
+		// Unmatched non-RSS YouTube VOD (no OmniBased upload and no Kick mirror):
+		// skip/delete it if YouTube reports it private/unavailable.
+		if avail, err := s.isYouTubeAvailable(ctx, item.VOD.ExternalID); err == nil && !avail {
+			slog.Info("skipping unavailable non-rss youtube vod without kick mirror", "id", item.VOD.ID, "date", item.VOD.Date)
+			_ = s.store.DeleteVOD(ctx, item.VOD.ID)
+			return "", false, nil
+		}
 	}
 
 	if err := s.store.UpsertVODWithChapters(ctx, item.VOD, item.Chapters); err != nil {
 		return "", matched, err
 	}
 	return item.VOD.ID, matched, nil
+}
+
+func (s *Syncer) isYouTubeAvailable(ctx context.Context, videoID string) (bool, error) {
+	if s.checkYouTubeAvailable != nil {
+		return s.checkYouTubeAvailable(ctx, videoID)
+	}
+	return youtube.CheckVideoAvailable(ctx, s.httpClient, videoID)
+}
+
+// pruneUnavailableYouTubeVODs removes stale non-RSS YouTube VODs that have no Kick mirror
+// and are no longer playable on YouTube (e.g. private/deleted livestream placeholders from LWOD).
+func (s *Syncer) pruneUnavailableYouTubeVODs(ctx context.Context) {
+	ytItems, _, err := s.store.ListVODs(ctx, db.ListVODsParams{Source: "youtube", Limit: 100})
+	if err != nil {
+		return
+	}
+	for _, it := range ytItems {
+		if it.FromYouTubeRSS || it.KickVODID != "" {
+			continue
+		}
+		avail, err := s.isYouTubeAvailable(ctx, it.ExternalID)
+		if err != nil || avail {
+			continue
+		}
+		if err := s.store.DeleteVOD(ctx, it.ID); err != nil {
+			slog.Warn("prune unavailable youtube vod failed", "id", it.ID, "err", err)
+			continue
+		}
+		slog.Info("pruned unavailable non-rss youtube vod without kick mirror", "id", it.ID, "date", it.Date)
+	}
 }
 
 // findCanonicalOmniBased returns the canonical OmniBased YouTube RSS VOD corresponding

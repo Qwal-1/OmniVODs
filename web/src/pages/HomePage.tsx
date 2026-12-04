@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronDown, Clock, ExternalLink, FileSpreadsheet, ListVideo, Plus, RefreshCw, Search, Smile, Tv } from 'lucide-react';
+import { ChevronDown, Clock, ExternalLink, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv } from 'lucide-react';
 import { api, type VODDetail, type VODListItem } from '../api/client';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { resetDggAssetsCache } from '../components/chat/dggAssets';
@@ -72,9 +72,14 @@ export function HomePage() {
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <Link to="/" className="flex items-center gap-2.5 group">
             <OmniVodsLogo className="w-8 h-8 shrink-0 transition-transform duration-200 group-hover:scale-105" />
-            <span className="font-bold text-lg tracking-tight text-white">
-              Omni<span className="text-sky-400">VODs</span>
-            </span>
+            <div className="flex flex-col leading-none">
+              <span className="font-bold text-lg tracking-tight text-white">
+                Omni<span className="text-sky-400">VODs</span>
+              </span>
+              <span className="text-[11px] text-zinc-400 mt-0.5">
+                Destiny VODs · DGG chat replay · Chapters
+              </span>
+            </div>
           </Link>
 
           <div className="flex-1 max-w-xl relative">
@@ -93,8 +98,8 @@ export function HomePage() {
               onClick={() => setShowCustomModal(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-100 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Custom URL
+              <Play className="w-3.5 h-3.5" />
+              Custom VOD
             </button>
             <div className="relative inline-flex items-stretch h-8">
               <button
@@ -556,7 +561,7 @@ function CustomVODModal({
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-xl bg-[#14161b] border border-zinc-800 p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-white">Watch Custom URL</h2>
+          <h2 className="font-semibold text-white">Watch Custom VOD</h2>
           <button onClick={onClose} className="text-zinc-400 hover:text-white text-sm cursor-pointer">
             Close
           </button>

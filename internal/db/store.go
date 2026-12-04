@@ -29,6 +29,7 @@ type Store interface {
 	FindYouTubeVODsByKickID(ctx context.Context, kickUUID string) ([]VOD, error)
 	FindYouTubeVODsByDate(ctx context.Context, date string) ([]VOD, error)
 	MergeVODInto(ctx context.Context, fromID string, targetID string) error
+	DeleteVOD(ctx context.Context, id string) error
 
 	ListVODs(ctx context.Context, params ListVODsParams) ([]VODListItem, int, error)
 	GetVODDetail(ctx context.Context, id string) (*VODDetail, error)
@@ -217,6 +218,14 @@ func (s *PostgresStore) UpdateVODKickMatch(ctx context.Context, vodID string, ki
 			updated_at = NOW()
 		WHERE id = $1
 	`, vodID, kickUUID, kickStartMs, kickTitle)
+	return err
+}
+
+func (s *PostgresStore) DeleteVOD(ctx context.Context, id string) error {
+	if id == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `DELETE FROM vods WHERE id = $1`, id)
 	return err
 }
 

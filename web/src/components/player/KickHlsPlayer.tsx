@@ -82,6 +82,15 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     getCurrentTime() {
       return videoRef.current?.currentTime ?? 0;
     },
+    play() {
+      void videoRef.current?.play().catch(() => undefined);
+    },
+    pause() {
+      videoRef.current?.pause();
+    },
+    getPlaybackRate() {
+      return videoRef.current?.playbackRate ?? 1;
+    },
   }));
 
   useEffect(() => {
@@ -358,8 +367,14 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
               togglePlay();
             }
           }}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
+          onPlay={(e) => {
+            setPlaying(true);
+            onTimeUpdate(e.currentTarget.currentTime, true);
+          }}
+          onPause={(e) => {
+            setPlaying(false);
+            onTimeUpdate(e.currentTarget.currentTime, false);
+          }}
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
             if (Number.isFinite(d)) {

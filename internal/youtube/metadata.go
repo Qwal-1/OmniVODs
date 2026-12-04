@@ -72,3 +72,38 @@ func FetchVideoMetadata(ctx context.Context, client *http.Client, videoID string
 	}
 	return meta, nil
 }
+
+// CheckVideoAvailable checks YouTube's oEmbed endpoint to determine whether a video is
+// publicly embeddable/available. It returns (false, nil) on 401/403/404, (true, nil) on 200,
+// and (true, err) on transient network/server errors so callers don't prune on transient failures.
+func CheckVideoAvailable(ctx context.Context, client *http.Client, videoID string) (bool, error) {
+	if strings.TrimSpace(videoID) == "" {
+		return false, nil
+	}
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+	watchURL := "https://www.youtube.com/watch?v=" + url.QueryEscape(videoID)
+	endpoint := "https://www.youtube.com/oembed?url=" + url.QueryEscape(watchURL) + "&format=json"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return true, err
+	}
+	req.Header.Set("User-Agent", "omnivods/1.0")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return true, err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return false, nil
+	default:
+		return true, fmt.Errorf("youtube oembed returned status %d", resp.StatusCode)
+	}
+}

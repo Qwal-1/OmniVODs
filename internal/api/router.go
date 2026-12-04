@@ -518,6 +518,9 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 	}
 	fullPath := filepath.Join(s.staticDir, cleanPath)
 	if info, err := os.Stat(fullPath); err == nil && !info.IsDir() {
+		if strings.HasSuffix(cleanPath, ".webmanifest") {
+			w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
+		}
 		http.ServeFile(w, r, fullPath)
 		return
 	}

@@ -9,6 +9,7 @@ import { KickHlsPlayer } from '../components/player/KickHlsPlayer';
 import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/player/SeekbarTooltip';
 import type { PlayerHandle } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
+import { useMediaSession } from '../hooks/useMediaSession';
 
 const LS_CHAPTER_BAR_POS = 'omnivods:chapter-bar-pos';
 
@@ -36,6 +37,8 @@ export function WatchPage() {
   const [error, setError] = useState<string | null>(null);
   const [startSec, setStartSec] = useState(querySec);
   const [currentTimeSec, setCurrentTimeSec] = useState(querySec);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playerDurationSec, setPlayerDurationSec] = useState(0);
   const [rightTab, setRightTab] = useState<'chat' | 'chapters'>('chat');
   const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(readStoredChapterBarPos);
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
@@ -56,6 +59,8 @@ export function WatchPage() {
     const applyDetail = (detail: VODDetail) => {
       setVod(detail);
       durationRef.current = detail.durationSec || 0;
+      setPlayerDurationSec(detail.durationSec || 0);
+      setIsPlaying(false);
       const canResume =
         !isCustomVod &&
         !hasExplicitTime &&
@@ -149,6 +154,7 @@ export function WatchPage() {
   const handleTimeUpdate = useCallback(
     (sec: number, playing: boolean) => {
       setCurrentTimeSec(sec);
+      setIsPlaying(playing);
       latestSecRef.current = sec;
       const delta = Math.abs(sec - lastSavedSecRef.current);
       if (playing) {
@@ -164,7 +170,10 @@ export function WatchPage() {
   );
 
   const handleDuration = useCallback((dur: number) => {
-    if (dur > 0) durationRef.current = Math.floor(dur);
+    if (dur > 0) {
+      durationRef.current = Math.floor(dur);
+      setPlayerDurationSec(dur);
+    }
   }, []);
 
   const handleSeek = useCallback(
@@ -176,6 +185,14 @@ export function WatchPage() {
     },
     [persistProgress]
   );
+
+  const handleMediaPlay = useCallback(() => {
+    playerRef.current?.play?.();
+  }, []);
+
+  const handleMediaPause = useCallback(() => {
+    playerRef.current?.pause?.();
+  }, []);
 
   const handleSaveSync = useCallback(
     async (payload: { manualOffsetSec?: number; manualStartMs?: number; clearManual?: boolean }) => {
@@ -257,6 +274,22 @@ export function WatchPage() {
       cancelled = true;
     };
   }, [kickUUID, needsSeekbarThumbnails, vod?.linkedKick?.durationSec, vod?.durationSec]);
+
+  const effectiveDurationSec = playerDurationSec || vod?.durationSec || kickThumbDurationSec || 0;
+
+  useMediaSession({
+    title: vod?.title,
+    date: vod?.date,
+    thumbnailUrl: vod?.thumbnailUrl || vod?.linkedKick?.thumbnailUrl,
+    chapters: isCustomVod ? [] : (vod?.chapters ?? []),
+    currentTimeSec,
+    durationSec: effectiveDurationSec,
+    isPlaying,
+    playbackRate: playerRef.current?.getPlaybackRate?.() ?? 1,
+    onPlay: handleMediaPlay,
+    onPause: handleMediaPause,
+    onSeek: handleSeek,
+  });
 
   if (loading) {
     return (

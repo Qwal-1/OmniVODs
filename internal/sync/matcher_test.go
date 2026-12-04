@@ -219,8 +219,20 @@ func (m *syncMemStore) MergeVODInto(ctx context.Context, fromID, targetID string
 	delete(m.chapters, fromID)
 	return nil
 }
+func (m *syncMemStore) DeleteVOD(ctx context.Context, id string) error {
+	delete(m.vods, id)
+	delete(m.chapters, id)
+	return nil
+}
 func (m *syncMemStore) ListVODs(ctx context.Context, params db.ListVODsParams) ([]db.VODListItem, int, error) {
-	return nil, 0, nil
+	var out []db.VODListItem
+	for _, v := range m.vods {
+		if params.Source != "" && v.Source != params.Source {
+			continue
+		}
+		out = append(out, db.VODListItem{VOD: v})
+	}
+	return out, len(out), nil
 }
 func (m *syncMemStore) GetVODDetail(ctx context.Context, id string) (*db.VODDetail, error) {
 	return nil, db.ErrNotFound
@@ -340,5 +352,70 @@ func TestLiveStreamHandoverToOmniBased(t *testing.T) {
 	}
 	if len(store.chapters["yt:Cl5_Ico8pH4"]) != 3 {
 		t.Fatalf("expected 3 updated chapters on yt:Cl5_Ico8pH4, got %d", len(store.chapters["yt:Cl5_Ico8pH4"]))
+	}
+}
+
+func TestUnavailableNonRSSYouTubeVODSkippedAndPruned(t *testing.T) {
+	ctx := context.Background()
+	store := newSyncMemStore()
+	syncer := &Syncer{
+		store: store,
+		checkYouTubeAvailable: func(_ context.Context, videoID string) (bool, error) {
+			return videoID == "PublicVideo1", nil
+		},
+	}
+
+	// 1. LWOD entry with dead YouTube link and no Kick mirror must be skipped.
+	deadItem := sheets.ParsedVOD{
+		VOD: db.VOD{
+			ID:         "yt:OzPUwVAEaaE",
+			Source:     "youtube",
+			ExternalID: "OzPUwVAEaaE",
+			Title:      "Destiny VOD (2026-11-27)",
+			Date:       "2026-11-27",
+		},
+		Chapters: []db.Chapter{
+			{VODID: "yt:OzPUwVAEaaE", StartSec: 0, Subject: "Chatting", Topic: "placeholder"},
+		},
+	}
+	savedID, _, err := syncer.upsertSheetVOD(ctx, deadItem, nil)
+	if err != nil {
+		t.Fatalf("upsertSheetVOD dead item: %v", err)
+	}
+	if savedID != "" {
+		t.Fatalf("expected dead non-RSS VOD to be skipped, got savedID=%q", savedID)
+	}
+	if _, exists := store.vods["yt:OzPUwVAEaaE"]; exists {
+		t.Fatalf("dead non-RSS VOD must not be stored")
+	}
+
+	// 2. Existing dead non-RSS VOD without Kick mirror is pruned, while RSS and Kick-linked VODs stay.
+	_ = store.UpsertVODWithChapters(ctx, deadItem.VOD, deadItem.Chapters)
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:HdEp2eYpmdE", Source: "youtube", ExternalID: "HdEp2eYpmdE",
+		Date: "2026-12-01", KickVODID: "kick-uuid-1",
+	}, nil)
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:PublicVideo1", Source: "youtube", ExternalID: "PublicVideo1",
+		Date: "2026-11-13",
+	}, nil)
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:RssVideo123", Source: "youtube", ExternalID: "RssVideo123",
+		Date: "2026-11-28", FromYouTubeRSS: true,
+	}, nil)
+
+	syncer.pruneUnavailableYouTubeVODs(ctx)
+
+	if _, exists := store.vods["yt:OzPUwVAEaaE"]; exists {
+		t.Errorf("expected stale unavailable non-RSS VOD yt:OzPUwVAEaaE to be pruned")
+	}
+	if _, exists := store.vods["yt:HdEp2eYpmdE"]; !exists {
+		t.Errorf("expected Kick-linked VOD yt:HdEp2eYpmdE to be preserved")
+	}
+	if _, exists := store.vods["yt:PublicVideo1"]; !exists {
+		t.Errorf("expected available non-RSS VOD yt:PublicVideo1 to be preserved")
+	}
+	if _, exists := store.vods["yt:RssVideo123"]; !exists {
+		t.Errorf("expected OmniBased RSS VOD yt:RssVideo123 to be preserved")
 	}
 }
