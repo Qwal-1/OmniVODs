@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, SlidersHorizontal } from 'lucide-react';
+import { ExternalLink, FileSpreadsheet, ListVideo, MessageSquare } from 'lucide-react';
 import { api, type VODDetail } from '../api/client';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { ActiveChapterBar, ChapterList } from '../components/chapters/ChapterPanel';
@@ -10,16 +10,7 @@ import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/playe
 import type { PlayerHandle } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
 
-const LS_YT_CUSTOM_PLAYER = 'omnivods:yt-custom-player';
 const LS_CHAPTER_BAR_POS = 'omnivods:chapter-bar-pos';
-
-function readStoredYtCustomPlayer(): boolean {
-  try {
-    return window.localStorage.getItem(LS_YT_CUSTOM_PLAYER) === 'true';
-  } catch {
-    return false;
-  }
-}
 
 function readStoredChapterBarPos(): 'video' | 'sidebar' {
   try {
@@ -46,7 +37,6 @@ export function WatchPage() {
   const [startSec, setStartSec] = useState(querySec);
   const [currentTimeSec, setCurrentTimeSec] = useState(querySec);
   const [rightTab, setRightTab] = useState<'chat' | 'chapters'>('chat');
-  const [ytCustomPlayer, setYtCustomPlayer] = useState<boolean>(readStoredYtCustomPlayer);
   const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(readStoredChapterBarPos);
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
@@ -243,9 +233,7 @@ export function WatchPage() {
   const kickPlaybackUrl =
     staticKickUrl ||
     (useKickPlayer && kickUUID ? `/api/kick/${encodeURIComponent(kickUUID)}/manifest.m3u8` : undefined);
-  const needsSeekbarThumbnails = Boolean(
-    kickUUID && !kickUUID.startsWith('hls-') && (useKickPlayer || ytCustomPlayer)
-  );
+  const needsSeekbarThumbnails = Boolean(kickUUID && !kickUUID.startsWith('hls-'));
 
   useEffect(() => {
     setKickThumbTemplate(undefined);
@@ -322,43 +310,6 @@ export function WatchPage() {
               <span className="hidden sm:inline">LWOD</span>
             </a>
           )}
-          {vod.source === 'youtube' && !useKickPlayer && (
-            <button
-              type="button"
-              onClick={() => {
-                setStartSec(latestSecRef.current);
-                setYtCustomPlayer((prev) => {
-                  const next = !prev;
-                  try {
-                    window.localStorage.setItem(LS_YT_CUSTOM_PLAYER, String(next));
-                  } catch {
-                    // ignore
-                  }
-                  return next;
-                });
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs transition-colors cursor-pointer ${
-                ytCustomPlayer
-                  ? 'bg-red-500/20 border-red-500/40 text-red-200 hover:bg-red-500/25'
-                  : 'bg-zinc-800/80 border-transparent text-zinc-300 hover:bg-zinc-700'
-              }`}
-              title={
-                ytCustomPlayer
-                  ? 'Disable Beta custom YouTube controls (revert to default YouTube embed)'
-                  : 'Enable Beta custom YouTube controls with chapter seekbar'
-              }
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Custom Player</span>
-              <span
-                className={`px-1 py-0 rounded text-[9px] font-semibold uppercase tracking-wider ${
-                  ytCustomPlayer ? 'bg-red-500/40 text-white' : 'bg-zinc-700 text-zinc-300'
-                }`}
-              >
-                Beta
-              </span>
-            </button>
-          )}
           {useKickPlayer && kickUUID && !kickUUID.startsWith('hls-') ? (
             <a
               href={`https://kick.com/${encodeURIComponent(vod.linkedKick?.slug || 'destiny')}/videos/${encodeURIComponent(kickUUID)}`}
@@ -427,7 +378,6 @@ export function WatchPage() {
                 externalId={vod.externalId}
                 initialTimeSec={startSec}
                 chapters={isCustomVod ? [] : vod.chapters}
-                customControls={ytCustomPlayer}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
                 onTimeUpdate={handleTimeUpdate}

@@ -52,7 +52,6 @@ interface YTPlayerInstance {
 
 interface YouTubePlayerProps extends PlayerProps {
   chapters?: Chapter[];
-  customControls?: boolean;
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
 }
@@ -138,7 +137,6 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     externalId,
     initialTimeSec = 0,
     chapters = [],
-    customControls = false,
     thumbnailTemplate,
     thumbnailDurationSec,
     onTimeUpdate,
@@ -202,14 +200,12 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
         modestbranding: 1,
         start: Math.floor(initialTimeSec),
         origin: window.location.origin,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        iv_load_policy: 3,
+        cc_load_policy: 0,
       };
-      if (customControls) {
-        playerVars.controls = 0;
-        playerVars.disablekb = 1;
-        playerVars.fs = 0;
-        playerVars.iv_load_policy = 3;
-        playerVars.cc_load_policy = 0;
-      }
 
       const player = new window.YT.Player(mount, {
         videoId: externalId,
@@ -239,7 +235,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
               setCurrentTime(initialTimeSec);
               timeCbRef.current(initialTimeSec, false);
             }
-            if (customControls && !selectedCaptionRef.current) {
+            if (!selectedCaptionRef.current) {
               e.target.setOption?.('captions', 'track', {});
               e.target.unloadModule?.('captions');
             }
@@ -248,7 +244,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
             if (cancelled) return;
             const isPlaying = e.data === 1;
             setPlaying(isPlaying);
-            if (isPlaying && customControls && !selectedCaptionRef.current) {
+            if (isPlaying && !selectedCaptionRef.current) {
               e.target.setOption?.('captions', 'track', {});
               e.target.unloadModule?.('captions');
             }
@@ -272,7 +268,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
               const ccList = parseYouTubeTracks(e.target.getOption?.('cc', 'tracklist'));
               if (ccList.length > 0) setCaptionTracks(ccList);
             }
-            if (customControls && !selectedCaptionRef.current) {
+            if (!selectedCaptionRef.current) {
               e.target.setOption?.('captions', 'track', {});
             }
           },
@@ -305,7 +301,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
-  }, [externalId, initialTimeSec, customControls]);
+  }, [externalId, initialTimeSec]);
 
   const bumpControlsVisibility = useCallback(() => {
     setControlsVisible(true);
@@ -468,9 +464,8 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     [currentTime, duration]
   );
 
-  // Keyboard shortcuts only when Beta customControls is enabled
+  // Keyboard shortcuts
   useEffect(() => {
-    if (!customControls) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -521,7 +516,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [customControls, togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, bumpControlsVisibility]);
+  }, [togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, bumpControlsVisibility]);
 
   const seekFromClientX = useCallback(
     (clientX: number, commit: boolean) => {
@@ -539,7 +534,6 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   );
 
   useEffect(() => {
-    if (!customControls) return;
     const onMove = (e: MouseEvent) => {
       if (draggingRef.current) seekFromClientX(e.clientX, false);
     };
@@ -555,7 +549,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [customControls, seekFromClientX]);
+  }, [seekFromClientX]);
 
   const selectSpeed = (nextRate: number) => {
     playerRef.current?.setPlaybackRate?.(nextRate);
@@ -576,7 +570,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   return (
     <div
       ref={wrapperRef}
-      onMouseMove={customControls ? bumpControlsVisibility : undefined}
+      onMouseMove={bumpControlsVisibility}
       onClick={() => {
         if (openMenu) setOpenMenu(null);
       }}
@@ -584,14 +578,10 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     >
       <div
         ref={iframeHostRef}
-        className={`w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full ${
-          customControls ? 'pointer-events-none' : ''
-        }`}
+        className="w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full pointer-events-none"
       />
 
-      {customControls && (
-        <>
-          {/* Click / Double-click surface over iframe */}
+      {/* Click / Double-click surface over iframe */}
           <div
             onClick={(e) => {
               e.stopPropagation();
@@ -829,8 +819,6 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
               </div>
             </div>
           </div>
-        </>
-      )}
     </div>
   );
 });
