@@ -87,13 +87,19 @@ export function useMediaSession({
     const artwork: MediaImage[] = [];
 
     if (thumbnailUrl) {
-      artwork.push({ src: thumbnailUrl });
+      const isYtHq = /\/hqdefault\.jpg(\?|$)/i.test(thumbnailUrl);
+      artwork.push(
+        isYtHq
+          ? { src: thumbnailUrl, sizes: '480x360', type: 'image/jpeg' }
+          : { src: thumbnailUrl }
+      );
+    } else {
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      artwork.push(
+        { src: `${origin}/icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
+        { src: `${origin}/icons/icon-512.png`, sizes: '512x512', type: 'image/png' }
+      );
     }
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    artwork.push(
-      { src: `${origin}/icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
-      { src: `${origin}/icons/icon-512.png`, sizes: '512x512', type: 'image/png' }
-    );
 
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
