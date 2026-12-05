@@ -36,6 +36,8 @@ type Server struct {
 	staticDir         string
 	allowedOrigin     string
 	trustProxyHeaders bool
+	siteContact       string
+	siteContactURL    string
 }
 
 type RouterOptions struct {
@@ -43,6 +45,8 @@ type RouterOptions struct {
 	AllowedOrigin     string
 	TrustProxyHeaders bool
 	DisableRateLimit  bool
+	SiteContact       string
+	SiteContactURL    string
 }
 
 func NewRouter(
@@ -71,6 +75,8 @@ func NewRouter(
 		staticDir:         opts.StaticDir,
 		allowedOrigin:     strings.TrimRight(strings.TrimSpace(opts.AllowedOrigin), "/"),
 		trustProxyHeaders: opts.TrustProxyHeaders,
+		siteContact:       strings.TrimSpace(opts.SiteContact),
+		siteContactURL:    strings.TrimSpace(opts.SiteContactURL),
 	}
 
 	readRL := NewRateLimiter(120, 40, opts.TrustProxyHeaders)
@@ -175,10 +181,17 @@ func (s *Server) requireAdminMiddleware(next http.Handler) http.Handler {
 
 func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"user":      auth.UserFromContext(r.Context()),
 		"providers": s.authMgr.EnabledProviders(),
-	})
+	}
+	if s.siteContact != "" {
+		resp["siteContact"] = s.siteContact
+	}
+	if s.siteContactURL != "" {
+		resp["siteContactUrl"] = s.siteContactURL
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {

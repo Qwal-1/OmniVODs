@@ -65,6 +65,8 @@ export interface AuthUser {
 export interface AuthMeResponse {
   user: AuthUser | null;
   providers: string[];
+  siteContact?: string;
+  siteContactUrl?: string;
 }
 
 export interface ChatMessage {

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, Clock, ExternalLink, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv } from 'lucide-react';
 import { api, type VODDetail, type VODListItem } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
-import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
+import { GitHubLogo, KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { resetDggAssetsCache } from '../components/chat/dggAssets';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
@@ -12,7 +12,9 @@ import { localStore } from '../lib/localStore';
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { user, progressVersion } = useAuth();
+  const { user, progressVersion, siteContact, siteContactUrl } = useAuth();
+  const safeContactUrl = /^(https?:\/\/|mailto:)/i.test(siteContactUrl) ? siteContactUrl : '';
+  const repoUrl = import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs';
   const [items, setItems] = useState<VODListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState('');
@@ -263,11 +265,37 @@ export function HomePage() {
         )}
       </main>
 
-      {import.meta.env.VITE_APP_VERSION && (
-        <footer className="max-w-7xl w-full mx-auto px-4 py-4 border-t border-zinc-200 dark:border-zinc-800/60 flex items-center justify-end text-[11px] font-mono text-zinc-500">
-          OmniVODs {import.meta.env.VITE_APP_VERSION}
-        </footer>
-      )}
+      <footer className="max-w-7xl w-full mx-auto px-4 py-4 border-t border-zinc-200 dark:border-zinc-800/60 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-500">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <a
+            href={repoUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
+          >
+            <GitHubLogo className="w-3.5 h-3.5" />
+            GitHub
+          </a>
+          {siteContact && (
+            <>
+              <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">·</span>
+              {safeContactUrl ? (
+                <a
+                  href={safeContactUrl}
+                  target={safeContactUrl.startsWith('mailto:') ? undefined : '_blank'}
+                  rel={safeContactUrl.startsWith('mailto:') ? undefined : 'noreferrer'}
+                  className="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
+                >
+                  {siteContact}
+                </a>
+              ) : (
+                <span>{siteContact}</span>
+              )}
+            </>
+          )}
+        </div>
+        {import.meta.env.VITE_APP_VERSION && <span>OmniVODs {import.meta.env.VITE_APP_VERSION}</span>}
+      </footer>
 
       {showCustomModal && (
         <CustomVODModal

@@ -47,6 +47,8 @@ type Config struct {
 	Google            OAuthProviderConfig
 	AdminIdentities   map[string]bool
 	AdminSecret       string
+	SiteContact       string
+	SiteContactURL    string
 }
 
 func (c Config) AnyOAuthEnabled() bool {
@@ -113,6 +115,8 @@ func Load() (Config, error) {
 		},
 		AdminIdentities: adminIDs,
 		AdminSecret:     strings.TrimSpace(os.Getenv("ADMIN_SECRET")),
+		SiteContact:     strings.TrimSpace(os.Getenv("SITE_CONTACT")),
+		SiteContactURL:  strings.TrimSpace(os.Getenv("SITE_CONTACT_URL")),
 	}
 
 	if cfg.DatabaseURL == "" {

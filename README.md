@@ -71,6 +71,8 @@ To run a pre-built image instead of building locally, replace `build: .` in [doc
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(empty)* | Enable Google OAuth (`{PUBLIC_BASE_URL}/api/auth/callback/google`) |
 | `ADMIN_IDENTITIES` | *(empty)* | Comma-separated admin identities (e.g., `dgg:12345,discord:987654321`) for manual Sync and global chat sync overrides |
 | `ADMIN_SECRET` | *(empty)* | Optional Bearer token for headless `POST /api/sync` automation |
+| `SITE_CONTACT` | *(empty)* | Optional footer contact text shown next to the GitHub link (e.g., `Maintained by Qwal in DGG`) |
+| `SITE_CONTACT_URL` | *(empty)* | Optional URL (`https://` or `mailto:`) making `SITE_CONTACT` clickable |
 
 ## Public Deployment & OAuth Setup
 

@@ -3,7 +3,9 @@ ARG BUILDPLATFORM=linux/amd64
 # Stage 1: Build React + TypeScript frontend natively on build host
 FROM --platform=$BUILDPLATFORM node:22-alpine AS web-builder
 ARG APP_VERSION=dev
+ARG APP_REPO_URL=https://github.com/Qwal-1/OmniVODs
 ENV VITE_APP_VERSION=$APP_VERSION
+ENV VITE_APP_REPO_URL=$APP_REPO_URL
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json* ./
 RUN npm install

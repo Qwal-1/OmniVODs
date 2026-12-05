@@ -57,6 +57,8 @@ func main() {
 		StaticDir:         cfg.StaticDir,
 		AllowedOrigin:     cfg.AllowedOrigin,
 		TrustProxyHeaders: cfg.TrustProxyHeaders,
+		SiteContact:       cfg.SiteContact,
+		SiteContactURL:    cfg.SiteContactURL,
 	})
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,

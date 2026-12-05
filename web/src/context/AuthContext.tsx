@@ -5,6 +5,8 @@ import { localStore } from '../lib/localStore';
 interface AuthContextValue {
   user: AuthUser | null;
   providers: string[];
+  siteContact: string;
+  siteContactUrl: string;
   loading: boolean;
   loginModalOpen: boolean;
   openLoginModal: () => void;
@@ -19,6 +21,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [providers, setProviders] = useState<string[]>([]);
+  const [siteContact, setSiteContact] = useState('');
+  const [siteContactUrl, setSiteContactUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [progressVersion, setProgressVersion] = useState(0);
@@ -48,6 +52,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await api.getMe();
       setUser(res.user);
       setProviders(res.providers ?? []);
+      setSiteContact(res.siteContact ?? '');
+      setSiteContactUrl(res.siteContactUrl ?? '');
       if (res.user) {
         await syncGuestProgressIfPresent();
       }
@@ -74,6 +80,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         providers,
+        siteContact,
+        siteContactUrl,
         loading,
         loginModalOpen,
         openLoginModal: () => setLoginModalOpen(true),
