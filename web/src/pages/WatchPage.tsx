@@ -7,7 +7,9 @@ import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { ActiveChapterBar, ChapterList } from '../components/chapters/ChapterPanel';
 import { ChatReplay } from '../components/chat/ChatReplay';
 import { KickHlsPlayer } from '../components/player/KickHlsPlayer';
+import { RumblePlayer } from '../components/player/RumblePlayer';
 import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/player/SeekbarTooltip';
+import { TwitchPlayer } from '../components/player/TwitchPlayer';
 import type { PlayerHandle } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -268,9 +270,15 @@ export function WatchPage() {
     });
   }, []);
 
-  const useKickPlayer = Boolean(vod && (vod.source === 'kick' || (preferKick && vod.linkedKick)));
+  const useKickPlayer = Boolean(
+    vod && (vod.source === 'kick' || (vod.source === 'rumble' && vod.playbackUrl) || (preferKick && vod.linkedKick))
+  );
   const kickUUID = vod ? (vod.source === 'kick' ? vod.externalId : vod.linkedKick?.uuid ?? '') : '';
-  const staticKickUrl = vod ? (vod.source === 'kick' ? vod.playbackUrl : vod.linkedKick?.sourceUrl) : undefined;
+  const staticKickUrl = vod
+    ? vod.source === 'kick' || vod.source === 'rumble'
+      ? vod.playbackUrl
+      : vod.linkedKick?.sourceUrl
+    : undefined;
   const kickPlaybackUrl =
     staticKickUrl ||
     (useKickPlayer && kickUUID ? `/api/kick/${encodeURIComponent(kickUUID)}/manifest.m3u8` : undefined);
@@ -414,7 +422,29 @@ export function WatchPage() {
               <span className="hidden sm:inline">LWOD</span>
             </a>
           )}
-          {useKickPlayer && kickUUID && !kickUUID.startsWith('hls-') ? (
+          {vod.source === 'twitch' ? (
+            <a
+              href={`https://www.twitch.tv/videos/${encodeURIComponent(vod.externalId)}?t=${Math.floor(currentTimeSec)}s`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+              title="Open this VOD on Twitch"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-purple-500" />
+              <span className="hidden sm:inline">Twitch</span>
+            </a>
+          ) : vod.source === 'rumble' ? (
+            <a
+              href={`https://rumble.com/${encodeURIComponent(vod.externalId)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+              title="Open this video on Rumble"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="hidden sm:inline">Rumble</span>
+            </a>
+          ) : useKickPlayer && kickUUID && !kickUUID.startsWith('hls-') ? (
             <a
               href={`https://kick.com/${encodeURIComponent(vod.linkedKick?.slug || 'destiny')}/videos/${encodeURIComponent(kickUUID)}`}
               target="_blank"
@@ -481,7 +511,23 @@ export function WatchPage() {
         {/* Left: Player + Active Chapter Bar */}
         <div className="flex-1 max-lg:portrait:flex-none flex flex-col min-w-0 bg-black">
           <div className="flex-1 min-h-[240px] max-lg:portrait:flex-none max-lg:portrait:min-h-0 max-lg:portrait:w-full relative">
-            {!useKickPlayer ? (
+            {vod.source === 'twitch' ? (
+              <TwitchPlayer
+                ref={playerRef}
+                externalId={vod.externalId}
+                initialTimeSec={startSec}
+                onTimeUpdate={handleTimeUpdate}
+                onDuration={handleDuration}
+              />
+            ) : vod.source === 'rumble' && !kickPlaybackUrl ? (
+              <RumblePlayer
+                ref={playerRef}
+                externalId={vod.externalId}
+                initialTimeSec={startSec}
+                onTimeUpdate={handleTimeUpdate}
+                onDuration={handleDuration}
+              />
+            ) : !useKickPlayer ? (
               <YouTubePlayer
                 ref={playerRef}
                 externalId={vod.externalId}

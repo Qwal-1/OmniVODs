@@ -705,17 +705,19 @@ function CustomVODModal({
 
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           <div>
-            <label className="block text-zinc-600 dark:text-zinc-400 mb-1">Video URL (YouTube, Kick VOD, or .m3u8)</label>
+            <label className="block text-zinc-600 dark:text-zinc-400 mb-1">
+              Video URL (YouTube, Kick, Twitch, Rumble, or .m3u8)
+            </label>
             <input
               required
               autoFocus
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://youtu.be/... or https://kick.com/destiny/videos/..."
+              placeholder="https://youtu.be/... or twitch.tv/videos/... or rumble.com/..."
               className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-3 py-2 text-zinc-900 dark:text-zinc-100"
             />
             <p className="text-[11px] text-zinc-500 mt-1">
-              Chat syncs automatically for real YouTube livestream VODs &amp; Kick VODs.
+              Chat syncs automatically for YouTube livestream VODs, Kick, and Twitch. For Rumble, use Sync by chat message or set Stream Start UTC below.
             </p>
           </div>
           <div>

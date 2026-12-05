@@ -21,7 +21,7 @@ export interface KickVOD {
 
 export interface VOD {
   id: string;
-  source: 'youtube' | 'kick';
+  source: 'youtube' | 'kick' | 'twitch' | 'rumble';
   externalId: string;
   title: string;
   date: string;

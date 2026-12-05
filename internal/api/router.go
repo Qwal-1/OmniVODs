@@ -541,8 +541,63 @@ func (s *Server) handleCreateCustomVOD(w http.ResponseWriter, r *http.Request) {
 				vod.KickStartMs = &startMs
 			}
 		}
+	} else if twitchID := extractTwitchVideoID(rawURL); twitchID != "" {
+		vod = db.VOD{
+			ID:            "twitch:" + twitchID,
+			Source:        "twitch",
+			ExternalID:    twitchID,
+			Title:         "Twitch VOD (" + twitchID + ")",
+			ManualStartMs: req.StartMs,
+		}
+		if meta, err := fetchTwitchVODMetadata(r.Context(), twitchID); err == nil && meta != nil {
+			if meta.Title != "" {
+				vod.Title = meta.Title
+			}
+			if meta.DurationSec > 0 {
+				vod.DurationSec = meta.DurationSec
+			}
+			if meta.ThumbnailURL != "" {
+				vod.ThumbnailURL = meta.ThumbnailURL
+			}
+			if meta.StartMs != nil && vod.ManualStartMs == nil {
+				vod.SheetStartMs = meta.StartMs
+			}
+		} else if err != nil {
+			slog.Debug("custom twitch metadata fetch failed", "id", twitchID, "err", err)
+		}
+	} else if rumbleID, isEmbed := extractRumbleID(rawURL); rumbleID != "" {
+		vod = db.VOD{
+			ID:            "rumble:" + rumbleID,
+			Source:        "rumble",
+			ExternalID:    rumbleID,
+			Title:         "Rumble Video (" + rumbleID + ")",
+			ManualStartMs: req.StartMs,
+		}
+		if meta, err := fetchRumbleVODMetadata(r.Context(), rawURL, rumbleID, isEmbed); meta != nil {
+			if meta.EmbedID != "" {
+				vod.ExternalID = meta.EmbedID
+			}
+			if meta.Title != "" {
+				vod.Title = meta.Title
+			}
+			if meta.DurationSec > 0 {
+				vod.DurationSec = meta.DurationSec
+			}
+			if meta.ThumbnailURL != "" {
+				vod.ThumbnailURL = meta.ThumbnailURL
+			}
+			if meta.PlaybackURL != "" {
+				vod.PlaybackURL = meta.PlaybackURL
+			}
+			if meta.StartMs != nil && vod.ManualStartMs == nil {
+				vod.SheetStartMs = meta.StartMs
+			}
+			if err != nil {
+				slog.Debug("custom rumble embedJS fetch warning", "id", rumbleID, "err", err)
+			}
+		}
 	} else {
-		writeErr(w, http.StatusBadRequest, "unsupported URL: provide a YouTube, Kick VOD, or .m3u8 URL")
+		writeErr(w, http.StatusBadRequest, "unsupported URL: provide a YouTube, Kick, Twitch, Rumble, or .m3u8 URL")
 		return
 	}
 
