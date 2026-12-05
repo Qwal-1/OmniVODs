@@ -3,6 +3,7 @@ import { Check, Gauge, Maximize, Pause, Play, Subtitles, Volume2, VolumeX } from
 import type { Chapter } from '../../api/client';
 import { formatHMS } from '../../lib/format';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
+import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { SeekbarTooltip } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
 
@@ -65,6 +66,8 @@ interface YouTubeCaptionTrack {
 }
 
 const DEFAULT_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SEEK_STEP_SEC = 10;
+const TOUCH_OVERLAY_HIDE_MS = 3000;
 
 const FALLBACK_YOUTUBE_TRACKS: YouTubeCaptionTrack[] = [
   { key: 'en', label: 'English', lang: 'en', raw: { languageCode: 'en' } },
@@ -171,6 +174,42 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   const [hoverPct, setHoverPct] = useState<number | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimerRef = useRef<number | null>(null);
+  const [touchOverlayVisible, setTouchOverlayVisible] = useState(false);
+  const touchHideTimerRef = useRef<number | null>(null);
+  const lastPointerTypeRef = useRef<string>('mouse');
+
+  const clearTouchHideTimer = useCallback(() => {
+    if (touchHideTimerRef.current !== null) {
+      window.clearTimeout(touchHideTimerRef.current);
+      touchHideTimerRef.current = null;
+    }
+  }, []);
+
+  const showTouchOverlay = useCallback(
+    (autoHide: boolean) => {
+      clearTouchHideTimer();
+      setTouchOverlayVisible(true);
+      if (autoHide) {
+        touchHideTimerRef.current = window.setTimeout(() => {
+          setTouchOverlayVisible(false);
+          touchHideTimerRef.current = null;
+        }, TOUCH_OVERLAY_HIDE_MS);
+      }
+    },
+    [clearTouchHideTimer]
+  );
+
+  useEffect(() => {
+    return () => clearTouchHideTimer();
+  }, [clearTouchHideTimer]);
+
+  useEffect(() => {
+    if (!playing) {
+      clearTouchHideTimer();
+    } else if (touchOverlayVisible) {
+      showTouchOverlay(true);
+    }
+  }, [playing, touchOverlayVisible, clearTouchHideTimer, showTouchOverlay]);
 
   useImperativeHandle(ref, () => ({
     seekTo(seconds: number) {
@@ -587,7 +626,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   }, [hoverTimeSec, chapters]);
 
   const playedPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
-  const showOverlayBar = !playing || openMenu !== null || controlsVisible || hoverPct !== null;
+  const showOverlayBar = !playing || openMenu !== null || controlsVisible || hoverPct !== null || touchOverlayVisible;
 
   return (
     <div
@@ -606,10 +645,23 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
 
         {/* Click / Double-click surface over iframe */}
         <div
+          onPointerDown={(e) => {
+            lastPointerTypeRef.current = e.pointerType || 'mouse';
+          }}
           onClick={(e) => {
             e.stopPropagation();
             if (openMenu) {
               setOpenMenu(null);
+              return;
+            }
+            if (lastPointerTypeRef.current === 'touch') {
+              if (touchOverlayVisible && playing) {
+                clearTouchHideTimer();
+                setTouchOverlayVisible(false);
+              } else {
+                showTouchOverlay(playing);
+                bumpControlsVisibility();
+              }
             } else {
               togglePlay();
               bumpControlsVisibility();
@@ -617,10 +669,81 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
           }}
           onDoubleClick={(e) => {
             e.stopPropagation();
-            toggleFullscreen();
+            if (lastPointerTypeRef.current !== 'touch') {
+              toggleFullscreen();
+            }
           }}
           className="absolute inset-0 z-10 cursor-pointer"
         />
+
+        {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
+        {(touchOverlayVisible || !playing) && (
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              if (touchOverlayVisible && playing) {
+                clearTouchHideTimer();
+                setTouchOverlayVisible(false);
+              }
+            }}
+            className={`absolute inset-0 z-15 flex items-center justify-center transition-opacity ${
+              touchOverlayVisible
+                ? 'bg-black/35'
+                : 'pointer-events-none bg-transparent'
+            }`}
+          >
+            <div
+              className={`${
+                touchOverlayVisible ? 'flex' : 'flex lg:hidden'
+              } items-center gap-6 sm:gap-8 pointer-events-auto`}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  seekBy(-SEEK_STEP_SEC);
+                  showTouchOverlay(playing);
+                }}
+                aria-label={`Back ${SEEK_STEP_SEC} seconds`}
+                className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+              >
+                <SeekBack10Icon className="w-6 h-6" />
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  togglePlay();
+                  if (lastPointerTypeRef.current === 'touch') {
+                    showTouchOverlay(!playing);
+                  }
+                }}
+                aria-label={playing ? 'Pause video' : 'Play video'}
+                className="w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 active:scale-95 border border-[#FF0000]/70 text-[#FF0000] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform cursor-pointer"
+              >
+                {playing ? (
+                  <Pause className="w-6 h-6 fill-current" />
+                ) : (
+                  <Play className="w-6 h-6 ml-0.5 fill-current" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  seekBy(SEEK_STEP_SEC);
+                  showTouchOverlay(playing);
+                }}
+                aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
+                className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+              >
+                <SeekForward10Icon className="w-6 h-6" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Custom Controls Overlay (sits below video on mobile portrait) */}
@@ -709,6 +832,26 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
                   title="Play/Pause (Space)"
                 >
                   {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => seekBy(-SEEK_STEP_SEC)}
+                  className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
+                  title={`Back ${SEEK_STEP_SEC}s (J)`}
+                  aria-label={`Back ${SEEK_STEP_SEC} seconds`}
+                >
+                  <SeekBack10Icon className="w-[18px] h-[18px]" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => seekBy(SEEK_STEP_SEC)}
+                  className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
+                  title={`Forward ${SEEK_STEP_SEC}s (L)`}
+                  aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
+                >
+                  <SeekForward10Icon className="w-[18px] h-[18px]" />
                 </button>
 
                 <div className="flex items-center gap-1.5 group/vol">

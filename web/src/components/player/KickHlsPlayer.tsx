@@ -4,6 +4,7 @@ import { Check, Gauge, Maximize, Pause, Play, Settings, Subtitles, Volume2, Volu
 import type { Chapter } from '../../api/client';
 import { formatHMS } from '../../lib/format';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
+import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { SeekbarTooltip } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
 
@@ -27,6 +28,8 @@ interface SubtitleTrackOption {
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SEEK_STEP_SEC = 10;
+const TOUCH_OVERLAY_HIDE_MS = 3000;
 
 export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function KickHlsPlayer(
   {
@@ -70,6 +73,44 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
   // Seekbar hover state
   const [hoverPct, setHoverPct] = useState<number | null>(null);
   const [hlsError, setHlsError] = useState<string | null>(null);
+
+  // Touch overlay state (mobile tap-to-reveal Play/Pause + ±10s controls)
+  const [touchOverlayVisible, setTouchOverlayVisible] = useState(false);
+  const touchHideTimerRef = useRef<number | null>(null);
+  const lastPointerTypeRef = useRef<string>('mouse');
+
+  const clearTouchHideTimer = useCallback(() => {
+    if (touchHideTimerRef.current !== null) {
+      window.clearTimeout(touchHideTimerRef.current);
+      touchHideTimerRef.current = null;
+    }
+  }, []);
+
+  const showTouchOverlay = useCallback(
+    (autoHide: boolean) => {
+      clearTouchHideTimer();
+      setTouchOverlayVisible(true);
+      if (autoHide) {
+        touchHideTimerRef.current = window.setTimeout(() => {
+          setTouchOverlayVisible(false);
+          touchHideTimerRef.current = null;
+        }, TOUCH_OVERLAY_HIDE_MS);
+      }
+    },
+    [clearTouchHideTimer]
+  );
+
+  useEffect(() => {
+    return () => clearTouchHideTimer();
+  }, [clearTouchHideTimer]);
+
+  useEffect(() => {
+    if (!playing) {
+      clearTouchHideTimer();
+    } else if (touchOverlayVisible) {
+      showTouchOverlay(true);
+    }
+  }, [playing, touchOverlayVisible, clearTouchHideTimer, showTouchOverlay]);
 
   useImperativeHandle(ref, () => ({
     seekTo(seconds: number) {
@@ -186,6 +227,19 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     }
   }, []);
 
+  const seekBy = useCallback(
+    (deltaSec: number) => {
+      const v = videoRef.current;
+      if (!v) return;
+      const max = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : Infinity;
+      const next = Math.min(max, Math.max(0, v.currentTime + deltaSec));
+      v.currentTime = next;
+      setCurrentTime(next);
+      onTimeUpdate(next, !v.paused);
+    },
+    [onTimeUpdate]
+  );
+
   const toggleMute = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -250,19 +304,19 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           break;
         case 'arrowleft':
           e.preventDefault();
-          v.currentTime = Math.max(0, v.currentTime - 5);
+          seekBy(-5);
           break;
         case 'arrowright':
           e.preventDefault();
-          v.currentTime = Math.min(v.duration || Infinity, v.currentTime + 5);
+          seekBy(5);
           break;
         case 'j':
           e.preventDefault();
-          v.currentTime = Math.max(0, v.currentTime - 10);
+          seekBy(-SEEK_STEP_SEC);
           break;
         case 'l':
           e.preventDefault();
-          v.currentTime = Math.min(v.duration || Infinity, v.currentTime + 10);
+          seekBy(SEEK_STEP_SEC);
           break;
         case 'm':
           e.preventDefault();
@@ -280,7 +334,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePlay, toggleMute, toggleSubtitles, toggleFullscreen]);
+  }, [togglePlay, toggleMute, toggleSubtitles, toggleFullscreen, seekBy]);
 
   const selectQuality = (levelIdx: number) => {
     setSelectedLevel(levelIdx);
@@ -359,10 +413,22 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           ref={videoRef}
           playsInline
           className="w-full h-full object-contain cursor-pointer"
+          onPointerDown={(e) => {
+            lastPointerTypeRef.current = e.pointerType || 'mouse';
+          }}
           onClick={(e) => {
             e.stopPropagation();
             if (openMenu) {
               setOpenMenu(null);
+              return;
+            }
+            if (lastPointerTypeRef.current === 'touch') {
+              if (touchOverlayVisible && playing) {
+                clearTouchHideTimer();
+                setTouchOverlayVisible(false);
+              } else {
+                showTouchOverlay(playing);
+              }
             } else {
               togglePlay();
             }
@@ -395,19 +461,89 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           }}
         />
 
-        {/* Centered Play Button when paused (essential for mobile tap-to-play) */}
-        {!playing && !hlsError && (
-          <button
-            type="button"
+        {/* Centered video overlay: 3-button skip/play overlay on touch/mobile, Play button on desktop when paused */}
+        {!hlsError && (touchOverlayVisible || !playing) && (
+          <div
             onClick={(e) => {
               e.stopPropagation();
-              togglePlay();
+              if (touchOverlayVisible && playing) {
+                clearTouchHideTimer();
+                setTouchOverlayVisible(false);
+              }
             }}
-            aria-label="Play video"
-            className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 border border-[#53FC18]/60 text-[#53FC18] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer z-10"
+            className={`absolute inset-0 z-10 flex items-center justify-center transition-opacity ${
+              touchOverlayVisible
+                ? 'bg-black/35'
+                : 'pointer-events-none bg-transparent'
+            }`}
           >
-            <Play className="w-6 h-6 ml-0.5 fill-current" />
-          </button>
+            {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
+            <div
+              className={`${
+                touchOverlayVisible ? 'flex' : 'flex lg:hidden'
+              } items-center gap-6 sm:gap-8 pointer-events-auto`}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  seekBy(-SEEK_STEP_SEC);
+                  showTouchOverlay(playing);
+                }}
+                aria-label={`Back ${SEEK_STEP_SEC} seconds`}
+                className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+              >
+                <SeekBack10Icon className="w-6 h-6" />
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  togglePlay();
+                  if (lastPointerTypeRef.current === 'touch') {
+                    showTouchOverlay(!playing);
+                  }
+                }}
+                aria-label={playing ? 'Pause video' : 'Play video'}
+                className="w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 active:scale-95 border border-[#53FC18]/60 text-[#53FC18] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform cursor-pointer"
+              >
+                {playing ? (
+                  <Pause className="w-6 h-6 fill-current" />
+                ) : (
+                  <Play className="w-6 h-6 ml-0.5 fill-current" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  seekBy(SEEK_STEP_SEC);
+                  showTouchOverlay(playing);
+                }}
+                aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
+                className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+              >
+                <SeekForward10Icon className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Desktop paused Play button */}
+            {!touchOverlayVisible && !playing && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  togglePlay();
+                }}
+                aria-label="Play video"
+                className="hidden lg:flex pointer-events-auto w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 border border-[#53FC18]/60 text-[#53FC18] items-center justify-center shadow-2xl backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer"
+              >
+                <Play className="w-6 h-6 ml-0.5 fill-current" />
+              </button>
+            )}
+          </div>
         )}
 
         {hlsError && (
@@ -421,7 +557,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
       <div
         onClick={(e) => e.stopPropagation()}
         className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-1 max-lg:portrait:pb-2 max-lg:portrait:opacity-100 ${
-          openMenu || !playing ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
+          openMenu || !playing || touchOverlayVisible ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
         }`}
       >
         {/* Interactive Chapter-Segmented Seekbar */}
@@ -498,6 +634,26 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           <div className="flex items-center gap-3">
             <button onClick={togglePlay} className="hover:text-white cursor-pointer" title="Play/Pause (Space)">
               {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => seekBy(-SEEK_STEP_SEC)}
+              className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
+              title={`Back ${SEEK_STEP_SEC}s (J)`}
+              aria-label={`Back ${SEEK_STEP_SEC} seconds`}
+            >
+              <SeekBack10Icon className="w-[18px] h-[18px]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => seekBy(SEEK_STEP_SEC)}
+              className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
+              title={`Forward ${SEEK_STEP_SEC}s (L)`}
+              aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
+            >
+              <SeekForward10Icon className="w-[18px] h-[18px]" />
             </button>
 
             <div className="flex items-center gap-1.5 group/vol">

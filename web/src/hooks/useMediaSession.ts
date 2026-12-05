@@ -173,10 +173,17 @@ export function useMediaSession({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roundedSec, durationSec, playbackRate, isPlaying, title]);
 
-  // Register action handlers once per VOD / chapter-availability change
-  const hasChapters = chapters.length > 0;
+  // Register action handlers once per VOD.
+  // Android 13+ Chrome only displays previoustrack/nexttrack (not seekbackward/seekforward)
+  // in the media notification, so bind them to ±10s as well.
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !title) return;
+
+    const seekRelative = (deltaSec: number) => {
+      const max = stateRef.current.durationSec > 0 ? stateRef.current.durationSec : Infinity;
+      const next = Math.min(max, Math.max(0, stateRef.current.currentTimeSec + deltaSec));
+      stateRef.current.onSeek(next);
+    };
 
     safeSetActionHandler('play', () => {
       stateRef.current.onPlay();
@@ -185,15 +192,16 @@ export function useMediaSession({
       stateRef.current.onPause();
     });
     safeSetActionHandler('seekbackward', (details) => {
-      const offset = details.seekOffset || DEFAULT_SEEK_OFFSET_SEC;
-      const next = Math.max(0, stateRef.current.currentTimeSec - offset);
-      stateRef.current.onSeek(next);
+      seekRelative(-(details.seekOffset || DEFAULT_SEEK_OFFSET_SEC));
     });
     safeSetActionHandler('seekforward', (details) => {
-      const offset = details.seekOffset || DEFAULT_SEEK_OFFSET_SEC;
-      const max = stateRef.current.durationSec > 0 ? stateRef.current.durationSec : Infinity;
-      const next = Math.min(max, stateRef.current.currentTimeSec + offset);
-      stateRef.current.onSeek(next);
+      seekRelative(details.seekOffset || DEFAULT_SEEK_OFFSET_SEC);
+    });
+    safeSetActionHandler('previoustrack', () => {
+      seekRelative(-DEFAULT_SEEK_OFFSET_SEC);
+    });
+    safeSetActionHandler('nexttrack', () => {
+      seekRelative(DEFAULT_SEEK_OFFSET_SEC);
     });
     safeSetActionHandler('seekto', (details) => {
       if (details.seekTime === undefined || !Number.isFinite(details.seekTime)) return;
@@ -201,36 +209,6 @@ export function useMediaSession({
       const next = Math.min(max, Math.max(0, details.seekTime));
       stateRef.current.onSeek(next);
     });
-
-    if (hasChapters) {
-      safeSetActionHandler('previoustrack', () => {
-        const { chapters: list, activeChapterIdx: idx, currentTimeSec: now, onSeek: seek } = stateRef.current;
-        if (list.length === 0) return;
-        if (idx < 0) {
-          seek(0);
-          return;
-        }
-        const current = list[idx];
-        // If more than 5s into the current chapter, restart it; otherwise jump to previous chapter
-        if (now - current.startSec > 5 || idx === 0) {
-          seek(current.startSec);
-        } else {
-          seek(list[idx - 1].startSec);
-        }
-      });
-
-      safeSetActionHandler('nexttrack', () => {
-        const { chapters: list, activeChapterIdx: idx, onSeek: seek } = stateRef.current;
-        if (list.length === 0) return;
-        const nextIdx = idx + 1;
-        if (nextIdx < list.length) {
-          seek(list[nextIdx].startSec);
-        }
-      });
-    } else {
-      safeSetActionHandler('previoustrack', null);
-      safeSetActionHandler('nexttrack', null);
-    }
 
     return () => {
       safeSetActionHandler('play', null);
@@ -241,7 +219,7 @@ export function useMediaSession({
       safeSetActionHandler('previoustrack', null);
       safeSetActionHandler('nexttrack', null);
     };
-  }, [title, hasChapters]);
+  }, [title]);
 
   // Clear metadata & playback state when leaving the watch page
   useEffect(() => {
