@@ -124,7 +124,8 @@ export function WatchPage() {
     (sec: number, force = false) => {
       if (!vod || isCustomVod || sec < 3) return;
       const now = Date.now();
-      if (!force && (now - lastSaveTimeRef.current < 5000 || Math.abs(sec - lastSavedSecRef.current) < 3)) {
+      const minIntervalMs = user ? 20_000 : 5_000;
+      if (!force && (now - lastSaveTimeRef.current < minIntervalMs || Math.abs(sec - lastSavedSecRef.current) < 3)) {
         return;
       }
       lastSaveTimeRef.current = now;
