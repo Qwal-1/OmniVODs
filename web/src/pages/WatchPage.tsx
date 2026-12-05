@@ -19,9 +19,9 @@ const LS_CHAPTER_BAR_POS = 'omnivods:chapter-bar-pos';
 
 function readStoredChapterBarPos(): 'video' | 'sidebar' {
   try {
-    return window.localStorage.getItem(LS_CHAPTER_BAR_POS) === 'sidebar' ? 'sidebar' : 'video';
+    return window.localStorage.getItem(LS_CHAPTER_BAR_POS) === 'video' ? 'video' : 'sidebar';
   } catch {
-    return 'video';
+    return 'sidebar';
   }
 }
 

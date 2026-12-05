@@ -286,6 +286,7 @@ export function HomePage() {
 
 function VODCardThumbnail({ vod }: { vod: VODListItem }) {
   const [hovered, setHovered] = useState<'youtube' | 'kick' | null>(null);
+  const [topLayer, setTopLayer] = useState<'youtube' | 'kick'>('kick');
   const hasSplit = vod.source === 'youtube' && Boolean(vod.linkedKick);
   const watchBase = `/watch/${encodeURIComponent(vod.id)}`;
 
@@ -401,7 +402,9 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
     if (rect.width <= 0 || rect.height <= 0) return;
     const nx = (e.clientX - rect.left) / rect.width;
     const ny = (e.clientY - rect.top) / rect.height;
-    setHovered(nx + ny < 1 ? 'youtube' : 'kick');
+    const side = nx + ny < 1 ? 'youtube' : 'kick';
+    setHovered(side);
+    setTopLayer(side);
   };
 
   return (
@@ -415,7 +418,7 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
         to={watchBase}
         style={{ clipPath: ytClip }}
         className={`absolute inset-0 block transition-[clip-path] duration-[450ms] ease-out ${
-          hovered === 'youtube' ? 'z-20' : 'z-10'
+          topLayer === 'youtube' ? 'z-20' : 'z-10'
         }`}
         title="Watch on YouTube (OmniBased)"
       >
@@ -443,7 +446,7 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
         to={`${watchBase}?player=kick`}
         style={{ clipPath: kickClip }}
         className={`absolute inset-0 block transition-[clip-path] duration-[450ms] ease-out ${
-          hovered === 'kick' ? 'z-20' : 'z-10'
+          topLayer === 'kick' ? 'z-20' : 'z-10'
         }`}
         title="Watch on Kick"
       >

@@ -5,23 +5,34 @@
 <h1 align="center">OmniVODs</h1>
 
 <p align="center">
-  Self-hostable Destiny VOD library and synchronized <code>destiny.gg</code> (DGG) chat replay player built with Go, React, TypeScript, Tailwind CSS, and PostgreSQL.
+  Destiny VOD library and synchronized <code>destiny.gg</code> (DGG) chat replay player built with Go, React, TypeScript, Tailwind CSS, and PostgreSQL.
+  <br />
+  <a href="https://omnivods.com"><strong>omnivods.com</strong></a>
 </p>
+
+## Credits
+
+OmniVODs relies on and wouldn't exist without these community projects:
+
+- **[polecat.me](https://polecat.me)** — powers the synchronized DGG chat replay via its daylogs API.
+- **[Last Week on Destiny (LWOD)](https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK)** — community-curated chapter timestamps, topics, and VOD archive sheets.
 
 ## Features
 
 - **Unified VOD Library**: Indexes OmniBased YouTube VODs (via public RSS), Kick VODs (with native HLS playback & quality/speed controls), and community **Last Week on Destiny (LWOD)** chapter timestamps.
 - **Automatic LWOD Discovery**: Automatically resolves the current week's LWOD Google Sheet tab from the LWOD Google Drive archive on periodic sync, and searches older weeks on demand when opening a VOD without chapters.
 - **Direct LWOD Deep Links**: Opens the exact monthly sheet, weekly tab, and row for each VOD.
+- **Custom VOD URLs**: Paste any YouTube or Kick VOD link to watch with synchronized DGG chat replay.
 - **Synchronized DGG Chat Replay**:
   - Official DGG emotes (animated sprites & CSS variants), flairs, combo collapsing, and greentext.
   - Click any chatter's name to highlight all their messages; click a mentioned name inside a message to highlight both participants and follow conversations.
   - **Sync by chat message**: Search for a message seen on screen to snap chat sync to that exact moment (+ configurable delay).
   - Live delay nudge controls, toggleable timestamps, and configurable visible line count.
-  - Plug-and-play `chat.Provider` backend (currently backed by `polecat.me` with 1-hour PostgreSQL caching).
+  - Plug-and-play `chat.Provider` backend (backed by [polecat.me](https://polecat.me) with 1-hour PostgreSQL caching).
 - **Custom Players**: Native `hls.js` Kick player with chapter-segmented seekbar + hover tooltips, plus an opt-in **Custom Player (Beta)** overlay for YouTube VODs.
-- **Resume Watch Progress & Cross-Device Sync**: Guests automatically save watch progress and chat delay overrides in browser `localStorage`; signing in with **Destiny.gg**, **Discord**, or **Google** OAuth syncs progress and personal chat overrides across devices in PostgreSQL.
-- **Stateless Container**: All state lives in PostgreSQL; runs as non-root (`UID 1000`) with a built-in `/api/health` check for Kubernetes / TrueCharts.
+- **Watch Progress & Cross-Device Sync**: Guests automatically save watch progress and chat delay overrides in browser `localStorage`; signing in with **Destiny.gg**, **Discord**, or **Google** OAuth syncs progress and personal chat overrides across devices in PostgreSQL.
+- **Light & Dark Mode**: Persistent theme toggle with automatic system preference detection.
+- **Stateless Container**: All state lives in PostgreSQL; runs as non-root (`UID 1000`) with a built-in `/api/health` check. Pre-built multi-arch (`linux/amd64`, `linux/arm64`) images are published to `ghcr.io/qwal-1/omnivods`.
 
 ## Quick Start (Docker Compose)
 
@@ -32,6 +43,8 @@ docker compose up -d --build
 
 Open `http://localhost:8080`.
 
+To run a pre-built image instead of building locally, replace `build: .` in [docker-compose.yml](docker-compose.yml) with `image: ghcr.io/qwal-1/omnivods:latest`.
+
 ## Environment Variables
 
 | Variable | Default | Description |
@@ -39,6 +52,7 @@ Open `http://localhost:8080`.
 | `LISTEN_ADDR` | `:8080` | HTTP listen address |
 | `STATIC_DIR` | `./web/dist` | Path to built frontend assets |
 | `DATABASE_URL` | *(required unless `PG*` set)* | PostgreSQL connection string (or use `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGSSLMODE`) |
+| `DB_MAX_CONNS` | `25` | PostgreSQL connection pool max connections |
 | `LWOD_DRIVE_FOLDER_ID` | `1aRv251i5bZIk223SDssmdvksKvrEYHdK` | Root LWOD Google Drive archive folder for automatic weekly sheet discovery |
 | `SHEETS_CONFIG` | *(empty)* | Optional JSON array `[{"id":"...","gid":"...","label":"..."}]` of extra Google Sheets to sync |
 | `YOUTUBE_CHANNEL_ID` | `UClt_id2lCH-wIFjiMWSMCWA` | YouTube channel ID for public RSS sync (`@OmniBased`) |
@@ -51,7 +65,6 @@ Open `http://localhost:8080`.
 | `COOKIE_SECURE` | *(auto from `PUBLIC_BASE_URL`)* | Override `Secure` flag on session/OAuth cookies (`true`/`false`) |
 | `ALLOWED_ORIGIN` | *(empty = same-origin)* | Optional explicit CORS origin (no wildcard `*`) |
 | `TRUST_PROXY_HEADERS` | `false` | Trust `X-Forwarded-For` / `X-Real-IP` for per-IP rate limiting behind a reverse proxy |
-| `DB_MAX_CONNS` | `25` | PostgreSQL connection pool max connections |
 | `DGG_CLIENT_ID` / `DGG_CLIENT_SECRET` | *(empty)* | Enable Destiny.gg OAuth (`{PUBLIC_BASE_URL}/api/auth/callback/dgg`) |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | *(empty)* | Enable Discord OAuth (`{PUBLIC_BASE_URL}/api/auth/callback/discord`) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(empty)* | Enable Google OAuth (`{PUBLIC_BASE_URL}/api/auth/callback/google`) |
@@ -63,7 +76,7 @@ Open `http://localhost:8080`.
 - **Guests** can watch VODs, use chapters/chat, and keep watch progress + chat delay adjustments locally in `localStorage` without an account.
 - **OAuth Login**: Configure any combination of `DGG_*`, `DISCORD_*`, and `GOOGLE_*` credentials along with `PUBLIC_BASE_URL` and `SESSION_SECRET`. On login, existing guest `localStorage` progress is automatically merged into the user's account.
 - **Admin Controls**: `POST /api/sync` and global chat sync overrides (`scope: "global"`) require an identity listed in `ADMIN_IDENTITIES` (or `Authorization: Bearer <ADMIN_SECRET>` for `POST /api/sync`).
-- **Hardening**: Built-in per-IP tiered rate limiting, short-TTL Kick playback/manifest caching, security headers, request body limits, and server timeouts. Set `TRUST_PROXY_HEADERS=true` when running behind Nginx/Caddy/Cloudflare/Ingress.
+- **Hardening**: Built-in per-IP tiered rate limiting, short-TTL Kick playback/manifest caching, gzip compression, security headers, request body limits, and server timeouts. Set `TRUST_PROXY_HEADERS=true` when running behind Nginx, Caddy, Cloudflare, or a Kubernetes Gateway/Ingress.
 
 ## Development
 
