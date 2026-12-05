@@ -83,6 +83,28 @@ func TestMatchKickVODWithPlaceholderTitle(t *testing.T) {
 	}
 }
 
+func TestMatchKickVODPrefersExactStartOverGenericTitleNextDay(t *testing.T) {
+	// Real regression: yt:bzCp6tMOkY4 ("Chillin'", 2026-11-08) started 28s after
+	// kick:01a1bcca-... ("I'm just a memer boi", 36315s), while kick:01a1c1b3-...
+	// ("Chillin'", 29228s) was the next day's stream ~23h later.
+	sheetStart := int64(1794168780000)
+	candidates := []db.KickVOD{
+		{UUID: "01a1bcca-8780-7fe0-bf72-a7d8b9f2e5ac", Title: "I'm just a memer boi", StartMs: 1794168752000, DurationSec: 36315},
+		{UUID: "01a1c1b3-ee08-738e-9eb4-e7834ee62f9e", Title: "Chillin'", StartMs: 1794251157000, DurationSec: 29228},
+	}
+	yt := db.VOD{
+		ID:           "yt:bzCp6tMOkY4",
+		Title:        "Chillin'",
+		Date:         "2026-11-08",
+		DurationSec:  36314,
+		SheetStartMs: &sheetStart,
+	}
+	got := MatchKickVOD(yt, candidates)
+	if got == nil || got.UUID != "01a1bcca-8780-7fe0-bf72-a7d8b9f2e5ac" {
+		t.Fatalf("matched %+v, want 01a1bcca-8780-7fe0-bf72-a7d8b9f2e5ac", got)
+	}
+}
+
 type syncMemStore struct {
 	vods         map[string]db.VOD
 	chapters     map[string][]db.Chapter

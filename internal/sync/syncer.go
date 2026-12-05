@@ -536,15 +536,22 @@ func MatchKickVOD(yt db.VOD, candidates []db.KickVOD) *db.KickVOD {
 	bestScore := 0.0
 	var best *db.KickVOD
 
+	hasExactStart := yt.SheetStartMs != nil
 	for i := range candidates {
 		c := &candidates[i]
 		diffHours := math.Abs(float64(c.StartMs-refMs)) / float64(time.Hour.Milliseconds())
-		if diffHours > 24 {
+		maxDiffHours := 24.0
+		if hasExactStart {
+			// When we have an exact LWOD start timestamp, a Kick VOD >6h away is a different stream
+			// (prevents generic reused titles like "Chillin'" from matching the next day's stream).
+			maxDiffHours = 6.0
+		}
+		if diffHours > maxDiffHours {
 			continue
 		}
 
-		// Time proximity score: 0..1 (1.0 when exact, linearly decaying to 0 at 24h)
-		timeScore := math.Max(0, 1.0-(diffHours/24.0))
+		// Time proximity score: 0..1 (1.0 when exact, decaying to 0 at maxDiffHours)
+		timeScore := math.Max(0, 1.0-(diffHours/maxDiffHours))
 		titleScore := titleSimilarity(ytNorm, normalizeTitle(c.Title))
 
 		hasDur := yt.DurationSec > 0 && c.DurationSec > 0
@@ -558,7 +565,7 @@ func MatchKickVOD(yt db.VOD, candidates []db.KickVOD) *db.KickVOD {
 		var score float64
 		if ytNorm == "" {
 			// Placeholder/missing title: only match when we have an exact sheet start time close to Kick.
-			if yt.SheetStartMs == nil || diffHours > 1.5 {
+			if !hasExactStart || diffHours > 1.5 {
 				continue
 			}
 			if hasDur {
@@ -566,8 +573,20 @@ func MatchKickVOD(yt db.VOD, candidates []db.KickVOD) *db.KickVOD {
 			} else {
 				score = timeScore
 			}
+		} else if hasExactStart {
+			// Exact start time known: prioritize start-time + duration over title, since stream
+			// titles are often generic ("Chillin'") or changed mid-stream between YT and Kick.
+			if titleScore < 0.35 && diffHours > 1.5 {
+				continue
+			}
+			if hasDur {
+				score = timeScore*0.55 + durScore*0.30 + titleScore*0.15
+			} else {
+				score = timeScore*0.65 + titleScore*0.35
+			}
 		} else {
-			// Require either strong title match or very close start time (< 2 hours).
+			// Approximate date only (e.g. YouTube RSS without LWOD chapters): require either
+			// strong title match or very close start time (< 2 hours).
 			if titleScore < 0.35 && diffHours > 2.0 {
 				continue
 			}
