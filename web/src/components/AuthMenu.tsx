@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LogIn, LogOut, Shield, User as UserIcon, X } from 'lucide-react';
+import { Crown, LogIn, LogOut, User as UserIcon, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const PROVIDER_META: Record<
@@ -92,7 +92,7 @@ export function AuthMenu({ compact = false }: { compact?: boolean }) {
               </span>
             )}
             <span className="hidden sm:inline max-w-[110px] truncate">{user.displayName}</span>
-            {user.isAdmin && <Shield className="w-3 h-3 text-amber-500 dark:text-amber-400 shrink-0" />}
+            {user.isAdmin && <Crown className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />}
           </button>
 
           {menuOpen && (
