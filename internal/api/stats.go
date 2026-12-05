@@ -91,8 +91,20 @@ func (t *TrafficTracker) Record(ip string, path string) {
 		t.kickRequests++
 	}
 
+	if _, exists := t.seenAll[key]; !exists && len(t.seenAll) >= 20000 {
+		for k := range t.seenAll {
+			delete(t.seenAll, k)
+			break
+		}
+	}
 	t.seenAll[key] = now
 	if isWatching {
+		if _, exists := t.seenWatching[key]; !exists && len(t.seenWatching) >= 20000 {
+			for k := range t.seenWatching {
+				delete(t.seenWatching, k)
+				break
+			}
+		}
 		t.seenWatching[key] = now
 	}
 	if vodID != "" {
@@ -104,7 +116,7 @@ func (t *TrafficTracker) Record(ip string, path string) {
 		viewers[key] = now
 	}
 
-	if now.Sub(t.lastSweep) > 5*time.Minute || len(t.seenAll) > 20000 {
+	if now.Sub(t.lastSweep) > 5*time.Minute {
 		t.sweepLocked(now)
 	}
 }

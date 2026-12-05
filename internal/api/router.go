@@ -409,7 +409,8 @@ func (s *Server) handleMergeUserProgress(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if len(req.Items) > 500 {
-		req.Items = req.Items[:500]
+		writeErr(w, http.StatusBadRequest, "too many progress items (max 500)")
+		return
 	}
 	if err := s.store.MergeUserVODProgress(r.Context(), user.ID, req.Items); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())

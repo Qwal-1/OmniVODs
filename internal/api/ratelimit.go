@@ -41,12 +41,14 @@ func NewRateLimiter(requestsPerMinute int, burst int, trustProxy bool) *RateLimi
 	}
 }
 
+const maxRateLimitBuckets = 8192
+
 func (rl *RateLimiter) Allow(ip string) (bool, int) {
 	now := time.Now()
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	if now.Sub(rl.lastSweepTime) > 5*time.Minute || len(rl.buckets) > 4096 {
+	if now.Sub(rl.lastSweepTime) > 5*time.Minute {
 		for k, b := range rl.buckets {
 			if now.Sub(b.lastSeen) > 10*time.Minute {
 				delete(rl.buckets, k)
@@ -57,6 +59,13 @@ func (rl *RateLimiter) Allow(ip string) (bool, int) {
 
 	b, ok := rl.buckets[ip]
 	if !ok {
+		// Enforce cap in O(1) without rescanning the full map on every request.
+		if len(rl.buckets) >= maxRateLimitBuckets {
+			for k := range rl.buckets {
+				delete(rl.buckets, k)
+				break
+			}
+		}
 		b = &ipBucket{
 			tokens:   rl.burst,
 			lastRef:  now,

@@ -40,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       await api.mergeProgress(items);
-      localStore.clearProgress();
+      localStore.clearMergedProgress(items);
       setProgressVersion((v) => v + 1);
     } catch {
       // keep local progress intact if merge fails so user loses nothing

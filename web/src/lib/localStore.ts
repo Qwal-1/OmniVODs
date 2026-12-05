@@ -71,6 +71,25 @@ export const localStore = {
     }
   },
 
+  clearMergedProgress(uploaded: { vodId: string; watchedSec: number; updatedAtMs: number }[]) {
+    try {
+      const current = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
+      for (const item of uploaded) {
+        const entry = current[item.vodId];
+        if (entry && entry.updatedAtMs <= item.updatedAtMs && entry.watchedSec === item.watchedSec) {
+          delete current[item.vodId];
+        }
+      }
+      if (Object.keys(current).length === 0) {
+        window.localStorage.removeItem(LS_PROGRESS_KEY);
+      } else {
+        writeMap(LS_PROGRESS_KEY, current, MAX_PROGRESS_ENTRIES);
+      }
+    } catch {
+      // ignore
+    }
+  },
+
   getSyncOverride(vodId: string): LocalSyncOverride | null {
     const map = readMap<LocalSyncOverride>(LS_SYNC_KEY);
     return map[vodId] ?? null;
