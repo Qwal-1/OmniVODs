@@ -29,7 +29,7 @@ OmniVODs relies on and wouldn't exist without these projects:
   - **Sync by chat message**: Search for a message seen on screen to snap chat sync to that exact moment (+ configurable delay).
   - Live delay nudge controls, toggleable timestamps, and configurable visible line count.
   - Plug-and-play `chat.Provider` backend (backed by [polecat.me](https://polecat.me) with 1-hour PostgreSQL caching).
-- **Custom Players**: Native `hls.js` Kick player with chapter-segmented seekbar + hover tooltips, plus an opt-in **Custom Player (Beta)** overlay for YouTube VODs.
+- **Kick & YouTube Players**: Native `hls.js` Kick player with chapter-segmented seekbar, hover thumbnail previews, and quality/speed controls, alongside embedded YouTube playback with quick source switching when both exist.
 - **Watch Progress & Cross-Device Sync**: Guests automatically save watch progress and chat delay overrides in browser `localStorage`; signing in with **Destiny.gg**, **Discord**, or **Google** OAuth syncs progress and personal chat overrides across devices in PostgreSQL.
 - **Light & Dark Mode**: Persistent theme toggle with automatic system preference detection.
 - **Stateless Container**: All state lives in PostgreSQL; runs as non-root (`UID 1000`) with a built-in `/api/health` check. Pre-built multi-arch (`linux/amd64`, `linux/arm64`) images are published to `ghcr.io/qwal-1/omnivods`.
