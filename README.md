@@ -12,14 +12,14 @@
 
 ## Credits
 
-OmniVODs relies on and wouldn't exist without these community projects:
+OmniVODs relies on and wouldn't exist without these projects:
 
 - **[polecat.me](https://polecat.me)** — powers the synchronized DGG chat replay via its daylogs API.
-- **[Last Week on Destiny (LWOD)](https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK)** — community-curated chapter timestamps, topics, and VOD archive sheets.
+- **[Last Week on Destiny (LWOD)](https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK)** — chapter timestamps, topics, and VOD archive sheets.
 
 ## Features
 
-- **Unified VOD Library**: Indexes OmniBased YouTube VODs (via public RSS), Kick VODs (with native HLS playback & quality/speed controls), and community **Last Week on Destiny (LWOD)** chapter timestamps.
+- **Unified VOD Library**: Indexes OmniBased YouTube VODs (via public RSS), Kick VODs (with native HLS playback & quality/speed controls), and **Last Week on Destiny (LWOD)** chapter timestamps.
 - **Automatic LWOD Discovery**: Automatically resolves the current week's LWOD Google Sheet tab from the LWOD Google Drive archive on periodic sync, and searches older weeks on demand when opening a VOD without chapters.
 - **Direct LWOD Deep Links**: Opens the exact monthly sheet, weekly tab, and row for each VOD.
 - **Custom VOD URLs**: Paste any YouTube or Kick VOD link to watch with synchronized DGG chat replay.
