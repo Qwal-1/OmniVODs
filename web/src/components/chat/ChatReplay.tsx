@@ -1144,17 +1144,17 @@ function MessageText({
             const targetNick = canonical ?? name;
             const mentionClass =
               hlIdx === 0
-                ? 'px-1 py-px rounded bg-sky-500/20 dark:bg-sky-400/25 text-sky-700 dark:text-sky-200 font-semibold ring-1 ring-inset ring-sky-500/35 dark:ring-sky-400/40'
+                ? 'text-sky-700 dark:text-sky-300 font-semibold underline decoration-sky-500/70 dark:decoration-sky-400/70'
                 : hlIdx > 0
-                  ? 'px-1 py-px rounded bg-amber-500/20 dark:bg-amber-400/25 text-amber-700 dark:text-amber-200 font-semibold ring-1 ring-inset ring-amber-500/35 dark:ring-amber-400/40'
-                  : 'p-0 bg-transparent hover:underline hover:text-sky-600 dark:hover:text-sky-300';
+                  ? 'text-amber-700 dark:text-amber-300 font-semibold underline decoration-amber-500/70 dark:decoration-amber-400/70'
+                  : 'hover:underline hover:text-sky-600 dark:hover:text-sky-300';
             return (
               <Fragment key={i}>
                 {prefix}
                 <button
                   type="button"
                   onClick={() => onMentionClick(authorNick, targetNick)}
-                  className={`inline m-0 border-0 font-inherit cursor-pointer ${mentionClass}`}
+                  className={`inline p-0 m-0 bg-transparent border-0 font-inherit cursor-pointer ${mentionClass}`}
                   title={`Highlight conversation between ${authorNick} and ${targetNick}`}
                 >
                   {name}
