@@ -1,0 +1,389 @@
+package auth
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Qwal-1/omnivods/internal/config"
+	"github.com/Qwal-1/omnivods/internal/db"
+)
+
+const (
+	SessionCookieName    = "omnivods_session"
+	OAuthStateCookieName = "omnivods_oauth_state"
+	SessionTTL           = 30 * 24 * time.Hour
+	OAuthStateTTL        = 10 * time.Minute
+)
+
+var (
+	ErrProviderNotFound = errors.New("oauth provider not enabled")
+	ErrInvalidState     = errors.New("invalid or expired oauth state")
+)
+
+type User struct {
+	ID             string `json:"id"`
+	DisplayName    string `json:"displayName"`
+	AvatarURL      string `json:"avatarUrl,omitempty"`
+	Provider       string `json:"provider"`
+	ProviderUserID string `json:"-"`
+	IsAdmin        bool   `json:"isAdmin"`
+}
+
+type OAuthState struct {
+	State        string `json:"s"`
+	CodeVerifier string `json:"v"`
+	Provider     string `json:"p"`
+	ReturnTo     string `json:"r,omitempty"`
+	ExpiresAt    int64  `json:"e"`
+}
+
+type Manager struct {
+	store           db.Store
+	providers       map[string]Provider
+	providerOrder   []string
+	publicBaseURL   string
+	sessionSecret   []byte
+	cookieSecure    bool
+	adminIdentities map[string]bool
+	adminSecret     string
+	httpClient      *http.Client
+}
+
+func NewManager(store db.Store, cfg config.Config) *Manager {
+	client := &http.Client{Timeout: 15 * time.Second}
+	m := &Manager{
+		store:           store,
+		providers:       map[string]Provider{},
+		publicBaseURL:   strings.TrimRight(cfg.PublicBaseURL, "/"),
+		sessionSecret:   []byte(cfg.SessionSecret),
+		cookieSecure:    cfg.CookieSecure,
+		adminIdentities: cfg.AdminIdentities,
+		adminSecret:     cfg.AdminSecret,
+		httpClient:      client,
+	}
+
+	if cfg.DGG.Enabled() {
+		p := NewDGGProvider(cfg.DGG.ClientID, cfg.DGG.ClientSecret, client)
+		m.providers[p.Name()] = p
+		m.providerOrder = append(m.providerOrder, p.Name())
+	}
+	if cfg.Discord.Enabled() {
+		p := NewDiscordProvider(cfg.Discord.ClientID, cfg.Discord.ClientSecret, client)
+		m.providers[p.Name()] = p
+		m.providerOrder = append(m.providerOrder, p.Name())
+	}
+	if cfg.Google.Enabled() {
+		p := NewGoogleProvider(cfg.Google.ClientID, cfg.Google.ClientSecret, client)
+		m.providers[p.Name()] = p
+		m.providerOrder = append(m.providerOrder, p.Name())
+	}
+
+	return m
+}
+
+// StartCleanup runs hourly cleanup of expired sessions until ctx is canceled.
+func (m *Manager) StartCleanup(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := m.store.CleanupExpiredSessions(ctx); err != nil {
+					slog.Warn("session cleanup failed", "err", err)
+				}
+			}
+		}
+	}()
+}
+
+func (m *Manager) EnabledProviders() []string {
+	if len(m.providerOrder) == 0 {
+		return []string{}
+	}
+	out := make([]string, len(m.providerOrder))
+	copy(out, m.providerOrder)
+	return out
+}
+
+func (m *Manager) RedirectURI(provider string) string {
+	return m.publicBaseURL + "/api/auth/callback/" + provider
+}
+
+func (m *Manager) IsAdminIdentity(provider, providerUserID string) bool {
+	if len(m.adminIdentities) == 0 {
+		return false
+	}
+	key := strings.ToLower(strings.TrimSpace(provider)) + ":" + strings.ToLower(strings.TrimSpace(providerUserID))
+	return m.adminIdentities[key]
+}
+
+func (m *Manager) CheckAdminBearer(r *http.Request) bool {
+	if m.adminSecret == "" {
+		return false
+	}
+	authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
+	if !strings.HasPrefix(authHeader, "Bearer ") {
+		return false
+	}
+	token := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+	return hmac.Equal([]byte(token), []byte(m.adminSecret))
+}
+
+func (m *Manager) BeginLogin(w http.ResponseWriter, r *http.Request, providerName, returnTo string) (string, error) {
+	p, ok := m.providers[providerName]
+	if !ok {
+		return "", ErrProviderNotFound
+	}
+	// Alphanumeric state (<= 64 chars) to satisfy DGG's strict state requirement as well as Discord/Google.
+	state, err := randomAlphanumeric(32)
+	if err != nil {
+		return "", err
+	}
+	// URL-safe verifier >= 43 chars (RFC 7636 & DGG OAuth).
+	verifier, err := randomAlphanumeric(64)
+	if err != nil {
+		return "", err
+	}
+
+	safeReturn := sanitizeReturnTo(returnTo)
+	st := OAuthState{
+		State:        state,
+		CodeVerifier: verifier,
+		Provider:     providerName,
+		ReturnTo:     safeReturn,
+		ExpiresAt:    time.Now().UTC().Add(OAuthStateTTL).Unix(),
+	}
+
+	cookieVal, err := m.signState(st)
+	if err != nil {
+		return "", err
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     OAuthStateCookieName,
+		Value:    cookieVal,
+		Path:     "/api/auth/",
+		MaxAge:   int(OAuthStateTTL.Seconds()),
+		HttpOnly: true,
+		Secure:   m.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	return p.AuthorizeURL(m.RedirectURI(providerName), state, verifier), nil
+}
+
+func (m *Manager) CompleteCallback(w http.ResponseWriter, r *http.Request, providerName, code, returnedState string) (*User, string, error) {
+	p, ok := m.providers[providerName]
+	if !ok {
+		return nil, "", ErrProviderNotFound
+	}
+	if strings.TrimSpace(code) == "" || strings.TrimSpace(returnedState) == "" {
+		return nil, "", ErrInvalidState
+	}
+
+	// Always clear the ephemeral state cookie.
+	http.SetCookie(w, &http.Cookie{
+		Name:     OAuthStateCookieName,
+		Value:    "",
+		Path:     "/api/auth/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   m.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	cookie, err := r.Cookie(OAuthStateCookieName)
+	if err != nil {
+		return nil, "", ErrInvalidState
+	}
+	st, err := m.verifyState(cookie.Value)
+	if err != nil {
+		return nil, "", ErrInvalidState
+	}
+	if st.Provider != providerName || !hmac.Equal([]byte(st.State), []byte(returnedState)) {
+		return nil, "", ErrInvalidState
+	}
+
+	accessToken, err := p.Exchange(r.Context(), code, m.RedirectURI(providerName), st.CodeVerifier)
+	if err != nil {
+		return nil, "", fmt.Errorf("token exchange: %w", err)
+	}
+	ident, err := p.FetchIdentity(r.Context(), accessToken)
+	if err != nil {
+		return nil, "", fmt.Errorf("fetch userinfo: %w", err)
+	}
+	if strings.TrimSpace(ident.ProviderUserID) == "" {
+		return nil, "", errors.New("provider returned empty user id")
+	}
+
+	dbUser, err := m.store.UpsertOAuthUser(
+		r.Context(),
+		providerName,
+		ident.ProviderUserID,
+		ident.Username,
+		ident.DisplayName,
+		ident.AvatarURL,
+	)
+	if err != nil {
+		return nil, "", fmt.Errorf("upsert user: %w", err)
+	}
+
+	rawToken, err := randomToken(32)
+	if err != nil {
+		return nil, "", err
+	}
+	expiresAt := time.Now().UTC().Add(SessionTTL)
+	if err := m.store.CreateSession(r.Context(), HashToken(rawToken), dbUser.ID, providerName, ident.ProviderUserID, expiresAt); err != nil {
+		return nil, "", fmt.Errorf("create session: %w", err)
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     SessionCookieName,
+		Value:    rawToken,
+		Path:     "/",
+		MaxAge:   int(SessionTTL.Seconds()),
+		HttpOnly: true,
+		Secure:   m.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	user := &User{
+		ID:             dbUser.ID,
+		DisplayName:    dbUser.DisplayName,
+		AvatarURL:      dbUser.AvatarURL,
+		Provider:       providerName,
+		ProviderUserID: ident.ProviderUserID,
+		IsAdmin:        m.IsAdminIdentity(providerName, ident.ProviderUserID),
+	}
+	return user, sanitizeReturnTo(st.ReturnTo), nil
+}
+
+func (m *Manager) AuthenticateRequest(r *http.Request) *User {
+	cookie, err := r.Cookie(SessionCookieName)
+	if err != nil || strings.TrimSpace(cookie.Value) == "" {
+		return nil
+	}
+	su, err := m.store.GetSessionUser(r.Context(), HashToken(cookie.Value))
+	if err != nil || su == nil {
+		return nil
+	}
+	return &User{
+		ID:             su.ID,
+		DisplayName:    su.DisplayName,
+		AvatarURL:      su.AvatarURL,
+		Provider:       su.Provider,
+		ProviderUserID: su.ProviderUserID,
+		IsAdmin:        m.IsAdminIdentity(su.Provider, su.ProviderUserID),
+	}
+}
+
+func (m *Manager) Logout(w http.ResponseWriter, r *http.Request) {
+	if cookie, err := r.Cookie(SessionCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
+		_ = m.store.DeleteSession(r.Context(), HashToken(cookie.Value))
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     SessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   m.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func HashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func (m *Manager) signState(st OAuthState) (string, error) {
+	payload, err := json.Marshal(st)
+	if err != nil {
+		return "", err
+	}
+	encoded := base64.RawURLEncoding.EncodeToString(payload)
+	mac := hmac.New(sha256.New, m.sessionSecret)
+	mac.Write([]byte(encoded))
+	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return encoded + "." + sig, nil
+}
+
+func (m *Manager) verifyState(val string) (OAuthState, error) {
+	var st OAuthState
+	parts := strings.Split(val, ".")
+	if len(parts) != 2 {
+		return st, ErrInvalidState
+	}
+	mac := hmac.New(sha256.New, m.sessionSecret)
+	mac.Write([]byte(parts[0]))
+	expectedSig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(parts[1]), []byte(expectedSig)) {
+		return st, ErrInvalidState
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return st, ErrInvalidState
+	}
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return st, ErrInvalidState
+	}
+	if time.Now().UTC().Unix() > st.ExpiresAt {
+		return st, ErrInvalidState
+	}
+	return st, nil
+}
+
+func sanitizeReturnTo(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
+		return "/"
+	}
+	return raw
+}
+
+func randomToken(numBytes int) (string, error) {
+	b := make([]byte, numBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+const alphanumChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+func randomAlphanumeric(length int) (string, error) {
+	b := make([]byte, length)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	for i := range b {
+		b[i] = alphanumChars[int(b[i])%len(alphanumChars)]
+	}
+	return string(b), nil
+}
+
+type userContextKey struct{}
+
+func WithUser(ctx context.Context, u *User) context.Context {
+	return context.WithValue(ctx, userContextKey{}, u)
+}
+
+func UserFromContext(ctx context.Context) *User {
+	u, _ := ctx.Value(userContextKey{}).(*User)
+	return u
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -15,33 +16,111 @@ type SheetConfig struct {
 	Label string `json:"label"`
 }
 
+type OAuthProviderConfig struct {
+	ClientID     string
+	ClientSecret string
+}
+
+func (c OAuthProviderConfig) Enabled() bool {
+	return c.ClientID != "" && c.ClientSecret != ""
+}
+
 type Config struct {
-	ListenAddr     string
-	StaticDir      string
-	DatabaseURL    string
-	Sheets           []SheetConfig
-	LWODFolderID     string
-	KickChannel      string
-	YouTubeChannelID string
-	ChatProvider     string
-	PolecatBaseURL string
-	SyncInterval   time.Duration
+	ListenAddr        string
+	StaticDir         string
+	DatabaseURL       string
+	DBMaxConns        int32
+	Sheets            []SheetConfig
+	LWODFolderID      string
+	KickChannel       string
+	YouTubeChannelID  string
+	ChatProvider      string
+	PolecatBaseURL    string
+	SyncInterval      time.Duration
+	PublicBaseURL     string
+	SessionSecret     string
+	CookieSecure      bool
+	AllowedOrigin     string
+	TrustProxyHeaders bool
+	DGG               OAuthProviderConfig
+	Discord           OAuthProviderConfig
+	Google            OAuthProviderConfig
+	AdminIdentities   map[string]bool
+	AdminSecret       string
+}
+
+func (c Config) AnyOAuthEnabled() bool {
+	return c.DGG.Enabled() || c.Discord.Enabled() || c.Google.Enabled()
 }
 
 func Load() (Config, error) {
+	publicBaseURL := strings.TrimRight(envOr("PUBLIC_BASE_URL", "http://localhost:8080"), "/")
+	cookieSecure := strings.HasPrefix(strings.ToLower(publicBaseURL), "https://")
+	if rawSecure := strings.TrimSpace(os.Getenv("COOKIE_SECURE")); rawSecure != "" {
+		if b, err := strconv.ParseBool(rawSecure); err == nil {
+			cookieSecure = b
+		}
+	}
+
+	dbMaxConns := int32(25)
+	if rawMax := strings.TrimSpace(os.Getenv("DB_MAX_CONNS")); rawMax != "" {
+		if n, err := strconv.Atoi(rawMax); err == nil && n > 0 && n <= 200 {
+			dbMaxConns = int32(n)
+		}
+	}
+
+	trustProxy := false
+	if rawTrust := strings.TrimSpace(os.Getenv("TRUST_PROXY_HEADERS")); rawTrust != "" {
+		if b, err := strconv.ParseBool(rawTrust); err == nil {
+			trustProxy = b
+		}
+	}
+
+	adminIDs := map[string]bool{}
+	for _, part := range strings.Split(os.Getenv("ADMIN_IDENTITIES"), ",") {
+		part = strings.ToLower(strings.TrimSpace(part))
+		if part != "" {
+			adminIDs[part] = true
+		}
+	}
+
 	cfg := Config{
-		ListenAddr:     envOr("LISTEN_ADDR", ":8080"),
-		StaticDir:      envOr("STATIC_DIR", "./web/dist"),
-		DatabaseURL:    resolveDatabaseURL(),
-		LWODFolderID:     envOr("LWOD_DRIVE_FOLDER_ID", "1aRv251i5bZIk223SDssmdvksKvrEYHdK"),
-		KickChannel:      envOr("KICK_CHANNEL", "destiny"),
-		YouTubeChannelID: envOr("YOUTUBE_CHANNEL_ID", "UClt_id2lCH-wIFjiMWSMCWA"),
-		ChatProvider:     strings.ToLower(envOr("CHAT_PROVIDER", "polecat")),
-		PolecatBaseURL: strings.TrimRight(envOr("POLECAT_BASE_URL", "https://polecat.me/api"), "/"),
+		ListenAddr:        envOr("LISTEN_ADDR", ":8080"),
+		StaticDir:         envOr("STATIC_DIR", "./web/dist"),
+		DatabaseURL:       resolveDatabaseURL(),
+		DBMaxConns:        dbMaxConns,
+		LWODFolderID:      envOr("LWOD_DRIVE_FOLDER_ID", "1aRv251i5bZIk223SDssmdvksKvrEYHdK"),
+		KickChannel:       envOr("KICK_CHANNEL", "destiny"),
+		YouTubeChannelID:  envOr("YOUTUBE_CHANNEL_ID", "UClt_id2lCH-wIFjiMWSMCWA"),
+		ChatProvider:      strings.ToLower(envOr("CHAT_PROVIDER", "polecat")),
+		PolecatBaseURL:    strings.TrimRight(envOr("POLECAT_BASE_URL", "https://polecat.me/api"), "/"),
+		PublicBaseURL:     publicBaseURL,
+		SessionSecret:     strings.TrimSpace(os.Getenv("SESSION_SECRET")),
+		CookieSecure:      cookieSecure,
+		AllowedOrigin:     strings.TrimRight(strings.TrimSpace(os.Getenv("ALLOWED_ORIGIN")), "/"),
+		TrustProxyHeaders: trustProxy,
+		DGG: OAuthProviderConfig{
+			ClientID:     strings.TrimSpace(os.Getenv("DGG_CLIENT_ID")),
+			ClientSecret: strings.TrimSpace(os.Getenv("DGG_CLIENT_SECRET")),
+		},
+		Discord: OAuthProviderConfig{
+			ClientID:     strings.TrimSpace(os.Getenv("DISCORD_CLIENT_ID")),
+			ClientSecret: strings.TrimSpace(os.Getenv("DISCORD_CLIENT_SECRET")),
+		},
+		Google: OAuthProviderConfig{
+			ClientID:     strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
+			ClientSecret: strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET")),
+		},
+		AdminIdentities: adminIDs,
+		AdminSecret:     strings.TrimSpace(os.Getenv("ADMIN_SECRET")),
 	}
 
 	if cfg.DatabaseURL == "" {
 		return cfg, fmt.Errorf("DATABASE_URL (or PGHOST/PGUSER/PGDATABASE) must be set")
+	}
+
+	if cfg.AnyOAuthEnabled() && len(cfg.SessionSecret) < 16 {
+		return cfg, fmt.Errorf("SESSION_SECRET (at least 16 characters) must be set when OAuth providers are enabled")
 	}
 
 	rawSheets := strings.TrimSpace(os.Getenv("SHEETS_CONFIG"))

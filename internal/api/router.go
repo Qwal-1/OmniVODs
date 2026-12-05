@@ -16,7 +16,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Qwal-1/omnivods/internal/auth"
 	"github.com/Qwal-1/omnivods/internal/chat"
+	"github.com/Qwal-1/omnivods/internal/config"
 	"github.com/Qwal-1/omnivods/internal/db"
 	"github.com/Qwal-1/omnivods/internal/kick"
 	"github.com/Qwal-1/omnivods/internal/sheets"
@@ -25,49 +27,197 @@ import (
 )
 
 type Server struct {
-	store     db.Store
-	chatSvc   *chat.Service
-	assets    *chat.AssetsCache
-	syncer    *sync.Syncer
-	staticDir string
+	store             db.Store
+	chatSvc           *chat.Service
+	assets            *chat.AssetsCache
+	syncer            *sync.Syncer
+	authMgr           *auth.Manager
+	kickCache         *kick.Cache
+	staticDir         string
+	allowedOrigin     string
+	trustProxyHeaders bool
 }
 
-func NewRouter(store db.Store, chatSvc *chat.Service, assets *chat.AssetsCache, syncer *sync.Syncer, staticDir string) http.Handler {
+type RouterOptions struct {
+	StaticDir         string
+	AllowedOrigin     string
+	TrustProxyHeaders bool
+	DisableRateLimit  bool
+}
+
+func NewRouter(
+	store db.Store,
+	chatSvc *chat.Service,
+	assets *chat.AssetsCache,
+	syncer *sync.Syncer,
+	authMgr *auth.Manager,
+	kickCache *kick.Cache,
+	opts RouterOptions,
+) http.Handler {
+	if authMgr == nil {
+		authMgr = auth.NewManager(store, config.Config{})
+	}
+	if kickCache == nil {
+		kickCache = kick.NewCache(nil)
+	}
+
 	s := &Server{
-		store:     store,
-		chatSvc:   chatSvc,
-		assets:    assets,
-		syncer:    syncer,
-		staticDir: staticDir,
+		store:             store,
+		chatSvc:           chatSvc,
+		assets:            assets,
+		syncer:            syncer,
+		authMgr:           authMgr,
+		kickCache:         kickCache,
+		staticDir:         opts.StaticDir,
+		allowedOrigin:     strings.TrimRight(strings.TrimSpace(opts.AllowedOrigin), "/"),
+		trustProxyHeaders: opts.TrustProxyHeaders,
+	}
+
+	readRL := NewRateLimiter(120, 40, opts.TrustProxyHeaders)
+	chatRL := NewRateLimiter(60, 20, opts.TrustProxyHeaders)
+	upstreamRL := NewRateLimiter(20, 10, opts.TrustProxyHeaders)
+	authRL := NewRateLimiter(15, 5, opts.TrustProxyHeaders)
+
+	applyRL := func(rl *RateLimiter) func(http.Handler) http.Handler {
+		if opts.DisableRateLimit {
+			return func(next http.Handler) http.Handler { return next }
+		}
+		return rl.Middleware
 	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.RealIP)
-	r.Use(corsMiddleware)
+	r.Use(middleware.Compress(5))
+	r.Use(securityHeadersMiddleware)
+	r.Use(s.corsMiddleware)
 
 	r.Route("/api", func(api chi.Router) {
+		api.Use(s.optionalAuthMiddleware)
+
 		api.Get("/health", s.handleHealth)
-		api.Get("/vods", s.handleListVODs)
-		api.Post("/vods/custom", s.handleCreateCustomVOD)
-		api.Get("/vods/{id}", s.handleGetVOD)
-		api.Patch("/vods/{id}/sync", s.handleUpdateVODSync)
-		api.Patch("/vods/{id}/progress", s.handleUpdateVODProgress)
-		api.Post("/vods/{id}/progress", s.handleUpdateVODProgress)
-		api.Get("/chat", s.handleGetChat)
-		api.Get("/chat/search", s.handleSearchChat)
-		api.Get("/dgg/emotes", s.handleEmotes)
-		api.Get("/dgg/flairs", s.handleFlairs)
-		api.Get("/kick/{uuid}/playback", s.handleKickPlayback)
-		api.Get("/kick/{uuid}/manifest.m3u8", s.handleKickManifest)
-		api.Post("/sync", s.handleTriggerSync)
+
+		// Auth endpoints
+		api.Group(func(g chi.Router) {
+			g.Use(applyRL(authRL))
+			g.Get("/auth/me", s.handleAuthMe)
+			g.Get("/auth/login/{provider}", s.handleAuthLogin)
+			g.Get("/auth/callback/{provider}", s.handleAuthCallback)
+			g.Post("/auth/logout", s.handleAuthLogout)
+		})
+
+		// General VOD reads & DGG assets
+		api.Group(func(g chi.Router) {
+			g.Use(applyRL(readRL))
+			g.Get("/vods", s.handleListVODs)
+			g.Get("/vods/{id}", s.handleGetVOD)
+			g.Get("/dgg/emotes", s.handleEmotes)
+			g.Get("/dgg/flairs", s.handleFlairs)
+
+			// Per-user mutations (authenticated; body size capped at 64 KB)
+			g.With(maxBodyBytesMiddleware(64<<10)).Patch("/vods/{id}/progress", s.handleUpdateVODProgress)
+			g.With(maxBodyBytesMiddleware(256<<10)).Post("/user/progress/merge", s.handleMergeUserProgress)
+			g.With(maxBodyBytesMiddleware(64<<10)).Patch("/vods/{id}/sync", s.handleUpdateVODSync)
+		})
+
+		// Chat & search
+		api.Group(func(g chi.Router) {
+			g.Use(applyRL(chatRL))
+			g.Get("/chat", s.handleGetChat)
+			g.Get("/chat/search", s.handleSearchChat)
+		})
+
+		// Upstream-proxying endpoints (Kick playback/manifest + Custom VOD resolver)
+		api.Group(func(g chi.Router) {
+			g.Use(applyRL(upstreamRL))
+			g.With(maxBodyBytesMiddleware(16<<10)).Post("/vods/custom", s.handleCreateCustomVOD)
+			g.Get("/kick/{uuid}/playback", s.handleKickPlayback)
+			g.Get("/kick/{uuid}/manifest.m3u8", s.handleKickManifest)
+		})
+
+		// Admin-only endpoints
+		api.With(s.requireAdminMiddleware).Post("/sync", s.handleTriggerSync)
 	})
 
-	if staticDir != "" {
+	if opts.StaticDir != "" {
 		r.NotFound(s.handleSPA)
 	}
 
 	return r
+}
+
+func (s *Server) optionalAuthMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if user := s.authMgr.AuthenticateRequest(r); user != nil {
+			r = r.WithContext(auth.WithUser(r.Context(), user))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) requireAdminMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.authMgr.CheckAdminBearer(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		user := auth.UserFromContext(r.Context())
+		if user == nil {
+			writeErr(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if !user.IsAdmin {
+			writeErr(w, http.StatusForbidden, "admin privileges required")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":      auth.UserFromContext(r.Context()),
+		"providers": s.authMgr.EnabledProviders(),
+	})
+}
+
+func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
+	provider := strings.ToLower(strings.TrimSpace(chi.URLParam(r, "provider")))
+	returnTo := r.URL.Query().Get("returnTo")
+	redirectURL, err := s.authMgr.BeginLogin(w, r, provider, returnTo)
+	if errors.Is(err, auth.ErrProviderNotFound) {
+		writeErr(w, http.StatusNotFound, "oauth provider not enabled")
+		return
+	}
+	if err != nil {
+		slog.Warn("oauth begin failed", "provider", provider, "err", err)
+		writeErr(w, http.StatusInternalServerError, "failed to start login")
+		return
+	}
+	http.Redirect(w, r, redirectURL, http.StatusFound)
+}
+
+func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
+	provider := strings.ToLower(strings.TrimSpace(chi.URLParam(r, "provider")))
+	if errParam := strings.TrimSpace(r.URL.Query().Get("error")); errParam != "" {
+		http.Redirect(w, r, "/?authError="+url.QueryEscape(errParam), http.StatusFound)
+		return
+	}
+	code := r.URL.Query().Get("code")
+	state := r.URL.Query().Get("state")
+
+	_, returnTo, err := s.authMgr.CompleteCallback(w, r, provider, code, state)
+	if err != nil {
+		slog.Warn("oauth callback failed", "provider", provider, "err", err)
+		http.Redirect(w, r, "/?authError=login_failed", http.StatusFound)
+		return
+	}
+	http.Redirect(w, r, returnTo, http.StatusFound)
+}
+
+func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
+	s.authMgr.Logout(w, r)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -83,9 +233,15 @@ func (s *Server) handleListVODs(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	offset, _ := strconv.Atoi(q.Get("offset"))
 
+	userID := ""
+	if u := auth.UserFromContext(r.Context()); u != nil {
+		userID = u.ID
+	}
+
 	items, total, err := s.store.ListVODs(r.Context(), db.ListVODsParams{
 		Query:  q.Get("q"),
 		Source: q.Get("source"),
+		UserID: userID,
 		Limit:  limit,
 		Offset: offset,
 	})
@@ -109,7 +265,12 @@ func (s *Server) handleGetVOD(w http.ResponseWriter, r *http.Request) {
 		id = rawID
 	}
 
-	detail, err := s.store.GetVODDetail(r.Context(), id)
+	userID := ""
+	if u := auth.UserFromContext(r.Context()); u != nil {
+		userID = u.ID
+	}
+
+	detail, err := s.store.GetVODDetail(r.Context(), id, userID)
 	if errors.Is(err, db.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "vod not found")
 		return
@@ -122,7 +283,7 @@ func (s *Server) handleGetVOD(w http.ResponseWriter, r *http.Request) {
 	// If this VOD doesn't have chapters yet, search the LWOD archive for its specific week on demand.
 	if len(detail.Chapters) == 0 && s.syncer != nil && detail.Date != "" {
 		if s.syncer.LookupChaptersForVOD(r.Context(), detail) {
-			if refreshed, err := s.store.GetVODDetail(r.Context(), id); err == nil {
+			if refreshed, err := s.store.GetVODDetail(r.Context(), id, userID); err == nil {
 				detail = refreshed
 			}
 		}
@@ -135,6 +296,7 @@ type syncUpdateRequest struct {
 	ManualOffsetSec *int   `json:"manualOffsetSec"`
 	ManualStartMs   *int64 `json:"manualStartMs"`
 	ClearManual     bool   `json:"clearManual"`
+	Scope           string `json:"scope"` // "user" (default) | "global" (admin only)
 }
 
 func (s *Server) handleUpdateVODSync(w http.ResponseWriter, r *http.Request) {
@@ -144,17 +306,35 @@ func (s *Server) handleUpdateVODSync(w http.ResponseWriter, r *http.Request) {
 		id = rawID
 	}
 
+	user := auth.UserFromContext(r.Context())
+	if user == nil {
+		writeErr(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
 	var req syncUpdateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
 
-	detail, err := s.store.UpdateVODSync(r.Context(), id, db.SyncOverride{
+	override := db.SyncOverride{
 		ManualOffsetSec: req.ManualOffsetSec,
 		ManualStartMs:   req.ManualStartMs,
 		ClearManual:     req.ClearManual,
-	})
+	}
+
+	scope := strings.ToLower(strings.TrimSpace(req.Scope))
+	var detail *db.VODDetail
+	if scope == "global" {
+		if !user.IsAdmin {
+			writeErr(w, http.StatusForbidden, "admin privileges required for global chat sync")
+			return
+		}
+		detail, err = s.store.UpdateVODSync(r.Context(), id, override)
+	} else {
+		detail, err = s.store.UpdateUserVODSync(r.Context(), user.ID, id, override)
+	}
 	if errors.Is(err, db.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "vod not found")
 		return
@@ -167,11 +347,16 @@ func (s *Server) handleUpdateVODSync(w http.ResponseWriter, r *http.Request) {
 }
 
 type progressUpdateRequest struct {
-	WatchedSec  int `json:"watchedSec"`
-	DurationSec int `json:"durationSec"`
+	WatchedSec int `json:"watchedSec"`
 }
 
 func (s *Server) handleUpdateVODProgress(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if user == nil {
+		writeErr(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
 	rawID := chi.URLParam(r, "id")
 	id, err := url.PathUnescape(rawID)
 	if err != nil {
@@ -183,7 +368,33 @@ func (s *Server) handleUpdateVODProgress(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
-	if err := s.store.UpdateVODProgress(r.Context(), id, req.WatchedSec, req.DurationSec); err != nil {
+	if err := s.store.UpdateUserVODProgress(r.Context(), user.ID, id, req.WatchedSec); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type mergeProgressRequest struct {
+	Items []db.ProgressMergeItem `json:"items"`
+}
+
+func (s *Server) handleMergeUserProgress(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if user == nil {
+		writeErr(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	var req mergeProgressRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if len(req.Items) > 500 {
+		req.Items = req.Items[:500]
+	}
+	if err := s.store.MergeUserVODProgress(r.Context(), user.ID, req.Items); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -221,7 +432,7 @@ func (s *Server) handleCreateCustomVOD(w http.ResponseWriter, r *http.Request) {
 
 	if ytID := sheets.ExtractYouTubeID(rawURL); ytID != "" {
 		// If this YouTube VOD is already in the library, reuse its start-time metadata in-memory (no chapters).
-		if existing, err := s.store.GetVODDetail(r.Context(), "yt:"+ytID); err == nil && existing != nil {
+		if existing, err := s.store.GetVODDetail(r.Context(), "yt:"+ytID, ""); err == nil && existing != nil {
 			detail := *existing
 			detail.Chapters = []db.Chapter{}
 			detail.SheetURL = ""
@@ -418,7 +629,7 @@ func (s *Server) handleEmotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "public, max-age=300")
 	_, _ = w.Write(data)
 }
 
@@ -429,7 +640,7 @@ func (s *Server) handleFlairs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "public, max-age=300")
 	_, _ = w.Write(data)
 }
 
@@ -439,7 +650,7 @@ func (s *Server) handleKickPlayback(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "uuid is required")
 		return
 	}
-	info, err := kick.FetchPlaybackInfo(r.Context(), nil, uuid)
+	info, err := s.kickCache.GetPlaybackInfo(r.Context(), uuid)
 	if err != nil {
 		slog.Warn("kick playback resolution failed", "uuid", uuid, "err", err)
 		writeErr(w, http.StatusBadGateway, err.Error())
@@ -454,7 +665,7 @@ func (s *Server) handleKickManifest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "uuid is required")
 		return
 	}
-	manifest, err := kick.FetchMasterManifest(r.Context(), nil, uuid)
+	manifest, err := s.kickCache.GetMasterManifest(r.Context(), uuid)
 	if err != nil {
 		slog.Warn("kick manifest fetch failed", "uuid", uuid, "err", err)
 		writeErr(w, http.StatusBadGateway, err.Error())
@@ -521,25 +732,54 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(cleanPath, ".webmanifest") {
 			w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
 		}
+		if strings.HasPrefix(cleanPath, "/assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
 		http.ServeFile(w, r, fullPath)
 		return
 	}
 	indexPath := filepath.Join(s.staticDir, "index.html")
 	if _, err := os.Stat(indexPath); err == nil {
+		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFile(w, r, indexPath)
 		return
 	}
 	http.NotFound(w, r)
 }
 
-func corsMiddleware(next http.Handler) http.Handler {
+func securityHeadersMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func maxBodyBytesMiddleware(limit int64) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func (s *Server) corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.allowedOrigin != "" {
+			origin := strings.TrimRight(r.Header.Get("Origin"), "/")
+			if origin == s.allowedOrigin {
+				w.Header().Set("Access-Control-Allow-Origin", s.allowedOrigin)
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
+				w.Header().Set("Vary", "Origin")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+			}
+			if r.Method == http.MethodOptions {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

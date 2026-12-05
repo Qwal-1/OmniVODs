@@ -15,8 +15,20 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="https://r2cdn.destiny.gg/emotes/emotes.css" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('omnivods:theme');
+          var isLight = t === 'light';
+          document.documentElement.classList.toggle('dark', !isLight);
+          document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', isLight ? '#ffffff' : '#111216');
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#0b0c0e] text-[#e4e6eb] antialiased">
+  <body class="bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

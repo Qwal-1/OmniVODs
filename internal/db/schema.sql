@@ -19,8 +19,8 @@ CREATE TABLE IF NOT EXISTS vods (
 CREATE INDEX IF NOT EXISTS idx_vods_date ON vods(date DESC, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_vods_source ON vods(source);
 
-ALTER TABLE vods ADD COLUMN IF NOT EXISTS watched_sec INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE vods ADD COLUMN IF NOT EXISTS last_watched_at TIMESTAMPTZ;
+ALTER TABLE vods DROP COLUMN IF EXISTS watched_sec;
+ALTER TABLE vods DROP COLUMN IF EXISTS last_watched_at;
 ALTER TABLE vods ADD COLUMN IF NOT EXISTS sheet_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE vods ADD COLUMN IF NOT EXISTS sheet_gid TEXT NOT NULL DEFAULT '';
 ALTER TABLE vods ADD COLUMN IF NOT EXISTS sheet_row INTEGER NOT NULL DEFAULT 0;
@@ -71,4 +71,56 @@ CREATE TABLE IF NOT EXISTS chat_cache_windows (
     complete BOOLEAN NOT NULL DEFAULT TRUE,
     message_count INTEGER NOT NULL DEFAULT 0,
     fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    avatar_url TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS oauth_accounts (
+    provider TEXT NOT NULL,
+    provider_user_id TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    username TEXT NOT NULL DEFAULT '',
+    avatar_url TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (provider, provider_user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_oauth_accounts_user_id ON oauth_accounts(user_id);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL DEFAULT '',
+    provider_user_id TEXT NOT NULL DEFAULT '',
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS user_vod_progress (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    vod_id TEXT NOT NULL REFERENCES vods(id) ON DELETE CASCADE,
+    watched_sec INTEGER NOT NULL DEFAULT 0,
+    last_watched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, vod_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_vod_progress_recent ON user_vod_progress(user_id, last_watched_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_vod_sync (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    vod_id TEXT NOT NULL REFERENCES vods(id) ON DELETE CASCADE,
+    manual_start_ms BIGINT,
+    manual_offset_sec INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, vod_id)
 );

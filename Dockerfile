@@ -1,3 +1,5 @@
+ARG BUILDPLATFORM=linux/amd64
+
 # Stage 1: Build React + TypeScript frontend natively on build host
 FROM --platform=$BUILDPLATFORM node:22-alpine AS web-builder
 ARG APP_VERSION=dev

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ExternalLink, FileSpreadsheet, ListVideo, MessageSquare } from 'lucide-react';
 import { api, type VODDetail } from '../api/client';
+import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { ActiveChapterBar, ChapterList } from '../components/chapters/ChapterPanel';
 import { ChatReplay } from '../components/chat/ChatReplay';
@@ -9,7 +10,10 @@ import { KickHlsPlayer } from '../components/player/KickHlsPlayer';
 import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/player/SeekbarTooltip';
 import type { PlayerHandle } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
+import { ThemeToggle } from '../components/ThemeToggle';
+import { useAuth } from '../context/AuthContext';
 import { useMediaSession } from '../hooks/useMediaSession';
+import { localStore } from '../lib/localStore';
 
 const LS_CHAPTER_BAR_POS = 'omnivods:chapter-bar-pos';
 
@@ -23,6 +27,7 @@ function readStoredChapterBarPos(): 'video' | 'sidebar' {
 
 export function WatchPage() {
   const { id } = useParams<{ id: string }>();
+  const { user, progressVersion } = useAuth();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const hasExplicitTime = searchParams.has('t');
@@ -56,7 +61,8 @@ export function WatchPage() {
     setLoading(true);
     setError(null);
 
-    const applyDetail = (detail: VODDetail) => {
+    const applyDetail = (rawDetail: VODDetail) => {
+      const detail = !isCustomVod && !user ? localStore.applyGuestStateToDetail(rawDetail) : rawDetail;
       setVod(detail);
       durationRef.current = detail.durationSec || 0;
       setPlayerDurationSec(detail.durationSec || 0);
@@ -98,7 +104,7 @@ export function WatchPage() {
       .then(applyDetail)
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load VOD'))
       .finally(() => setLoading(false));
-  }, [id, isCustomVod, customUrl, customStartMsRaw, location.state, hasExplicitTime, querySec]);
+  }, [id, isCustomVod, customUrl, customStartMsRaw, location.state, hasExplicitTime, querySec, user?.id, progressVersion]);
 
   // Update browser tab title to match the current VOD
   useEffect(() => {
@@ -124,9 +130,13 @@ export function WatchPage() {
       lastSaveTimeRef.current = now;
       lastSavedSecRef.current = sec;
       dirtyProgressRef.current = false;
-      void api.updateVODProgress(vod.id, sec, durationRef.current);
+      if (user) {
+        void api.updateVODProgress(vod.id, sec);
+      } else {
+        localStore.setProgress(vod.id, sec);
+      }
     },
-    [vod, isCustomVod]
+    [vod, isCustomVod, user]
   );
 
   // Flush final watch position on unmount or tab close only if local playback has unsaved progress.
@@ -141,7 +151,11 @@ export function WatchPage() {
       ) {
         dirtyProgressRef.current = false;
         lastSavedSecRef.current = latestSecRef.current;
-        void api.updateVODProgress(vod.id, latestSecRef.current, durationRef.current);
+        if (user) {
+          void api.updateVODProgress(vod.id, latestSecRef.current);
+        } else {
+          localStore.setProgress(vod.id, latestSecRef.current);
+        }
       }
     };
     window.addEventListener('pagehide', onHide);
@@ -149,7 +163,7 @@ export function WatchPage() {
       window.removeEventListener('pagehide', onHide);
       onHide();
     };
-  }, [vod]);
+  }, [vod, isCustomVod, user]);
 
   const handleTimeUpdate = useCallback(
     (sec: number, playing: boolean) => {
@@ -195,9 +209,17 @@ export function WatchPage() {
   }, []);
 
   const handleSaveSync = useCallback(
-    async (payload: { manualOffsetSec?: number; manualStartMs?: number; clearManual?: boolean }) => {
+    async (payload: {
+      manualOffsetSec?: number;
+      manualStartMs?: number;
+      clearManual?: boolean;
+      scope?: 'user' | 'global';
+    }) => {
       if (!vod) return;
-      if (isCustomVod) {
+      if (isCustomVod || !user) {
+        if (!isCustomVod) {
+          localStore.setSyncOverride(vod.id, payload, vod.manualOffsetSec, vod.manualStartMs);
+        }
         setVod((prev) => {
           if (!prev) return prev;
           const nextManualStart = payload.clearManual
@@ -222,6 +244,7 @@ export function WatchPage() {
             manualOffsetSec: nextOffset,
             chatStartMs: base !== undefined ? base + nextOffset * 1000 : undefined,
             startTimeSource,
+            hasPersonalSync: !isCustomVod,
           };
         });
         return;
@@ -229,7 +252,7 @@ export function WatchPage() {
       const updated = await api.updateVODSync(vod.id, payload);
       setVod(updated);
     },
-    [vod, isCustomVod]
+    [vod, isCustomVod, user]
   );
 
   const toggleChapterBarPos = useCallback(() => {
@@ -293,7 +316,7 @@ export function WatchPage() {
 
   if (loading) {
     return (
-      <div className="h-dvh bg-[#0b0c0e] text-zinc-400 flex items-center justify-center text-sm">
+      <div className="h-dvh bg-zinc-50 dark:bg-[#0b0c0e] text-zinc-500 dark:text-zinc-400 flex items-center justify-center text-sm">
         Loading VOD...
       </div>
     );
@@ -301,9 +324,9 @@ export function WatchPage() {
 
   if (error || !vod) {
     return (
-      <div className="h-dvh bg-[#0b0c0e] text-zinc-300 flex flex-col items-center justify-center gap-3">
-        <p className="text-red-400">{error || 'VOD not found'}</p>
-        <Link to="/" className="text-sky-400 hover:underline text-sm">
+      <div className="h-dvh bg-zinc-50 dark:bg-[#0b0c0e] text-zinc-700 dark:text-zinc-300 flex flex-col items-center justify-center gap-3">
+        <p className="text-red-600 dark:text-red-400">{error || 'VOD not found'}</p>
+        <Link to="/" className="text-sky-600 dark:text-sky-400 hover:underline text-sm">
           Back to library
         </Link>
       </div>
@@ -311,22 +334,22 @@ export function WatchPage() {
   }
 
   return (
-    <div className="h-dvh flex flex-col bg-[#0b0c0e] text-[#e4e6eb] overflow-hidden">
+    <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] overflow-hidden">
       {/* Compact Top Bar */}
-      <header className="h-11 shrink-0 bg-[#111216] border-b border-zinc-800/90 px-3 flex items-center justify-between gap-3">
+      <header className="h-11 shrink-0 bg-white dark:bg-[#111216] border-b border-zinc-200 dark:border-zinc-800/90 px-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-xs text-zinc-300 hover:text-white shrink-0 group"
+            className="inline-flex items-center gap-2 text-xs text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white shrink-0 group"
             title="Back to OmniVODs library"
           >
             <OmniVodsLogo className="w-6 h-6 shrink-0 transition-transform duration-200 group-hover:scale-105" />
             <span className="hidden sm:inline font-semibold tracking-tight">
-              Omni<span className="text-sky-400">VODs</span>
+              Omni<span className="text-sky-600 dark:text-sky-400">VODs</span>
             </span>
           </Link>
-          <span className="text-zinc-700">/</span>
-          <h1 className="text-sm font-semibold text-zinc-100 truncate">{vod.title}</h1>
+          <span className="text-zinc-300 dark:text-zinc-700">/</span>
+          <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{vod.title}</h1>
           {vod.date && <span className="text-xs text-zinc-500 shrink-0 hidden md:inline">{vod.date}</span>}
         </div>
 
@@ -336,10 +359,10 @@ export function WatchPage() {
               href={vod.sheetUrl || 'https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK'}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 text-xs text-zinc-200"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
               title={vod.sheetUrl ? 'Open this VOD section in the LWOD Google Sheet' : 'Open the LWOD Google Drive archive'}
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span className="hidden sm:inline">LWOD</span>
             </a>
           )}
@@ -348,10 +371,10 @@ export function WatchPage() {
               href={`https://kick.com/${encodeURIComponent(vod.linkedKick?.slug || 'destiny')}/videos/${encodeURIComponent(kickUUID)}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 text-xs text-zinc-200"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
               title="Open this VOD on Kick.com"
             >
-              <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
+              <ExternalLink className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
               <span className="hidden sm:inline">Kick</span>
             </a>
           ) : (
@@ -361,10 +384,10 @@ export function WatchPage() {
                 href={`https://youtu.be/${encodeURIComponent(vod.externalId)}?t=${Math.floor(currentTimeSec)}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 text-xs text-zinc-200"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
                 title="Open this video on YouTube at the current timestamp"
               >
-                <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
+                <ExternalLink className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
                 <span className="hidden sm:inline">YouTube</span>
               </a>
             )
@@ -386,7 +409,7 @@ export function WatchPage() {
                   { replace: true }
                 );
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs cursor-pointer"
               title="Toggle between OmniBased YouTube and matched Kick VOD"
             >
               {preferKick ? (
@@ -400,6 +423,8 @@ export function WatchPage() {
               </span>
             </button>
           )}
+          <ThemeToggle compact />
+          <AuthMenu compact />
         </div>
       </header>
 
@@ -459,7 +484,7 @@ export function WatchPage() {
         </div>
 
         {/* Right: DGG Chat Replay + Chapters Tabs */}
-        <aside className="w-full lg:w-[370px] xl:w-[400px] h-[45vh] lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t lg:border-t-0 lg:border-l border-zinc-800/90 flex flex-col min-h-0 bg-[#0e0f12]">
+        <aside className="w-full lg:w-[370px] xl:w-[400px] h-[45vh] lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800/90 flex flex-col min-h-0 bg-zinc-50 dark:bg-[#0e0f12]">
           {!isCustomVod && chapterBarPos === 'sidebar' && (
             <ActiveChapterBar
               chapters={vod.chapters}
@@ -471,13 +496,13 @@ export function WatchPage() {
             />
           )}
           {!isCustomVod && (
-            <div className="flex border-b border-zinc-800/90 bg-[#13151a] shrink-0 text-xs font-medium">
+            <div className="flex border-b border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#13151a] shrink-0 text-xs font-medium">
               <button
                 onClick={() => setRightTab('chat')}
                 className={`flex-1 py-2.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                   rightTab === 'chat'
-                    ? 'border-sky-400 text-white'
-                    : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                    ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
+                    : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
                 <MessageSquare className="w-3.5 h-3.5" />
@@ -487,8 +512,8 @@ export function WatchPage() {
                 onClick={() => setRightTab('chapters')}
                 className={`flex-1 py-2.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                   rightTab === 'chapters'
-                    ? 'border-sky-400 text-white'
-                    : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                    ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
+                    : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
                 <ListVideo className="w-3.5 h-3.5" />
@@ -506,6 +531,7 @@ export function WatchPage() {
                 startTimeSource={vod.startTimeSource}
                 manualOffsetSec={vod.manualOffsetSec}
                 currentTimeSec={currentTimeSec}
+                isAdmin={Boolean(user?.isAdmin) && !isCustomVod}
                 onSeekToTime={handleSeek}
                 onSaveSync={handleSaveSync}
               />

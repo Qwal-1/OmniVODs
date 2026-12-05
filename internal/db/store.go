@@ -2,7 +2,9 @@ package db
 
 import (
 	"context"
+	"crypto/rand"
 	_ "embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -32,9 +34,17 @@ type Store interface {
 	DeleteVOD(ctx context.Context, id string) error
 
 	ListVODs(ctx context.Context, params ListVODsParams) ([]VODListItem, int, error)
-	GetVODDetail(ctx context.Context, id string) (*VODDetail, error)
+	GetVODDetail(ctx context.Context, id string, userID string) (*VODDetail, error)
 	UpdateVODSync(ctx context.Context, id string, override SyncOverride) (*VODDetail, error)
-	UpdateVODProgress(ctx context.Context, id string, watchedSec int, durationSec int) error
+	UpdateUserVODSync(ctx context.Context, userID, vodID string, override SyncOverride) (*VODDetail, error)
+	UpdateUserVODProgress(ctx context.Context, userID, vodID string, watchedSec int) error
+	MergeUserVODProgress(ctx context.Context, userID string, items []ProgressMergeItem) error
+
+	UpsertOAuthUser(ctx context.Context, provider, providerUserID, username, displayName, avatarURL string) (*User, error)
+	CreateSession(ctx context.Context, tokenHash, userID, provider, providerUserID string, expiresAt time.Time) error
+	GetSessionUser(ctx context.Context, tokenHash string) (*SessionUser, error)
+	DeleteSession(ctx context.Context, tokenHash string) error
+	CleanupExpiredSessions(ctx context.Context) error
 
 	HasCachedChatWindow(ctx context.Context, windowKey string) (bool, error)
 	SaveChatMessages(ctx context.Context, windowKey string, startMs, endMs int64, msgs []ChatMessage) error
@@ -46,12 +56,15 @@ type PostgresStore struct {
 	pool *pgxpool.Pool
 }
 
-func NewPostgresStore(ctx context.Context, databaseURL string) (*PostgresStore, error) {
+func NewPostgresStore(ctx context.Context, databaseURL string, maxConns int32) (*PostgresStore, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
-	cfg.MaxConns = 15
+	if maxConns <= 0 {
+		maxConns = 25
+	}
+	cfg.MaxConns = maxConns
 	cfg.MinConns = 2
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -238,7 +251,6 @@ func (s *PostgresStore) FindYouTubeVODsByKickID(ctx context.Context, kickUUID st
 			v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
 			v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
 			v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
-			v.watched_sec, v.last_watched_at,
 			v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
 			(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
 			v.created_at, v.updated_at
@@ -257,7 +269,6 @@ func (s *PostgresStore) FindYouTubeVODsByDate(ctx context.Context, date string) 
 			v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
 			v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
 			v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
-			v.watched_sec, v.last_watched_at,
 			v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
 			(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
 			v.created_at, v.updated_at
@@ -281,7 +292,6 @@ func (s *PostgresStore) queryYouTubeVODs(ctx context.Context, query string, arg 
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
 			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec,
-			&v.WatchedSec, &v.LastWatchedAt,
 			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
 			&v.ChapterCount, &v.CreatedAt, &v.UpdatedAt,
 		); err != nil {
@@ -293,7 +303,7 @@ func (s *PostgresStore) queryYouTubeVODs(ctx context.Context, query string, arg 
 	return out, rows.Err()
 }
 
-// MergeVODInto hands over LWOD sheet metadata, chapters, watch progress, and manual sync
+// MergeVODInto hands over LWOD sheet metadata, chapters, per-user progress/sync, and manual sync
 // overrides from a superseded live-stream VOD (fromID) into the canonical OmniBased VOD (targetID),
 // then deletes fromID.
 func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetID string) error {
@@ -314,7 +324,6 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 				id, source, external_id, title, date, duration_sec,
 				thumbnail_url, playback_url, sheet_start_ms, kick_start_ms,
 				kick_vod_id, manual_start_ms, manual_offset_sec,
-				watched_sec, last_watched_at,
 				sheet_id, sheet_gid, sheet_row, from_youtube_rss,
 				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = vods.id) AS chapter_count
 			FROM vods WHERE id = $1
@@ -322,7 +331,6 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 			&dst.ID, &dst.Source, &dst.ExternalID, &dst.Title, &dst.Date, &dst.DurationSec,
 			&dst.ThumbnailURL, &dst.PlaybackURL, &dst.SheetStartMs, &dst.KickStartMs,
 			&dst.KickVODID, &dst.ManualStartMs, &dst.ManualOffsetSec,
-			&dst.WatchedSec, &dst.LastWatchedAt,
 			&dst.SheetID, &dst.SheetGID, &dst.SheetRow, &dst.FromYouTubeRSS,
 			&dst.ChapterCount,
 		)
@@ -370,14 +378,6 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 	if from.DurationSec > durationSec {
 		durationSec = from.DurationSec
 	}
-	watchedSec := target.WatchedSec
-	if from.WatchedSec > watchedSec {
-		watchedSec = from.WatchedSec
-	}
-	lastWatchedAt := target.LastWatchedAt
-	if from.LastWatchedAt != nil && (lastWatchedAt == nil || from.LastWatchedAt.After(*lastWatchedAt)) {
-		lastWatchedAt = from.LastWatchedAt
-	}
 	manualStartMs := target.ManualStartMs
 	if manualStartMs == nil {
 		manualStartMs = from.ManualStartMs
@@ -396,13 +396,11 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 			kick_vod_id = $6,
 			kick_start_ms = $7,
 			duration_sec = $8,
-			watched_sec = $9,
-			last_watched_at = $10,
-			manual_start_ms = $11,
-			manual_offset_sec = $12,
+			manual_start_ms = $9,
+			manual_offset_sec = $10,
 			updated_at = NOW()
 		WHERE id = $1
-	`, targetID, sheetID, sheetGID, sheetRow, sheetStartMs, kickVODID, kickStartMs, durationSec, watchedSec, lastWatchedAt, manualStartMs, manualOffsetSec)
+	`, targetID, sheetID, sheetGID, sheetRow, sheetStartMs, kickVODID, kickStartMs, durationSec, manualStartMs, manualOffsetSec)
 	if err != nil {
 		return fmt.Errorf("merge update target %s: %w", targetID, err)
 	}
@@ -416,6 +414,30 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 		if _, err := tx.Exec(ctx, `UPDATE chapters SET vod_id = $1 WHERE vod_id = $2`, targetID, fromID); err != nil {
 			return fmt.Errorf("merge move chapters %s -> %s: %w", fromID, targetID, err)
 		}
+	}
+
+	// Migrate per-user watch progress from superseded VOD to canonical VOD.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, last_watched_at)
+		SELECT user_id, $1, watched_sec, last_watched_at
+		FROM user_vod_progress
+		WHERE vod_id = $2
+		ON CONFLICT (user_id, vod_id) DO UPDATE SET
+			watched_sec = GREATEST(user_vod_progress.watched_sec, EXCLUDED.watched_sec),
+			last_watched_at = GREATEST(user_vod_progress.last_watched_at, EXCLUDED.last_watched_at)
+	`, targetID, fromID); err != nil {
+		return fmt.Errorf("merge user progress %s -> %s: %w", fromID, targetID, err)
+	}
+
+	// Migrate per-user sync overrides from superseded VOD if user doesn't already have one on target.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO user_vod_sync (user_id, vod_id, manual_start_ms, manual_offset_sec, updated_at)
+		SELECT user_id, $1, manual_start_ms, manual_offset_sec, updated_at
+		FROM user_vod_sync
+		WHERE vod_id = $2
+		ON CONFLICT (user_id, vod_id) DO NOTHING
+	`, targetID, fromID); err != nil {
+		return fmt.Errorf("merge user sync %s -> %s: %w", fromID, targetID, err)
 	}
 
 	if _, err := tx.Exec(ctx, `DELETE FROM vods WHERE id = $1`, fromID); err != nil {
@@ -476,21 +498,42 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 		return nil, 0, err
 	}
 
-	listSQL := fmt.Sprintf(`
-		SELECT
-			v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
-			v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
-			v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
-			v.watched_sec, v.last_watched_at,
-			v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
-			(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
-			v.created_at, v.updated_at
-		FROM vods v
-		%s
-		ORDER BY v.date DESC, COALESCE(v.kick_start_ms, v.sheet_start_ms, 0) DESC, v.updated_at DESC
-		LIMIT $%d OFFSET $%d
-	`, where, argIdx, argIdx+1)
-	args = append(args, limit, offset)
+	var listSQL string
+	if params.UserID != "" {
+		userArgIdx := argIdx
+		args = append(args, params.UserID, limit, offset)
+		listSQL = fmt.Sprintf(`
+			SELECT
+				v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
+				v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
+				v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
+				COALESCE(p.watched_sec, 0) AS watched_sec, p.last_watched_at,
+				v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
+				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
+				v.created_at, v.updated_at
+			FROM vods v
+			LEFT JOIN user_vod_progress p ON p.vod_id = v.id AND p.user_id = $%d
+			%s
+			ORDER BY v.date DESC, COALESCE(v.kick_start_ms, v.sheet_start_ms, 0) DESC, v.updated_at DESC
+			LIMIT $%d OFFSET $%d
+		`, userArgIdx, where, userArgIdx+1, userArgIdx+2)
+	} else {
+		args = append(args, limit, offset)
+		listSQL = fmt.Sprintf(`
+			SELECT
+				v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
+				v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
+				v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
+				0 AS watched_sec, NULL::timestamptz AS last_watched_at,
+				v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
+				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
+				v.created_at, v.updated_at
+			FROM vods v
+			%s
+			ORDER BY v.date DESC, COALESCE(v.kick_start_ms, v.sheet_start_ms, 0) DESC, v.updated_at DESC
+			LIMIT $%d OFFSET $%d
+		`, where, argIdx, argIdx+1)
+	}
 
 	rows, err := s.pool.Query(ctx, listSQL, args...)
 	if err != nil {
@@ -588,27 +631,55 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 	return items, total, nil
 }
 
-func (s *PostgresStore) GetVODDetail(ctx context.Context, id string) (*VODDetail, error) {
+func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID string) (*VODDetail, error) {
 	var v VOD
-	err := s.pool.QueryRow(ctx, `
-		SELECT
-			v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
-			v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
-			v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
-			v.watched_sec, v.last_watched_at,
-			v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
-			(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
-			v.created_at, v.updated_at
-		FROM vods v
-		WHERE v.id = $1
-	`, id).Scan(
-		&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
-		&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
-		&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec,
-		&v.WatchedSec, &v.LastWatchedAt,
-		&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
-		&v.ChapterCount, &v.CreatedAt, &v.UpdatedAt,
-	)
+	var hasPersonalSync bool
+	var err error
+
+	if userID != "" {
+		err = s.pool.QueryRow(ctx, `
+			SELECT
+				v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
+				v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
+				v.kick_vod_id,
+				CASE WHEN us.vod_id IS NOT NULL THEN COALESCE(us.manual_start_ms, v.manual_start_ms) ELSE v.manual_start_ms END,
+				CASE WHEN us.vod_id IS NOT NULL THEN us.manual_offset_sec ELSE v.manual_offset_sec END,
+				(us.vod_id IS NOT NULL) AS has_personal_sync,
+				COALESCE(p.watched_sec, 0) AS watched_sec, p.last_watched_at,
+				v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
+				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
+				v.created_at, v.updated_at
+			FROM vods v
+			LEFT JOIN user_vod_progress p ON p.vod_id = v.id AND p.user_id = $2
+			LEFT JOIN user_vod_sync us ON us.vod_id = v.id AND us.user_id = $2
+			WHERE v.id = $1
+		`, id, userID).Scan(
+			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
+			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
+			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec, &hasPersonalSync,
+			&v.WatchedSec, &v.LastWatchedAt,
+			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
+			&v.ChapterCount, &v.CreatedAt, &v.UpdatedAt,
+		)
+	} else {
+		err = s.pool.QueryRow(ctx, `
+			SELECT
+				v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
+				v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
+				v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
+				v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
+				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
+				v.created_at, v.updated_at
+			FROM vods v
+			WHERE v.id = $1
+		`, id).Scan(
+			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
+			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
+			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec,
+			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
+			&v.ChapterCount, &v.CreatedAt, &v.UpdatedAt,
+		)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -650,6 +721,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string) (*VODDetail
 		VOD:             v,
 		ChatStartMs:     chatStart,
 		StartTimeSource: startSource,
+		HasPersonalSync: hasPersonalSync,
 		Chapters:        chapters,
 		LinkedKick:      linkedKick,
 	}, nil
@@ -676,20 +748,217 @@ func (s *PostgresStore) UpdateVODSync(ctx context.Context, id string, override S
 			return nil, err
 		}
 	}
-	return s.GetVODDetail(ctx, id)
+	return s.GetVODDetail(ctx, id, "")
 }
 
-func (s *PostgresStore) UpdateVODProgress(ctx context.Context, id string, watchedSec int, durationSec int) error {
+func (s *PostgresStore) UpdateUserVODSync(ctx context.Context, userID, vodID string, override SyncOverride) (*VODDetail, error) {
+	if override.ClearManual && (override.ManualOffsetSec == nil || *override.ManualOffsetSec == 0) {
+		if _, err := s.pool.Exec(ctx, `DELETE FROM user_vod_sync WHERE user_id = $1 AND vod_id = $2`, userID, vodID); err != nil {
+			return nil, err
+		}
+		return s.GetVODDetail(ctx, vodID, userID)
+	}
+
+	if override.ClearManual {
+		offset := 0
+		if override.ManualOffsetSec != nil {
+			offset = *override.ManualOffsetSec
+		}
+		_, err := s.pool.Exec(ctx, `
+			INSERT INTO user_vod_sync (user_id, vod_id, manual_start_ms, manual_offset_sec, updated_at)
+			VALUES ($1, $2, NULL, $3, NOW())
+			ON CONFLICT (user_id, vod_id) DO UPDATE SET
+				manual_start_ms = NULL,
+				manual_offset_sec = EXCLUDED.manual_offset_sec,
+				updated_at = NOW()
+		`, userID, vodID, offset)
+		if err != nil {
+			return nil, err
+		}
+		return s.GetVODDetail(ctx, vodID, userID)
+	}
+
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO user_vod_sync (user_id, vod_id, manual_start_ms, manual_offset_sec, updated_at)
+		VALUES ($1, $2, $3, COALESCE($4, 0), NOW())
+		ON CONFLICT (user_id, vod_id) DO UPDATE SET
+			manual_start_ms = COALESCE($3, user_vod_sync.manual_start_ms),
+			manual_offset_sec = COALESCE($4, user_vod_sync.manual_offset_sec),
+			updated_at = NOW()
+	`, userID, vodID, override.ManualStartMs, override.ManualOffsetSec)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetVODDetail(ctx, vodID, userID)
+}
+
+func (s *PostgresStore) UpdateUserVODProgress(ctx context.Context, userID, vodID string, watchedSec int) error {
 	if watchedSec < 0 {
 		watchedSec = 0
 	}
 	_, err := s.pool.Exec(ctx, `
-		UPDATE vods SET
-			watched_sec = $2,
-			duration_sec = CASE WHEN $3 > 0 THEN $3 ELSE duration_sec END,
+		INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, last_watched_at)
+		SELECT $1, id, $3, NOW() FROM vods WHERE id = $2
+		ON CONFLICT (user_id, vod_id) DO UPDATE SET
+			watched_sec = EXCLUDED.watched_sec,
 			last_watched_at = NOW()
-		WHERE id = $1
-	`, id, watchedSec, durationSec)
+	`, userID, vodID, watchedSec)
+	return err
+}
+
+func (s *PostgresStore) MergeUserVODProgress(ctx context.Context, userID string, items []ProgressMergeItem) error {
+	if userID == "" || len(items) == 0 {
+		return nil
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	batch := &pgx.Batch{}
+	for _, it := range items {
+		if it.VODID == "" || it.WatchedSec < 3 {
+			continue
+		}
+		ts := time.Now().UTC()
+		if it.UpdatedAtMs > 0 {
+			ts = time.UnixMilli(it.UpdatedAtMs).UTC()
+		}
+		batch.Queue(`
+			INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, last_watched_at)
+			SELECT $1, id, $3, $4 FROM vods WHERE id = $2
+			ON CONFLICT (user_id, vod_id) DO UPDATE SET
+				watched_sec = GREATEST(user_vod_progress.watched_sec, EXCLUDED.watched_sec),
+				last_watched_at = GREATEST(user_vod_progress.last_watched_at, EXCLUDED.last_watched_at)
+		`, userID, it.VODID, it.WatchedSec, ts)
+	}
+	if batch.Len() == 0 {
+		return nil
+	}
+	br := tx.SendBatch(ctx, batch)
+	for i := 0; i < batch.Len(); i++ {
+		if _, err := br.Exec(); err != nil {
+			br.Close()
+			return err
+		}
+	}
+	if err := br.Close(); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func newRandomUserID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+func (s *PostgresStore) UpsertOAuthUser(ctx context.Context, provider, providerUserID, username, displayName, avatarURL string) (*User, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	if strings.TrimSpace(displayName) == "" {
+		displayName = username
+	}
+	if strings.TrimSpace(displayName) == "" {
+		displayName = provider + " user"
+	}
+
+	var existingUserID string
+	err = tx.QueryRow(ctx, `
+		SELECT user_id FROM oauth_accounts
+		WHERE provider = $1 AND provider_user_id = $2
+	`, provider, providerUserID).Scan(&existingUserID)
+
+	var u User
+	if errors.Is(err, pgx.ErrNoRows) {
+		newID, idErr := newRandomUserID()
+		if idErr != nil {
+			return nil, idErr
+		}
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO users (id, display_name, avatar_url)
+			VALUES ($1, $2, $3)
+			RETURNING id, display_name, avatar_url, created_at, updated_at
+		`, newID, displayName, avatarURL).Scan(&u.ID, &u.DisplayName, &u.AvatarURL, &u.CreatedAt, &u.UpdatedAt); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO oauth_accounts (provider, provider_user_id, user_id, username, avatar_url)
+			VALUES ($1, $2, $3, $4, $5)
+		`, provider, providerUserID, u.ID, username, avatarURL); err != nil {
+			return nil, err
+		}
+	} else if err != nil {
+		return nil, err
+	} else {
+		if err := tx.QueryRow(ctx, `
+			UPDATE users SET
+				display_name = $2,
+				avatar_url = CASE WHEN $3 <> '' THEN $3 ELSE avatar_url END,
+				updated_at = NOW()
+			WHERE id = $1
+			RETURNING id, display_name, avatar_url, created_at, updated_at
+		`, existingUserID, displayName, avatarURL).Scan(&u.ID, &u.DisplayName, &u.AvatarURL, &u.CreatedAt, &u.UpdatedAt); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE oauth_accounts SET username = $3, avatar_url = $4
+			WHERE provider = $1 AND provider_user_id = $2
+		`, provider, providerUserID, username, avatarURL); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+func (s *PostgresStore) CreateSession(ctx context.Context, tokenHash, userID, provider, providerUserID string, expiresAt time.Time) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO sessions (token_hash, user_id, provider, provider_user_id, expires_at)
+		VALUES ($1, $2, $3, $4, $5)
+	`, tokenHash, userID, provider, providerUserID, expiresAt)
+	return err
+}
+
+func (s *PostgresStore) GetSessionUser(ctx context.Context, tokenHash string) (*SessionUser, error) {
+	var su SessionUser
+	err := s.pool.QueryRow(ctx, `
+		SELECT u.id, u.display_name, u.avatar_url, u.created_at, u.updated_at,
+		       s.provider, s.provider_user_id, s.expires_at
+		FROM sessions s
+		JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > NOW()
+	`, tokenHash).Scan(
+		&su.ID, &su.DisplayName, &su.AvatarURL, &su.CreatedAt, &su.UpdatedAt,
+		&su.Provider, &su.ProviderUserID, &su.ExpiresAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &su, nil
+}
+
+func (s *PostgresStore) DeleteSession(ctx context.Context, tokenHash string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, tokenHash)
+	return err
+}
+
+func (s *PostgresStore) CleanupExpiredSessions(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= NOW()`)
 	return err
 }
 

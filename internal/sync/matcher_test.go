@@ -84,16 +84,18 @@ func TestMatchKickVODWithPlaceholderTitle(t *testing.T) {
 }
 
 type syncMemStore struct {
-	vods     map[string]db.VOD
-	chapters map[string][]db.Chapter
-	kicks    map[string]db.KickVOD
+	vods         map[string]db.VOD
+	chapters     map[string][]db.Chapter
+	kicks        map[string]db.KickVOD
+	userProgress map[string]map[string]int
 }
 
 func newSyncMemStore() *syncMemStore {
 	return &syncMemStore{
-		vods:     map[string]db.VOD{},
-		chapters: map[string][]db.Chapter{},
-		kicks:    map[string]db.KickVOD{},
+		vods:         map[string]db.VOD{},
+		chapters:     map[string][]db.Chapter{},
+		kicks:        map[string]db.KickVOD{},
+		userProgress: map[string]map[string]int{},
 	}
 }
 
@@ -204,8 +206,14 @@ func (m *syncMemStore) MergeVODInto(ctx context.Context, fromID, targetID string
 	if target.SheetStartMs == nil {
 		target.SheetStartMs = from.SheetStartMs
 	}
-	if from.WatchedSec > target.WatchedSec {
-		target.WatchedSec = from.WatchedSec
+	for uid, byVod := range m.userProgress {
+		if sec, ok := byVod[fromID]; ok {
+			if sec > byVod[targetID] {
+				byVod[targetID] = sec
+			}
+			delete(byVod, fromID)
+			m.userProgress[uid] = byVod
+		}
 	}
 	if len(m.chapters[fromID]) > len(m.chapters[targetID]) {
 		moved := append([]db.Chapter(nil), m.chapters[fromID]...)
@@ -234,16 +242,38 @@ func (m *syncMemStore) ListVODs(ctx context.Context, params db.ListVODsParams) (
 	}
 	return out, len(out), nil
 }
-func (m *syncMemStore) GetVODDetail(ctx context.Context, id string) (*db.VODDetail, error) {
+func (m *syncMemStore) GetVODDetail(ctx context.Context, id string, userID string) (*db.VODDetail, error) {
 	return nil, db.ErrNotFound
 }
 func (m *syncMemStore) UpdateVODSync(ctx context.Context, id string, override db.SyncOverride) (*db.VODDetail, error) {
 	return nil, nil
 }
-func (m *syncMemStore) UpdateVODProgress(ctx context.Context, id string, watchedSec, durationSec int) error {
-	v := m.vods[id]
-	v.WatchedSec = watchedSec
-	m.vods[id] = v
+func (m *syncMemStore) UpdateUserVODSync(ctx context.Context, userID, vodID string, override db.SyncOverride) (*db.VODDetail, error) {
+	return nil, nil
+}
+func (m *syncMemStore) UpdateUserVODProgress(ctx context.Context, userID, vodID string, watchedSec int) error {
+	if m.userProgress[userID] == nil {
+		m.userProgress[userID] = map[string]int{}
+	}
+	m.userProgress[userID][vodID] = watchedSec
+	return nil
+}
+func (m *syncMemStore) MergeUserVODProgress(ctx context.Context, userID string, items []db.ProgressMergeItem) error {
+	return nil
+}
+func (m *syncMemStore) UpsertOAuthUser(ctx context.Context, provider, providerUserID, username, displayName, avatarURL string) (*db.User, error) {
+	return nil, nil
+}
+func (m *syncMemStore) CreateSession(ctx context.Context, tokenHash, userID, provider, providerUserID string, expiresAt time.Time) error {
+	return nil
+}
+func (m *syncMemStore) GetSessionUser(ctx context.Context, tokenHash string) (*db.SessionUser, error) {
+	return nil, nil
+}
+func (m *syncMemStore) DeleteSession(ctx context.Context, tokenHash string) error {
+	return nil
+}
+func (m *syncMemStore) CleanupExpiredSessions(ctx context.Context) error {
 	return nil
 }
 func (m *syncMemStore) HasCachedChatWindow(ctx context.Context, windowKey string) (bool, error) {
@@ -302,7 +332,7 @@ func TestLiveStreamHandoverToOmniBased(t *testing.T) {
 		t.Errorf("live title = %q, want Kick title %q", store.vods["yt:YLE7nATEI24"].Title, allKick[0].Title)
 	}
 	// User watches 19532s of the live VOD before OmniBased uploads.
-	_ = store.UpdateVODProgress(ctx, "yt:YLE7nATEI24", 19532, 27741)
+	_ = store.UpdateUserVODProgress(ctx, "user-1", "yt:YLE7nATEI24", 19532)
 
 	// 2. Stream finishes and OmniBased uploads yt:Cl5_Ico8pH4 via YouTube RSS.
 	omniVOD := db.VOD{
@@ -325,8 +355,8 @@ func TestLiveStreamHandoverToOmniBased(t *testing.T) {
 		t.Fatalf("expected superseded live VOD yt:YLE7nATEI24 to be deleted after handover")
 	}
 	got := store.vods["yt:Cl5_Ico8pH4"]
-	if got.WatchedSec != 19532 {
-		t.Errorf("watchedSec = %d, want 19532 preserved from live VOD", got.WatchedSec)
+	if store.userProgress["user-1"]["yt:Cl5_Ico8pH4"] != 19532 {
+		t.Errorf("watchedSec = %d, want 19532 preserved from live VOD", store.userProgress["user-1"]["yt:Cl5_Ico8pH4"])
 	}
 	if got.SheetID != "sheet-1" || got.SheetRow != 115 {
 		t.Errorf("sheet metadata not transferred: %+v", got)

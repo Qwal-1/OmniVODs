@@ -49,8 +49,22 @@ export interface VODListItem extends VOD {
 }
 
 export interface VODDetail extends VOD {
+  hasPersonalSync?: boolean;
   chapters: Chapter[];
   linkedKick?: KickVOD;
+}
+
+export interface AuthUser {
+  id: string;
+  displayName: string;
+  avatarUrl?: string;
+  provider: 'dgg' | 'discord' | 'google' | string;
+  isAdmin: boolean;
+}
+
+export interface AuthMeResponse {
+  user: AuthUser | null;
+  providers: string[];
 }
 
 export interface ChatMessage {
@@ -76,7 +90,7 @@ export interface DggFlair {
 }
 
 async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await fetch(url, { credentials: 'same-origin', ...init });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw new Error(text || `HTTP ${res.status}`);
@@ -85,6 +99,28 @@ async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getMe() {
+    return fetchJSON<AuthMeResponse>('/api/auth/me', { cache: 'no-store' });
+  },
+
+  logout() {
+    return fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    }).then(() => undefined);
+  },
+
+  mergeProgress(items: { vodId: string; watchedSec: number; updatedAtMs: number }[]) {
+    return fetch('/api/user/progress/merge', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items }),
+    }).then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    });
+  },
+
   listVODs(params: { q?: string; source?: string; limit?: number; offset?: number } = {}) {
     const sp = new URLSearchParams();
     if (params.q) sp.set('q', params.q);
@@ -100,7 +136,12 @@ export const api = {
 
   updateVODSync(
     id: string,
-    payload: { manualOffsetSec?: number; manualStartMs?: number; clearManual?: boolean }
+    payload: {
+      manualOffsetSec?: number;
+      manualStartMs?: number;
+      clearManual?: boolean;
+      scope?: 'user' | 'global';
+    }
   ) {
     return fetchJSON<VODDetail>(`/api/vods/${encodeURIComponent(id)}/sync`, {
       method: 'PATCH',
@@ -109,14 +150,14 @@ export const api = {
     });
   },
 
-  updateVODProgress(id: string, watchedSec: number, durationSec?: number) {
+  updateVODProgress(id: string, watchedSec: number) {
     return fetch(`/api/vods/${encodeURIComponent(id)}/progress`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       keepalive: true,
       body: JSON.stringify({
         watchedSec: Math.floor(watchedSec),
-        durationSec: durationSec ? Math.floor(durationSec) : 0,
       }),
     }).catch(() => undefined);
   },

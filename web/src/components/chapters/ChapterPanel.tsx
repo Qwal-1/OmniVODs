@@ -52,10 +52,10 @@ export function ActiveChapterBar({
 
   if (compact) {
     return (
-      <div className="bg-[#13151a] border-b border-zinc-800/90 px-2.5 py-2 text-xs space-y-1 shrink-0">
+      <div className="bg-white dark:bg-[#13151a] border-b border-zinc-200 dark:border-zinc-800/90 px-2.5 py-2 text-xs space-y-1 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-mono text-[11px] text-zinc-400 shrink-0">
+            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">
               {formatHMS(current.startSec)}
             </span>
             {current.subject && (
@@ -72,7 +72,7 @@ export function ActiveChapterBar({
             )}
             {remainingSec !== null && (
               <span
-                className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0"
+                className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0"
                 title="Time remaining in current chapter"
               >
                 · {formatHMS(remainingSec)} left
@@ -83,7 +83,7 @@ export function ActiveChapterBar({
             <button
               disabled={!prev}
               onClick={() => prev && onSeek(prev.startSec)}
-              className="inline-flex items-center p-1 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-200 cursor-pointer"
+              className="inline-flex items-center p-1 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer"
               title={prev ? `Previous: ${prev.topic}` : 'No previous chapter'}
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -91,7 +91,7 @@ export function ActiveChapterBar({
             <button
               disabled={!next}
               onClick={() => next && onSeek(next.startSec)}
-              className="inline-flex items-center p-1 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-200 cursor-pointer"
+              className="inline-flex items-center p-1 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer"
               title={next ? `Next: ${next.topic}` : 'No next chapter'}
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -100,7 +100,7 @@ export function ActiveChapterBar({
               <button
                 type="button"
                 onClick={onTogglePosition}
-                className="hidden lg:inline-flex items-center p-1 rounded bg-zinc-800/60 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                className="hidden lg:inline-flex items-center p-1 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/60 dark:hover:bg-zinc-700 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
                 title="Move chapter bar below video (more chat space)"
               >
                 <PanelBottom className="w-3.5 h-3.5" />
@@ -108,7 +108,7 @@ export function ActiveChapterBar({
             )}
           </div>
         </div>
-        <p className="text-xs text-zinc-100 font-medium leading-snug line-clamp-2" title={current.topic}>
+        <p className="text-xs text-zinc-900 dark:text-zinc-100 font-medium leading-snug line-clamp-2" title={current.topic}>
           {current.topic}
         </p>
       </div>
@@ -116,10 +116,10 @@ export function ActiveChapterBar({
   }
 
   return (
-    <div className="bg-[#13151a] border-t border-zinc-800/90 px-2.5 sm:px-3 py-2 text-xs shrink-0">
+    <div className="bg-white dark:bg-[#13151a] border-t border-zinc-200 dark:border-zinc-800/90 px-2.5 sm:px-3 py-2 text-xs shrink-0">
       <div className="flex items-center justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <span className="font-mono text-[11px] sm:text-xs text-zinc-400 shrink-0">
+          <span className="font-mono text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
             {formatHMS(current.startSec)}
           </span>
           {current.subject && (
@@ -131,7 +131,7 @@ export function ActiveChapterBar({
               {current.subject}
             </span>
           )}
-          <span className="hidden sm:inline text-zinc-100 truncate font-medium" title={current.topic}>
+          <span className="hidden sm:inline text-zinc-900 dark:text-zinc-100 truncate font-medium" title={current.topic}>
             {current.topic}
           </span>
           {current.lengthLabel && (
@@ -139,7 +139,7 @@ export function ActiveChapterBar({
           )}
           {remainingSec !== null && (
             <span
-              className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0"
+              className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0"
               title="Time remaining in current chapter"
             >
               · {formatHMS(remainingSec)} left
@@ -151,7 +151,7 @@ export function ActiveChapterBar({
           <button
             disabled={!prev}
             onClick={() => prev && onSeek(prev.startSec)}
-            className="inline-flex items-center gap-0.5 p-1 sm:px-2 sm:py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-200 cursor-pointer"
+            className="inline-flex items-center gap-0.5 p-1 sm:px-2 sm:py-1 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer"
             title={prev ? `Previous: ${prev.topic}` : 'No previous chapter'}
           >
             <ChevronLeft className="w-3.5 h-3.5" />
@@ -160,7 +160,7 @@ export function ActiveChapterBar({
           <button
             disabled={!next}
             onClick={() => next && onSeek(next.startSec)}
-            className="inline-flex items-center gap-0.5 p-1 sm:px-2 sm:py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-200 cursor-pointer"
+            className="inline-flex items-center gap-0.5 p-1 sm:px-2 sm:py-1 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer"
             title={next ? `Next: ${next.topic}` : 'No next chapter'}
           >
             <span className="hidden md:inline">Next</span>
@@ -170,7 +170,7 @@ export function ActiveChapterBar({
             <button
               type="button"
               onClick={onTogglePosition}
-              className="hidden lg:inline-flex items-center p-1 rounded bg-zinc-800/60 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-100 cursor-pointer ml-0.5"
+              className="hidden lg:inline-flex items-center p-1 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/60 dark:hover:bg-zinc-700 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer ml-0.5"
               title="Move chapter bar above chat (more video space)"
             >
               <PanelRight className="w-3.5 h-3.5" />
@@ -179,7 +179,7 @@ export function ActiveChapterBar({
         </div>
       </div>
       <p
-        className="sm:hidden mt-1 text-xs text-zinc-100 font-medium leading-snug line-clamp-2"
+        className="sm:hidden mt-1 text-xs text-zinc-900 dark:text-zinc-100 font-medium leading-snug line-clamp-2"
         title={current.topic}
       >
         {current.topic}
@@ -264,27 +264,27 @@ export function ChapterList({ chapters, currentTimeSec, isOpen = true, onSeek }:
   }
 
   return (
-    <div className="flex flex-col h-full bg-[#111214]">
-      <div className="p-2.5 border-b border-zinc-800/90 space-y-2">
+    <div className="flex flex-col h-full bg-zinc-50 dark:bg-[#111214]">
+      <div className="p-2.5 border-b border-zinc-200 dark:border-zinc-800/90 space-y-2">
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter chapters..."
-              className="w-full bg-[#1a1c22] border border-zinc-800 rounded px-2.5 pl-8 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+              className="w-full bg-white dark:bg-[#1a1c22] border border-zinc-300 dark:border-zinc-800 rounded px-2.5 pl-8 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
             />
           </div>
           {activeIdx >= 0 && (
             <button
               type="button"
               onClick={jumpToCurrent}
-              className="inline-flex items-center gap-1 px-2 py-1.5 rounded bg-zinc-800/90 hover:bg-zinc-700 border border-zinc-700/80 text-[11px] font-medium text-zinc-200 hover:text-white shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded bg-white hover:bg-zinc-100 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200 dark:hover:text-white text-[11px] font-medium shrink-0 cursor-pointer"
               title="Scroll to currently playing chapter"
             >
-              <Crosshair className="w-3.5 h-3.5 text-sky-400" />
+              <Crosshair className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
               <span>Now</span>
             </button>
           )}
@@ -296,8 +296,8 @@ export function ChapterList({ chapters, currentTimeSec, isOpen = true, onSeek }:
               onClick={() => setSelectedSubject('ALL')}
               className={`px-2 py-0.5 rounded text-[11px] border cursor-pointer ${
                 selectedSubject === 'ALL'
-                  ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                  : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                  ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/40'
+                  : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-300 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
               All ({chapters.length})
@@ -309,7 +309,7 @@ export function ChapterList({ chapters, currentTimeSec, isOpen = true, onSeek }:
                 className={`px-2 py-0.5 rounded text-[11px] border cursor-pointer ${
                   selectedSubject === sub
                     ? subjectColor(sub)
-                    : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                    : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-300 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
               >
                 {sub}
@@ -319,7 +319,7 @@ export function ChapterList({ chapters, currentTimeSec, isOpen = true, onSeek }:
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto dgg-scroll divide-y divide-zinc-800/50">
+      <div className="flex-1 overflow-y-auto dgg-scroll divide-y divide-zinc-200 dark:divide-zinc-800/50">
         {filtered.map(({ c, idx }) => {
           const isActive = idx === activeIdx;
           return (
@@ -328,10 +328,10 @@ export function ChapterList({ chapters, currentTimeSec, isOpen = true, onSeek }:
               ref={isActive ? activeItemRef : undefined}
               onClick={() => onSeek(c.startSec)}
               className={`w-full text-left px-3 py-2.5 transition-colors flex items-start gap-2.5 cursor-pointer ${
-                isActive ? 'bg-sky-500/15 border-l-2 border-l-sky-400' : 'hover:bg-zinc-800/50'
+                isActive ? 'bg-sky-500/15 border-l-2 border-l-sky-500 dark:border-l-sky-400' : 'hover:bg-zinc-100 dark:hover:bg-zinc-800/50'
               }`}
             >
-              <span className="font-mono text-[11px] text-sky-400 shrink-0 mt-0.5">
+              <span className="font-mono text-[11px] text-sky-600 dark:text-sky-400 shrink-0 mt-0.5">
                 {formatHMS(c.startSec)}
               </span>
               <div className="min-w-0 flex-1">
@@ -349,7 +349,7 @@ export function ChapterList({ chapters, currentTimeSec, isOpen = true, onSeek }:
                     <span className="text-[10px] text-zinc-500">{c.lengthLabel}</span>
                   )}
                 </div>
-                <p className={`text-xs leading-snug ${isActive ? 'text-white font-medium' : 'text-zinc-300'}`}>
+                <p className={`text-xs leading-snug ${isActive ? 'text-zinc-950 dark:text-white font-medium' : 'text-zinc-700 dark:text-zinc-300'}`}>
                   {c.topic}
                 </p>
               </div>

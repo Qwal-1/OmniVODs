@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/Qwal-1/omnivods/internal/api"
+	"github.com/Qwal-1/omnivods/internal/auth"
 	"github.com/Qwal-1/omnivods/internal/chat"
 	"github.com/Qwal-1/omnivods/internal/config"
 	"github.com/Qwal-1/omnivods/internal/db"
+	"github.com/Qwal-1/omnivods/internal/kick"
 	"github.com/Qwal-1/omnivods/internal/sync"
 )
 
@@ -29,7 +31,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	store, err := db.NewPostgresStore(ctx, cfg.DatabaseURL)
+	store, err := db.NewPostgresStore(ctx, cfg.DatabaseURL, cfg.DBMaxConns)
 	if err != nil {
 		slog.Error("failed to initialize postgres store", "err", err)
 		os.Exit(1)
@@ -47,15 +49,32 @@ func main() {
 	syncer := sync.NewSyncer(store, cfg)
 	syncer.Start(ctx)
 
-	router := api.NewRouter(store, chatSvc, assets, syncer, cfg.StaticDir)
+	authMgr := auth.NewManager(store, cfg)
+	authMgr.StartCleanup(ctx)
+	kickCache := kick.NewCache(nil)
+
+	router := api.NewRouter(store, chatSvc, assets, syncer, authMgr, kickCache, api.RouterOptions{
+		StaticDir:         cfg.StaticDir,
+		AllowedOrigin:     cfg.AllowedOrigin,
+		TrustProxyHeaders: cfg.TrustProxyHeaders,
+	})
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	go func() {
-		slog.Info("omnivods server listening", "addr", cfg.ListenAddr, "provider", provider.Name(), "sheets", len(cfg.Sheets))
+		slog.Info(
+			"omnivods server listening",
+			"addr", cfg.ListenAddr,
+			"provider", provider.Name(),
+			"sheets", len(cfg.Sheets),
+			"oauth", authMgr.EnabledProviders(),
+		)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("http server error", "err", err)
 			stop()

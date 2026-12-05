@@ -38,7 +38,7 @@ export function resolveUserFlairs(
   rawFlairs: string,
   flairsMap: Map<string, DggFlair>
 ): { icons: DggFlair[]; nickColor: string } {
-  if (!rawFlairs) return { icons: [], nickColor: '#d4d6dc' };
+  if (!rawFlairs) return { icons: [], nickColor: '' };
   const keys = rawFlairs
     .split(',')
     .map((s) => s.trim())
@@ -51,7 +51,7 @@ export function resolveUserFlairs(
   }
   matched.sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99));
 
-  let nickColor = '#d4d6dc';
+  let nickColor = '';
   for (const f of matched) {
     if (f.color && f.color !== '') {
       nickColor = f.color;

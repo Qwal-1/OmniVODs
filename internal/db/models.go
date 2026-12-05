@@ -124,6 +124,7 @@ type VODDetail struct {
 	VOD
 	ChatStartMs     *int64    `json:"chatStartMs,omitempty"`
 	StartTimeSource string    `json:"startTimeSource"`
+	HasPersonalSync bool      `json:"hasPersonalSync,omitempty"`
 	Chapters        []Chapter `json:"chapters"`
 	LinkedKick      *KickVOD  `json:"linkedKick,omitempty"`
 }
@@ -131,6 +132,7 @@ type VODDetail struct {
 type ListVODsParams struct {
 	Query  string
 	Source string
+	UserID string
 	Limit  int
 	Offset int
 }
@@ -139,4 +141,25 @@ type SyncOverride struct {
 	ManualOffsetSec *int
 	ManualStartMs   *int64
 	ClearManual     bool
+}
+
+type User struct {
+	ID          string    `json:"id"`
+	DisplayName string    `json:"displayName"`
+	AvatarURL   string    `json:"avatarUrl,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+type SessionUser struct {
+	User
+	Provider       string    `json:"provider"`
+	ProviderUserID string    `json:"providerUserId"`
+	ExpiresAt      time.Time `json:"expiresAt"`
+}
+
+type ProgressMergeItem struct {
+	VODID       string `json:"vodId"`
+	WatchedSec  int    `json:"watchedSec"`
+	UpdatedAtMs int64  `json:"updatedAtMs"`
 }

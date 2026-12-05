@@ -25,19 +25,19 @@ export function formatClockUTC(epochMs: number): string {
 export function subjectColor(subject: string): string {
   const s = subject.toLowerCase();
   if (s.includes('convo') || s.includes('talking') || s.includes('debate')) {
-    return 'bg-blue-500/20 text-blue-300 border-blue-500/30';
+    return 'bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30';
   }
   if (s.includes('watch')) {
-    return 'bg-purple-500/20 text-purple-300 border-purple-500/30';
+    return 'bg-purple-500/15 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/30';
   }
   if (s.includes('afk')) {
-    return 'bg-zinc-600/25 text-zinc-400 border-zinc-600/40';
+    return 'bg-zinc-500/15 dark:bg-zinc-600/25 text-zinc-600 dark:text-zinc-400 border-zinc-400/40 dark:border-zinc-600/40';
   }
   if (s.includes('slop') || s.includes('drama')) {
-    return 'bg-amber-500/20 text-amber-300 border-amber-500/30';
+    return 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30';
   }
   if (s.includes('chat') || s.includes('link')) {
-    return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
+    return 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
   }
-  return 'bg-sky-500/20 text-sky-300 border-sky-500/30';
+  return 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/30';
 }

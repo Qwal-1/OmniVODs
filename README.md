@@ -20,7 +20,7 @@
   - Live delay nudge controls, toggleable timestamps, and configurable visible line count.
   - Plug-and-play `chat.Provider` backend (currently backed by `polecat.me` with 1-hour PostgreSQL caching).
 - **Custom Players**: Native `hls.js` Kick player with chapter-segmented seekbar + hover tooltips, plus an opt-in **Custom Player (Beta)** overlay for YouTube VODs.
-- **Resume Watch Progress**: Automatically saves and resumes playback position in PostgreSQL.
+- **Resume Watch Progress & Cross-Device Sync**: Guests automatically save watch progress and chat delay overrides in browser `localStorage`; signing in with **Destiny.gg**, **Discord**, or **Google** OAuth syncs progress and personal chat overrides across devices in PostgreSQL.
 - **Stateless Container**: All state lives in PostgreSQL; runs as non-root (`UID 1000`) with a built-in `/api/health` check for Kubernetes / TrueCharts.
 
 ## Quick Start (Docker Compose)
@@ -46,13 +46,24 @@ Open `http://localhost:8080`.
 | `CHAT_PROVIDER` | `polecat` | Chat log provider implementation |
 | `POLECAT_BASE_URL` | `https://polecat.me/api` | Base URL for the Polecat daylogs API |
 | `SYNC_INTERVAL` | `30m` | Background sync interval (`0` disables periodic sync) |
+| `PUBLIC_BASE_URL` | `http://localhost:8080` | Public origin used for OAuth redirect URIs and `Secure` cookie defaults |
+| `SESSION_SECRET` | *(required if OAuth enabled)* | Secret key (>= 16 chars) for signing ephemeral OAuth state cookies |
+| `COOKIE_SECURE` | *(auto from `PUBLIC_BASE_URL`)* | Override `Secure` flag on session/OAuth cookies (`true`/`false`) |
+| `ALLOWED_ORIGIN` | *(empty = same-origin)* | Optional explicit CORS origin (no wildcard `*`) |
+| `TRUST_PROXY_HEADERS` | `false` | Trust `X-Forwarded-For` / `X-Real-IP` for per-IP rate limiting behind a reverse proxy |
+| `DB_MAX_CONNS` | `25` | PostgreSQL connection pool max connections |
+| `DGG_CLIENT_ID` / `DGG_CLIENT_SECRET` | *(empty)* | Enable Destiny.gg OAuth (`{PUBLIC_BASE_URL}/api/auth/callback/dgg`) |
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | *(empty)* | Enable Discord OAuth (`{PUBLIC_BASE_URL}/api/auth/callback/discord`) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(empty)* | Enable Google OAuth (`{PUBLIC_BASE_URL}/api/auth/callback/google`) |
+| `ADMIN_IDENTITIES` | *(empty)* | Comma-separated admin identities (e.g., `dgg:12345,discord:987654321`) for manual Sync and global chat sync overrides |
+| `ADMIN_SECRET` | *(empty)* | Optional Bearer token for headless `POST /api/sync` automation |
 
-## Deployment & Access Note
+## Public Deployment & OAuth Setup
 
-> **Note on authentication / multi-user access:**
-> OmniVODs is currently designed as a **single-user / private self-hosted app**. Endpoints that mutate state — including watch progress (`PATCH /api/vods/{id}/progress`), chat sync overrides (`PATCH /api/vods/{id}/sync`), custom VOD creation (`POST /api/vods/custom`), and manual sync triggers (`POST /api/sync`) — are **unauthenticated** and shared globally.
->
-> For private deployments, run it on your LAN / Tailscale or behind an authenticating reverse proxy (e.g., Authelia, Authentik, or Cloudflare Access). If opening it publicly in the future, add authentication/per-user state or restrict write endpoints.
+- **Guests** can watch VODs, use chapters/chat, and keep watch progress + chat delay adjustments locally in `localStorage` without an account.
+- **OAuth Login**: Configure any combination of `DGG_*`, `DISCORD_*`, and `GOOGLE_*` credentials along with `PUBLIC_BASE_URL` and `SESSION_SECRET`. On login, existing guest `localStorage` progress is automatically merged into the user's account.
+- **Admin Controls**: `POST /api/sync` and global chat sync overrides (`scope: "global"`) require an identity listed in `ADMIN_IDENTITIES` (or `Authorization: Bearer <ADMIN_SECRET>` for `POST /api/sync`).
+- **Hardening**: Built-in per-IP tiered rate limiting, short-TTL Kick playback/manifest caching, security headers, request body limits, and server timeouts. Set `TRUST_PROXY_HEADERS=true` when running behind Nginx/Caddy/Cloudflare/Ingress.
 
 ## Development
 

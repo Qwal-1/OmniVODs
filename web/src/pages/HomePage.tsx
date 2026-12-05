@@ -1,27 +1,51 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, Clock, ExternalLink, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv } from 'lucide-react';
 import { api, type VODDetail, type VODListItem } from '../api/client';
+import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { resetDggAssetsCache } from '../components/chat/dggAssets';
+import { ThemeToggle } from '../components/ThemeToggle';
+import { useAuth } from '../context/AuthContext';
 import { formatHMS, subjectColor } from '../lib/format';
+import { localStore } from '../lib/localStore';
 
 export function HomePage() {
   const navigate = useNavigate();
+  const { user, progressVersion } = useAuth();
   const [items, setItems] = useState<VODListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [syncingTarget, setSyncingTarget] = useState<string | null>(null);
   const [syncMenuOpen, setSyncMenuOpen] = useState(false);
+  const syncMenuRef = useRef<HTMLDivElement | null>(null);
   const [syncToast, setSyncToast] = useState<string | null>(null);
   const [showCustomModal, setShowCustomModal] = useState(false);
+
+  useEffect(() => {
+    if (!syncMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (syncMenuRef.current && !syncMenuRef.current.contains(e.target as Node)) {
+        setSyncMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSyncMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [syncMenuOpen]);
 
   const loadVODs = async (q = query) => {
     setLoading(true);
     try {
       const res = await api.listVODs({ q, limit: 60 });
-      setItems(res.items);
+      setItems(user ? res.items : localStore.applyGuestProgressToList(res.items));
       setTotal(res.total);
     } finally {
       setLoading(false);
@@ -33,7 +57,7 @@ export function HomePage() {
       void loadVODs(query);
     }, 200);
     return () => window.clearTimeout(t);
-  }, [query]);
+  }, [query, user?.id, progressVersion]);
 
   const handleSync = async (target: 'all' | 'sheets' | 'youtube' | 'kick' | 'assets' = 'all') => {
     setSyncMenuOpen(false);
@@ -67,141 +91,142 @@ export function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#0b0c0e] text-[#e4e6eb]">
-      <header className="sticky top-0 z-40 bg-[#111216]/95 backdrop-blur border-b border-zinc-800/90">
+    <div className="min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb]">
+      <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#111216]/95 backdrop-blur border-b border-zinc-200 dark:border-zinc-800/90">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <Link to="/" className="flex items-center gap-2.5 group">
             <OmniVodsLogo className="w-8 h-8 shrink-0 transition-transform duration-200 group-hover:scale-105" />
             <div className="flex flex-col leading-none">
-              <span className="font-bold text-lg tracking-tight text-white">
-                Omni<span className="text-sky-400">VODs</span>
+              <span className="font-bold text-lg tracking-tight text-zinc-900 dark:text-white">
+                Omni<span className="text-sky-600 dark:text-sky-400">VODs</span>
               </span>
-              <span className="text-[11px] text-zinc-400 mt-0.5">
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                 Destiny VODs · DGG chat replay · Chapters
               </span>
             </div>
           </Link>
 
           <div className="order-3 basis-full max-w-none md:order-none md:basis-auto md:flex-1 md:max-w-xl relative">
-            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search VOD titles, topics, guests, chapters..."
-              className="w-full bg-[#181a20] border border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+              className="w-full bg-zinc-100 dark:bg-[#181a20] border border-zinc-300 dark:border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
             />
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowCustomModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-100 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer"
             >
               <Play className="w-3.5 h-3.5" />
               Custom VOD
             </button>
-            <div className="relative inline-flex items-stretch h-8">
-              <button
-                onClick={() => handleSync('all')}
-                disabled={Boolean(syncingTarget)}
-                className="inline-flex items-center gap-1.5 px-3 rounded-l-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-xs font-medium text-white cursor-pointer"
-                title="Sync Google Sheets, Kick VODs, and DGG Emotes/Flairs"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${syncingTarget ? 'animate-spin' : ''}`} />
-                {syncingTarget ? `Syncing...` : 'Sync'}
-              </button>
-              <button
-                onClick={() => setSyncMenuOpen((o) => !o)}
-                disabled={Boolean(syncingTarget)}
-                className="inline-flex items-center justify-center px-2 rounded-r-lg bg-sky-600 hover:bg-sky-500 border-l border-sky-500/60 disabled:opacity-60 text-white cursor-pointer"
-                title="Sync individual sources"
-              >
-                <ChevronDown className="w-3.5 h-3.5" />
-              </button>
+            {user?.isAdmin && (
+              <div ref={syncMenuRef} className="relative inline-flex items-stretch h-8">
+                <button
+                  onClick={() => handleSync('all')}
+                  disabled={Boolean(syncingTarget)}
+                  className="inline-flex items-center gap-1.5 px-3 rounded-l-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-xs font-medium text-white cursor-pointer"
+                  title="Sync Google Sheets, Kick VODs, and DGG Emotes/Flairs"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingTarget ? 'animate-spin' : ''}`} />
+                  {syncingTarget ? `Syncing...` : 'Sync'}
+                </button>
+                <button
+                  onClick={() => setSyncMenuOpen((o) => !o)}
+                  disabled={Boolean(syncingTarget)}
+                  className="inline-flex items-center justify-center px-2 rounded-r-lg bg-sky-600 hover:bg-sky-500 border-l border-sky-500/60 disabled:opacity-60 text-white cursor-pointer"
+                  title="Sync individual sources"
+                >
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
 
-              {syncMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setSyncMenuOpen(false)} />
-                  <div className="absolute right-0 top-10 z-40 w-56 rounded-lg bg-[#161920] border border-zinc-700/90 py-1 shadow-2xl text-xs">
+                {syncMenuOpen && (
+                  <div className="absolute right-0 top-10 z-50 w-56 rounded-lg bg-white dark:bg-[#161920] border border-zinc-200 dark:border-zinc-700/90 py-1 shadow-xl dark:shadow-2xl text-xs">
                     <button
                       onClick={() => handleSync('all')}
-                      className="w-full px-3 py-2 text-left hover:bg-white/10 flex items-center gap-2 text-zinc-100 cursor-pointer"
+                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
                     >
-                      <RefreshCw className="w-3.5 h-3.5 text-sky-400" />
+                      <RefreshCw className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                       Sync All
                     </button>
-                    <div className="my-1 border-t border-zinc-800" />
+                    <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
                     <button
                       onClick={() => handleSync('sheets')}
-                      className="w-full px-3 py-2 text-left hover:bg-white/10 flex items-center gap-2 text-zinc-200 cursor-pointer"
+                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       Sync Google Sheets (Chapters)
                     </button>
                     <button
                       onClick={() => handleSync('youtube')}
-                      className="w-full px-3 py-2 text-left hover:bg-white/10 flex items-center gap-2 text-zinc-200 cursor-pointer"
+                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                       <YouTubeLogo className="w-4 h-3 shrink-0" />
                       Sync YouTube VODs
                     </button>
                     <button
                       onClick={() => handleSync('kick')}
-                      className="w-full px-3 py-2 text-left hover:bg-white/10 flex items-center gap-2 text-zinc-200 cursor-pointer"
+                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                       <KickLogo className="w-3.5 h-3.5" />
                       Sync Kick VODs
                     </button>
                     <button
                       onClick={() => handleSync('assets')}
-                      className="w-full px-3 py-2 text-left hover:bg-white/10 flex items-center gap-2 text-zinc-200 cursor-pointer"
+                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
-                      <Smile className="w-3.5 h-3.5 text-amber-400" />
+                      <Smile className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
                       Sync DGG Emotes &amp; Flairs
                     </button>
                   </div>
-                </>
-              )}
-            </div>
+                )}
+              </div>
+            )}
+            <ThemeToggle />
+            <AuthMenu />
           </div>
         </div>
       </header>
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-6">
         <div className="flex items-center justify-end gap-3 mb-4 text-xs">
-          {syncToast && <span className="text-emerald-400 font-medium">{syncToast}</span>}
+          {syncToast && <span className="text-emerald-600 dark:text-emerald-400 font-medium">{syncToast}</span>}
           <span className="text-zinc-500">{total} VODs indexed</span>
         </div>
 
         {loading && items.length === 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-64 rounded-xl bg-[#14161b] border border-zinc-800/70 animate-pulse" />
+              <div key={i} className="h-64 rounded-xl bg-zinc-200/70 dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800/70 animate-pulse" />
             ))}
           </div>
         ) : items.length === 0 ? (
           <div className="text-center py-20 text-zinc-500">
             <p className="text-base mb-2">No VODs matched your search.</p>
-            <p className="text-xs">Try clearing filters or clicking Sync to refresh from the Google Sheet &amp; Kick.</p>
+            <p className="text-xs">Try clearing filters or searching for another topic.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {items.map((vod) => (
               <div
                 key={vod.id}
-                className="group rounded-xl bg-[#14161b] border border-zinc-800/80 hover:border-zinc-700 overflow-hidden flex flex-col transition-colors"
+                className="group rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700 shadow-sm dark:shadow-none overflow-hidden flex flex-col transition-colors"
               >
                 <VODCardThumbnail vod={vod} />
 
                 <div className="p-3.5 flex-1 flex flex-col">
                   <Link
                     to={`/watch/${encodeURIComponent(vod.id)}`}
-                    className="font-semibold text-sm text-zinc-100 group-hover:text-sky-400 line-clamp-2 mb-1.5"
+                    className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 line-clamp-2 mb-1.5"
                   >
                     {vod.title}
                   </Link>
-                  <div className="flex items-center gap-3 text-[11px] text-zinc-400 mt-auto">
+                  <div className="flex items-center gap-3 text-[11px] text-zinc-500 dark:text-zinc-400 mt-auto">
                     <span className="inline-flex items-center gap-1">
                       <Clock className="w-3 h-3" /> {vod.date || 'Unknown date'}
                     </span>
@@ -213,20 +238,20 @@ export function HomePage() {
                   </div>
 
                   {vod.matchedChapters && vod.matchedChapters.length > 0 && (
-                    <div className="mt-2.5 pt-2.5 border-t border-zinc-800/80 space-y-1">
+                    <div className="mt-2.5 pt-2.5 border-t border-zinc-200 dark:border-zinc-800/80 space-y-1">
                       {vod.matchedChapters.map((ch) => (
                         <button
                           key={ch.id}
                           onClick={() => navigate(`/watch/${encodeURIComponent(vod.id)}?t=${ch.startSec}`)}
-                          className="w-full text-left flex items-center gap-1.5 text-[11px] hover:bg-zinc-800/70 rounded px-1.5 py-1 cursor-pointer"
+                          className="w-full text-left flex items-center gap-1.5 text-[11px] hover:bg-zinc-100 dark:hover:bg-zinc-800/70 rounded px-1.5 py-1 cursor-pointer"
                         >
-                          <span className="font-mono text-sky-400 shrink-0">{formatHMS(ch.startSec)}</span>
+                          <span className="font-mono text-sky-600 dark:text-sky-400 shrink-0">{formatHMS(ch.startSec)}</span>
                           {ch.subject && (
                             <span className={`px-1 rounded border text-[10px] shrink-0 ${subjectColor(ch.subject)}`}>
                               {ch.subject}
                             </span>
                           )}
-                          <span className="text-zinc-300 truncate">{ch.topic}</span>
+                          <span className="text-zinc-700 dark:text-zinc-300 truncate">{ch.topic}</span>
                         </button>
                       ))}
                     </div>
@@ -239,7 +264,7 @@ export function HomePage() {
       </main>
 
       {import.meta.env.VITE_APP_VERSION && (
-        <footer className="max-w-7xl w-full mx-auto px-4 py-4 border-t border-zinc-800/60 flex items-center justify-end text-[11px] font-mono text-zinc-500">
+        <footer className="max-w-7xl w-full mx-auto px-4 py-4 border-t border-zinc-200 dark:border-zinc-800/60 flex items-center justify-end text-[11px] font-mono text-zinc-500">
           OmniVODs {import.meta.env.VITE_APP_VERSION}
         </footer>
       )}
@@ -482,8 +507,8 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
-        className={`pointer-events-none absolute inset-0 z-20 w-full h-full transition-opacity duration-200 ${
-          hovered ? 'opacity-0' : 'opacity-100'
+        className={`pointer-events-none absolute inset-0 z-20 w-full h-full transition-opacity ease-out ${
+          hovered ? 'opacity-0 duration-100 delay-0' : 'opacity-100 duration-300 delay-[220ms]'
         }`}
       >
         <line x1="100" y1="0" x2="0" y2="100" stroke="rgba(255,255,255,0.55)" strokeWidth="0.9" />
@@ -558,47 +583,53 @@ function CustomVODModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-xl bg-[#14161b] border border-zinc-800 p-5 space-y-4">
+    <div
+      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-white">Watch Custom VOD</h2>
-          <button onClick={onClose} className="text-zinc-400 hover:text-white text-sm cursor-pointer">
+          <h2 className="font-semibold text-zinc-900 dark:text-white">Watch Custom VOD</h2>
+          <button onClick={onClose} className="text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white text-sm cursor-pointer">
             Close
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           <div>
-            <label className="block text-zinc-400 mb-1">Video URL (YouTube, Kick VOD, or .m3u8)</label>
+            <label className="block text-zinc-600 dark:text-zinc-400 mb-1">Video URL (YouTube, Kick VOD, or .m3u8)</label>
             <input
               required
               autoFocus
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://youtu.be/... or https://kick.com/destiny/videos/..."
-              className="w-full bg-[#0b0c0e] border border-zinc-700 rounded px-3 py-2 text-zinc-100"
+              className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-3 py-2 text-zinc-900 dark:text-zinc-100"
             />
             <p className="text-[11px] text-zinc-500 mt-1">
               Chat syncs automatically for real YouTube livestream VODs &amp; Kick VODs.
             </p>
           </div>
           <div>
-            <label className="block text-zinc-400 mb-1">Stream Start UTC ISO (optional override)</label>
+            <label className="block text-zinc-600 dark:text-zinc-400 mb-1">Stream Start UTC ISO (optional override)</label>
             <input
               value={startIso}
               onChange={(e) => setStartIso(e.target.value)}
               placeholder="2026-12-01T17:50:00Z"
-              className="w-full bg-[#0b0c0e] border border-zinc-700 rounded px-3 py-2 font-mono text-zinc-100"
+              className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-3 py-2 font-mono text-zinc-900 dark:text-zinc-100"
             />
           </div>
 
-          {err && <p className="text-red-400">{err}</p>}
+          {err && <p className="text-red-600 dark:text-red-400">{err}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
+              className="px-3 py-1.5 rounded bg-zinc-200 hover:bg-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 cursor-pointer"
             >
               Cancel
             </button>

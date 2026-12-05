@@ -1,0 +1,157 @@
+import type { VODDetail, VODListItem } from '../api/client';
+
+const LS_PROGRESS_KEY = 'omnivods:progress:v1';
+const LS_SYNC_KEY = 'omnivods:sync:v1';
+const MAX_PROGRESS_ENTRIES = 500;
+const MAX_SYNC_ENTRIES = 200;
+
+export interface LocalProgressEntry {
+  watchedSec: number;
+  updatedAtMs: number;
+}
+
+export interface LocalSyncOverride {
+  manualStartMs?: number;
+  manualOffsetSec: number;
+  updatedAtMs: number;
+}
+
+function readMap<T>(key: string): Record<string, T> {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, T>;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {};
+}
+
+function writeMap<T extends { updatedAtMs: number }>(key: string, data: Record<string, T>, maxEntries: number) {
+  try {
+    const entries = Object.entries(data);
+    if (entries.length > maxEntries) {
+      entries.sort((a, b) => (b[1].updatedAtMs || 0) - (a[1].updatedAtMs || 0));
+      const trimmed = Object.fromEntries(entries.slice(0, maxEntries));
+      window.localStorage.setItem(key, JSON.stringify(trimmed));
+      return;
+    }
+    window.localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export const localStore = {
+  getAllProgress(): Record<string, LocalProgressEntry> {
+    return readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
+  },
+
+  getProgress(vodId: string): number {
+    const map = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
+    return map[vodId]?.watchedSec ?? 0;
+  },
+
+  setProgress(vodId: string, watchedSec: number) {
+    const sec = Math.floor(watchedSec);
+    if (!vodId || sec < 3) return;
+    const map = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
+    map[vodId] = { watchedSec: sec, updatedAtMs: Date.now() };
+    writeMap(LS_PROGRESS_KEY, map, MAX_PROGRESS_ENTRIES);
+  },
+
+  clearProgress() {
+    try {
+      window.localStorage.removeItem(LS_PROGRESS_KEY);
+    } catch {
+      // ignore
+    }
+  },
+
+  getSyncOverride(vodId: string): LocalSyncOverride | null {
+    const map = readMap<LocalSyncOverride>(LS_SYNC_KEY);
+    return map[vodId] ?? null;
+  },
+
+  setSyncOverride(
+    vodId: string,
+    payload: { manualOffsetSec?: number; manualStartMs?: number; clearManual?: boolean },
+    currentOffsetSec: number,
+    currentManualStartMs?: number
+  ): LocalSyncOverride | null {
+    const map = readMap<LocalSyncOverride>(LS_SYNC_KEY);
+    if (payload.clearManual && (payload.manualOffsetSec === undefined || payload.manualOffsetSec === 0)) {
+      delete map[vodId];
+      writeMap(LS_SYNC_KEY, map, MAX_SYNC_ENTRIES);
+      return null;
+    }
+    const existing = map[vodId];
+    const nextManualStartMs = payload.clearManual
+      ? undefined
+      : payload.manualStartMs !== undefined
+        ? payload.manualStartMs
+        : (existing?.manualStartMs ?? currentManualStartMs);
+    const nextOffsetSec =
+      payload.manualOffsetSec !== undefined
+        ? payload.manualOffsetSec
+        : (existing?.manualOffsetSec ?? currentOffsetSec);
+    const next: LocalSyncOverride = {
+      manualStartMs: nextManualStartMs,
+      manualOffsetSec: nextOffsetSec,
+      updatedAtMs: Date.now(),
+    };
+    map[vodId] = next;
+    writeMap(LS_SYNC_KEY, map, MAX_SYNC_ENTRIES);
+    return next;
+  },
+
+  applyGuestProgressToList(items: VODListItem[]): VODListItem[] {
+    const map = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
+    return items.map((item) => {
+      const local = map[item.id];
+      if (!local) return item;
+      return {
+        ...item,
+        watchedSec: local.watchedSec,
+        lastWatchedAt: new Date(local.updatedAtMs).toISOString(),
+      };
+    });
+  },
+
+  applyGuestStateToDetail(detail: VODDetail): VODDetail {
+    const watchedSec = this.getProgress(detail.id);
+    const sync = this.getSyncOverride(detail.id);
+
+    let next: VODDetail = {
+      ...detail,
+      watchedSec: watchedSec || detail.watchedSec,
+    };
+
+    if (sync) {
+      const nextManualStart = sync.manualStartMs ?? detail.manualStartMs;
+      const nextOffset = sync.manualOffsetSec;
+      const base = nextManualStart ?? detail.kickStartMs ?? detail.sheetStartMs;
+      const startTimeSource: VODDetail['startTimeSource'] =
+        nextManualStart !== undefined
+          ? 'manual'
+          : detail.kickStartMs !== undefined
+            ? 'kick'
+            : detail.sheetStartMs !== undefined
+              ? 'sheet'
+              : 'none';
+      next = {
+        ...next,
+        manualStartMs: nextManualStart,
+        manualOffsetSec: nextOffset,
+        chatStartMs: base !== undefined ? base + nextOffset * 1000 : undefined,
+        startTimeSource,
+        hasPersonalSync: true,
+      };
+    }
+
+    return next;
+  },
+};

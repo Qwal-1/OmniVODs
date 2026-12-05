@@ -44,8 +44,14 @@ interface ChatReplayProps {
   startTimeSource: 'manual' | 'kick' | 'sheet' | 'none';
   manualOffsetSec: number;
   currentTimeSec: number;
+  isAdmin?: boolean;
   onSeekToTime?: (vodSec: number) => void;
-  onSaveSync: (payload: { manualOffsetSec?: number; manualStartMs?: number; clearManual?: boolean }) => Promise<void>;
+  onSaveSync: (payload: {
+    manualOffsetSec?: number;
+    manualStartMs?: number;
+    clearManual?: boolean;
+    scope?: 'user' | 'global';
+  }) => Promise<void>;
 }
 
 interface RenderedItem {
@@ -63,6 +69,7 @@ export function ChatReplay({
   startTimeSource,
   manualOffsetSec,
   currentTimeSec,
+  isAdmin = false,
   onSeekToTime,
   onSaveSync,
 }: ChatReplayProps) {
@@ -70,6 +77,7 @@ export function ChatReplay({
   const [offsetDelta, setOffsetDelta] = useState(0); // unsaved live nudge in seconds
   const [savingOffset, setSavingOffset] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [saveGlobally, setSaveGlobally] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showManualInput, setShowManualInput] = useState(false);
   const [manualIsoInput, setManualIsoInput] = useState('');
@@ -357,10 +365,12 @@ export function ChatReplay({
     lastScrollTopRef.current = el.scrollTop;
   };
 
+  const syncScope: 'user' | 'global' = isAdmin && saveGlobally ? 'global' : 'user';
+
   const handleSaveOffset = async () => {
     setSavingOffset(true);
     try {
-      await onSaveSync({ manualOffsetSec: manualOffsetSec + offsetDelta });
+      await onSaveSync({ manualOffsetSec: manualOffsetSec + offsetDelta, scope: syncScope });
       setOffsetDelta(0);
       setSavedToast(true);
       window.setTimeout(() => setSavedToast(false), 1800);
@@ -374,7 +384,7 @@ export function ChatReplay({
     if (Number.isNaN(ms)) return;
     setSavingOffset(true);
     try {
-      await onSaveSync({ manualStartMs: ms, manualOffsetSec: 0 });
+      await onSaveSync({ manualStartMs: ms, manualOffsetSec: 0, scope: syncScope });
       setOffsetDelta(0);
       setShowManualInput(false);
     } finally {
@@ -409,7 +419,7 @@ export function ChatReplay({
     const newStartMs = msg.timestamp - Math.floor(currentTimeSec * 1000) + syncDelaySec * 1000;
     setSavingOffset(true);
     try {
-      await onSaveSync({ manualStartMs: newStartMs, manualOffsetSec: 0 });
+      await onSaveSync({ manualStartMs: newStartMs, manualOffsetSec: 0, scope: syncScope });
       setOffsetDelta(0);
       setSyncResults(null);
       setSyncQuery('');
@@ -424,20 +434,20 @@ export function ChatReplay({
   const hasHighlight = highlightedLower.length > 0;
 
   return (
-    <div className="relative flex flex-col h-full bg-[#0e0f12] text-[13px] leading-[1.38]">
+    <div className="relative flex flex-col h-full bg-zinc-50 dark:bg-[#0e0f12] text-[13px] leading-[1.38]">
       {/* Slim Chat Top Bar */}
-      <div className="h-8 px-2.5 bg-[#14161b] border-b border-zinc-800/90 flex items-center justify-between gap-2 shrink-0">
+      <div className="h-8 px-2.5 bg-white dark:bg-[#14161b] border-b border-zinc-200 dark:border-zinc-800/90 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
           {hasHighlight ? (
             <>
-              <span className="text-[11px] text-zinc-400 shrink-0">Highlight:</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">Highlight:</span>
               {highlightedUsers.map((u, idx) => (
                 <span
                   key={u.toLowerCase()}
                   className={`px-1.5 py-0.5 rounded text-[11px] font-medium truncate max-w-[110px] ${
                     idx === 0
-                      ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                      : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                      ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30'
+                      : 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30'
                   }`}
                 >
                   {u}
@@ -446,7 +456,7 @@ export function ChatReplay({
               <button
                 type="button"
                 onClick={() => setHighlightedUsers([])}
-                className="p-0.5 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer shrink-0"
+                className="p-0.5 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 cursor-pointer shrink-0"
                 title="Clear highlight (Esc)"
               >
                 <X className="w-3.5 h-3.5" />
@@ -459,7 +469,7 @@ export function ChatReplay({
                 setShowSettings(true);
                 setShowManualInput(true);
               }}
-              className="inline-flex items-center gap-1 text-[11px] text-amber-300 hover:text-amber-200 cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] text-amber-600 hover:text-amber-700 dark:text-amber-300 dark:hover:text-amber-200 cursor-pointer"
             >
               <Clock className="w-3 h-3" />
               No start time — click to configure
@@ -468,11 +478,11 @@ export function ChatReplay({
             <button
               type="button"
               onClick={() => setShowSettings((s) => !s)}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-800/80 hover:bg-zinc-700/80 text-[11px] font-mono text-zinc-300 cursor-pointer"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 cursor-pointer"
               title="Chat delay offset active — click to adjust"
             >
               Delay {totalOffset > 0 ? `+${totalOffset}s` : `${totalOffset}s`}
-              {offsetDelta !== 0 && <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />}
+              {offsetDelta !== 0 && <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />}
             </button>
           ) : null}
         </div>
@@ -483,15 +493,15 @@ export function ChatReplay({
           onClick={() => setShowSettings((s) => !s)}
           className={`relative p-1 rounded transition-colors cursor-pointer shrink-0 ${
             showSettings
-              ? 'bg-zinc-700 text-white'
-              : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800'
+              ? 'bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-white'
+              : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800'
           }`}
           title="Chat settings"
           aria-label="Chat settings"
         >
           <Settings className="w-3.5 h-3.5" />
           {offsetDelta !== 0 && !showSettings && (
-            <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-sky-400" />
+            <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
           )}
         </button>
       </div>
@@ -500,14 +510,14 @@ export function ChatReplay({
       {showSettings && (
         <div
           ref={settingsMenuRef}
-          className="absolute right-2 top-9 z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-3rem)] overflow-y-auto dgg-scroll rounded-lg bg-[#171a21] border border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs"
+          className="absolute right-2 top-9 z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-3rem)] overflow-y-auto dgg-scroll rounded-lg bg-white dark:bg-[#171a21] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs"
         >
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-            <span className="font-semibold text-zinc-100">Chat Settings</span>
+          <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
+            <span className="font-semibold text-zinc-900 dark:text-zinc-100">Chat Settings</span>
             <button
               type="button"
               onClick={() => setShowSettings(false)}
-              className="p-0.5 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+              className="p-0.5 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -516,14 +526,14 @@ export function ChatReplay({
           {/* Display Preferences */}
           <div className="space-y-3">
             <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
-              <span className="text-zinc-200">Show timestamps</span>
+              <span className="text-zinc-700 dark:text-zinc-200">Show timestamps</span>
               <button
                 type="button"
                 role="switch"
                 aria-checked={showTimestamps}
                 onClick={() => setShowTimestamps((v) => !v)}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  showTimestamps ? 'bg-sky-500' : 'bg-zinc-700'
+                  showTimestamps ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
               >
                 <span
@@ -536,8 +546,8 @@ export function ChatReplay({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-zinc-200">Visible chat lines</span>
-                <span className="font-mono text-[11px] text-sky-300">{maxLines}</span>
+                <span className="text-zinc-700 dark:text-zinc-200">Visible chat lines</span>
+                <span className="font-mono text-[11px] text-sky-600 dark:text-sky-300">{maxLines}</span>
               </div>
               <input
                 type="range"
@@ -557,7 +567,7 @@ export function ChatReplay({
                     className={`flex-1 py-0.5 rounded text-[11px] font-mono cursor-pointer transition-colors ${
                       maxLines === preset
                         ? 'bg-sky-600 text-white'
-                        : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300'
+                        : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300'
                     }`}
                   >
                     {preset}
@@ -568,13 +578,25 @@ export function ChatReplay({
           </div>
 
           {/* Delay / Offset Sync Controls */}
-          <div className="border-t border-zinc-800 pt-3 space-y-2">
+          <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-zinc-200">Chat Delay / Offset</span>
-              <span className="font-mono text-[11px] text-zinc-300">
+              <span className="font-medium text-zinc-800 dark:text-zinc-200">Chat Delay / Offset</span>
+              <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-300">
                 {totalOffset >= 0 ? `+${totalOffset}s` : `${totalOffset}s`}
               </span>
             </div>
+
+            {isAdmin && (
+              <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-amber-500/10 border border-amber-500/30 cursor-pointer select-none">
+                <span className="text-[11px] text-amber-700 dark:text-amber-200">Save globally for all users (Admin)</span>
+                <input
+                  type="checkbox"
+                  checked={saveGlobally}
+                  onChange={(e) => setSaveGlobally(e.target.checked)}
+                  className="accent-amber-500 dark:accent-amber-400 cursor-pointer"
+                />
+              </label>
+            )}
 
             {effectiveStartMs !== undefined ? (
               <>
@@ -584,7 +606,7 @@ export function ChatReplay({
                       key={d}
                       type="button"
                       onClick={() => setOffsetDelta((prev) => prev + d)}
-                      className="py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-mono text-[11px] cursor-pointer"
+                      className="py-1 rounded bg-zinc-100 hover:bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 font-mono text-[11px] cursor-pointer"
                     >
                       {d > 0 ? `+${d}s` : `${d}s`}
                     </button>
@@ -598,7 +620,7 @@ export function ChatReplay({
                         <button
                           type="button"
                           onClick={() => setOffsetDelta(0)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px] cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-zinc-200 hover:bg-zinc-300 text-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 text-[11px] cursor-pointer"
                           title="Reset unsaved nudge"
                         >
                           <RotateCcw className="w-3 h-3" />
@@ -617,7 +639,7 @@ export function ChatReplay({
                       </>
                     )}
                     {savedToast && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
                         <Check className="w-3.5 h-3.5" /> Saved
                       </span>
                     )}
@@ -625,20 +647,20 @@ export function ChatReplay({
                 )}
               </>
             ) : (
-              <p className="text-[11px] text-zinc-400">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 Set a stream start timestamp below to enable chat sync.
               </p>
             )}
           </div>
 
           {/* Sync by Chat Message */}
-          <div className="border-t border-zinc-800 pt-3 space-y-2">
+          <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-zinc-200 inline-flex items-center gap-1">
-                <Crosshair className="w-3.5 h-3.5 text-sky-400" />
+              <span className="font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1">
+                <Crosshair className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                 Sync by message
               </span>
-              <label className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
+              <label className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
                 <span>Delay</span>
                 <input
                   type="number"
@@ -646,7 +668,7 @@ export function ChatReplay({
                   max={15}
                   value={syncDelaySec}
                   onChange={(e) => setSyncDelaySec(Number(e.target.value) || 0)}
-                  className="w-11 bg-[#0b0c0e] border border-zinc-700 rounded px-1 py-0.5 text-[11px] font-mono text-zinc-100 text-center"
+                  className="w-11 bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-1 py-0.5 text-[11px] font-mono text-zinc-900 dark:text-zinc-100 text-center"
                   title="Extra seconds added to account for stream/reaction delay"
                 />
                 <span>s</span>
@@ -660,7 +682,7 @@ export function ChatReplay({
                   value={syncQuery}
                   onChange={(e) => setSyncQuery(e.target.value)}
                   placeholder="Message seen on screen..."
-                  className="flex-1 min-w-0 bg-[#0b0c0e] border border-zinc-700 rounded px-2 py-1 text-[11px] text-zinc-100 placeholder:text-zinc-500"
+                  className="flex-1 min-w-0 bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1 text-[11px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500"
                 />
                 <button
                   type="submit"
@@ -676,12 +698,12 @@ export function ChatReplay({
                 value={syncNick}
                 onChange={(e) => setSyncNick(e.target.value)}
                 placeholder="Username (optional)"
-                className="w-full bg-[#0b0c0e] border border-zinc-700/80 rounded px-2 py-1 text-[11px] text-zinc-200 placeholder:text-zinc-500"
+                className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-500"
               />
             </form>
 
             {syncSearchError && (
-              <p className="text-[11px] text-red-400">{syncSearchError}</p>
+              <p className="text-[11px] text-red-600 dark:text-red-400">{syncSearchError}</p>
             )}
 
             {syncResults !== null && (
@@ -700,21 +722,21 @@ export function ChatReplay({
                         type="button"
                         disabled={savingOffset}
                         onClick={() => handleSyncToMessage(m)}
-                        className="w-full text-left p-1.5 rounded bg-[#0e1015] hover:bg-sky-500/15 border border-zinc-800 hover:border-sky-500/40 transition-colors cursor-pointer"
+                        className="w-full text-left p-1.5 rounded bg-zinc-50 dark:bg-[#0e1015] hover:bg-sky-500/15 border border-zinc-200 dark:border-zinc-800 hover:border-sky-500/40 transition-colors cursor-pointer"
                         title={`Click to sync chat to this message (+${syncDelaySec}s)`}
                       >
                         <div className="flex items-center justify-between gap-2 text-[10px] mb-0.5">
-                          <span className="font-semibold text-sky-300 truncate">{m.nick}</span>
-                          <span className="font-mono text-zinc-400 shrink-0">
+                          <span className="font-semibold text-sky-700 dark:text-sky-300 truncate">{m.nick}</span>
+                          <span className="font-mono text-zinc-500 dark:text-zinc-400 shrink-0">
                             {formatClock(m.timestamp)}
                             {diffSec !== null && (
-                              <span className="ml-1 text-zinc-500">
+                              <span className="ml-1 text-zinc-400 dark:text-zinc-500">
                                 ({diffSec >= 0 ? `+${diffSec}s` : `${diffSec}s`})
                               </span>
                             )}
                           </span>
                         </div>
-                        <div className="text-[11px] text-zinc-300 line-clamp-2 break-words">
+                        <div className="text-[11px] text-zinc-700 dark:text-zinc-300 line-clamp-2 break-words">
                           {m.text}
                         </div>
                       </button>
@@ -726,18 +748,18 @@ export function ChatReplay({
           </div>
 
           {/* Stream Start Timestamp Source & Manual Override */}
-          <div className="border-t border-zinc-800 pt-3 space-y-2 text-[11px]">
+          <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2 text-[11px]">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-zinc-400">Sync source</span>
+              <span className="text-zinc-500 dark:text-zinc-400">Sync source</span>
               <span
                 className={`px-1.5 py-0.5 rounded font-medium ${
                   startTimeSource === 'kick'
-                    ? 'bg-emerald-500/20 text-emerald-300'
+                    ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                     : startTimeSource === 'sheet'
-                      ? 'bg-sky-500/20 text-sky-300'
+                      ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300'
                       : startTimeSource === 'manual'
-                        ? 'bg-purple-500/20 text-purple-300'
-                        : 'bg-zinc-700/50 text-zinc-400'
+                        ? 'bg-purple-500/15 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300'
+                        : 'bg-zinc-200 dark:bg-zinc-700/50 text-zinc-600 dark:text-zinc-400'
                 }`}
               >
                 {startTimeSource === 'kick'
@@ -752,8 +774,8 @@ export function ChatReplay({
 
             {playheadMs !== undefined && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-zinc-400">Chat replay clock (UTC)</span>
-                <span className="font-mono text-zinc-300">{formatClockUTC(playheadMs)}</span>
+                <span className="text-zinc-500 dark:text-zinc-400">Chat replay clock (UTC)</span>
+                <span className="font-mono text-zinc-700 dark:text-zinc-300">{formatClockUTC(playheadMs)}</span>
               </div>
             )}
 
@@ -766,7 +788,7 @@ export function ChatReplay({
                   }
                   setShowManualInput((s) => !s);
                 }}
-                className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 cursor-pointer"
+                className="inline-flex items-center gap-1 text-sky-600 hover:text-sky-500 dark:text-sky-400 dark:hover:text-sky-300 cursor-pointer"
               >
                 <Clock className="w-3 h-3" />
                 {showManualInput ? 'Hide manual start' : 'Set custom UTC start'}
@@ -780,7 +802,7 @@ export function ChatReplay({
                   value={manualIsoInput}
                   onChange={(e) => setManualIsoInput(e.target.value)}
                   placeholder="2026-12-01T17:50:00Z"
-                  className="flex-1 bg-[#0b0c0e] border border-zinc-700 rounded px-2 py-1 text-[11px] font-mono text-zinc-100"
+                  className="flex-1 bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1 text-[11px] font-mono text-zinc-900 dark:text-zinc-100"
                 />
                 <button
                   type="button"
@@ -823,14 +845,14 @@ export function ChatReplay({
             </button>
           </div>
         ) : error ? (
-          <div className="p-3 rounded bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
+          <div className="p-3 rounded bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs">
             Chat load error: {error}
           </div>
         ) : visibleItems.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-zinc-500 text-xs gap-2">
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                <Loader2 className="w-4 h-4 animate-spin text-sky-500 dark:text-sky-400" />
                 <span>Loading DGG chat logs...</span>
               </>
             ) : (
@@ -844,7 +866,7 @@ export function ChatReplay({
               return (
                 <div
                   key={item.key}
-                  className={`msg-chat msg-emote flex items-center gap-1.5 py-1 text-zinc-300 transition-opacity ${
+                  className={`msg-chat msg-emote flex items-center gap-1.5 py-1 text-zinc-700 dark:text-zinc-300 transition-opacity ${
                     hasHighlight ? 'opacity-35' : ''
                   }`}
                 >
@@ -859,7 +881,7 @@ export function ChatReplay({
                   ) : (
                     <span>{item.comboEmote}</span>
                   )}
-                  <span className="font-bold text-amber-300 text-xs">{item.comboCount}x</span>
+                  <span className="font-bold text-amber-600 dark:text-amber-300 text-xs">{item.comboCount}x</span>
                   <span className="text-[11px] text-zinc-500 uppercase tracking-wide">Combo</span>
                 </div>
               );
@@ -868,7 +890,7 @@ export function ChatReplay({
             const { msg } = item;
             const { icons, nickColor } = assets
               ? resolveUserFlairs(msg.flairs, assets.flairs)
-              : { icons: [], nickColor: '#d4d6dc' };
+              : { icons: [], nickColor: '' };
             const isGreentext = msg.text.startsWith('>');
 
             const highlightIdx = hasHighlight
@@ -878,11 +900,11 @@ export function ChatReplay({
 
             const rowHighlightClass = isHighlighted
               ? highlightIdx === 0
-                ? 'bg-sky-500/15 border-l-2 border-sky-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
-                : 'bg-amber-500/15 border-l-2 border-amber-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
+                ? 'bg-sky-500/15 border-l-2 border-sky-500 dark:border-sky-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
+                : 'bg-amber-500/15 border-l-2 border-amber-500 dark:border-amber-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
               : hasHighlight
-                ? 'opacity-35 hover:opacity-85 px-1 -mx-1 hover:bg-white/[0.03]'
-                : 'px-1 -mx-1 hover:bg-white/[0.03]';
+                ? 'opacity-35 hover:opacity-85 px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]'
+                : 'px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]';
 
             return (
               <div
@@ -898,7 +920,7 @@ export function ChatReplay({
                         onSeekToTime(sec);
                       }
                     }}
-                    className="text-[10px] font-mono text-zinc-600 hover:text-sky-400 mr-1.5 cursor-pointer"
+                    className="text-[10px] font-mono text-zinc-400 dark:text-zinc-600 hover:text-sky-600 dark:hover:text-sky-400 mr-1.5 cursor-pointer"
                     title="Jump video to this message"
                   >
                     {formatClock(msg.timestamp)}
@@ -917,13 +939,13 @@ export function ChatReplay({
                 <button
                   type="button"
                   onClick={() => handleAuthorClick(msg.nick)}
-                  className="font-semibold mr-1 hover:underline cursor-pointer text-left"
-                  style={{ color: nickColor }}
+                  className="font-semibold mr-1 hover:underline cursor-pointer text-left text-zinc-800 dark:text-[#d4d6dc]"
+                  style={nickColor ? { color: nickColor } : undefined}
                   title={`Highlight messages from ${msg.nick}`}
                 >
                   {msg.nick}:
                 </button>
-                <span className={isGreentext ? 'text-[#789922]' : 'text-[#e2e4e9]'}>
+                <span className={isGreentext ? 'text-emerald-700 dark:text-[#789922]' : 'text-zinc-800 dark:text-[#e2e4e9]'}>
                   <MessageText
                     text={msg.text}
                     authorNick={msg.nick}
@@ -940,7 +962,7 @@ export function ChatReplay({
 
         {loading && visibleItems.length > 0 && (
           <div className="sticky bottom-1 flex justify-end pointer-events-none">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900/90 border border-zinc-700 text-[10px] text-zinc-300">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/95 dark:bg-zinc-900/90 border border-zinc-300 dark:border-zinc-700 text-[10px] text-zinc-700 dark:text-zinc-300">
               <Loader2 className="w-3 h-3 animate-spin" /> Buffering
             </span>
           </div>
@@ -1005,7 +1027,7 @@ function MessageText({
               href={tok}
               target="_blank"
               rel="noreferrer"
-              className="text-sky-400 hover:underline break-all"
+              className="text-sky-600 dark:text-sky-400 hover:underline break-all"
             >
               {tok}
             </a>
@@ -1024,10 +1046,10 @@ function MessageText({
             const hlIdx = highlightedLower.indexOf(lower);
             const mentionClass =
               hlIdx === 0
-                ? 'text-sky-300 font-semibold underline decoration-sky-400/70'
+                ? 'text-sky-700 dark:text-sky-300 font-semibold underline decoration-sky-500/70 dark:decoration-sky-400/70'
                 : hlIdx > 0
-                  ? 'text-amber-300 font-semibold underline decoration-amber-400/70'
-                  : 'hover:underline hover:text-sky-300';
+                  ? 'text-amber-700 dark:text-amber-300 font-semibold underline decoration-amber-500/70 dark:decoration-amber-400/70'
+                  : 'hover:underline hover:text-sky-600 dark:hover:text-sky-300';
             return (
               <Fragment key={i}>
                 {prefix}
