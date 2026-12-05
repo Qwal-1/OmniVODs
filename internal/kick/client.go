@@ -18,8 +18,13 @@ import (
 const defaultUA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 type channelInfoResp struct {
-	ID   int64  `json:"id"`
-	Slug string `json:"slug"`
+	ID         int64  `json:"id"`
+	Slug       string `json:"slug"`
+	Livestream *struct {
+		IsLive    bool   `json:"is_live"`
+		StartTime string `json:"start_time"`
+		CreatedAt string `json:"created_at"`
+	} `json:"livestream"`
 }
 
 type v1VideosResp struct {
@@ -64,7 +69,7 @@ func FetchChannelVODs(ctx context.Context, client *http.Client, channel string) 
 		client = &http.Client{Timeout: 20 * time.Second}
 	}
 
-	channelID, err := fetchChannelID(ctx, client, channel)
+	channelID, liveStartMs, channelIsLive, err := fetchChannelInfo(ctx, client, channel)
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +98,7 @@ func FetchChannelVODs(ctx context.Context, client *http.Client, channel string) 
 	}
 
 	out := make([]db.KickVOD, 0, len(payload.Data))
+	nowMs := time.Now().UTC().UnixMilli()
 	for _, it := range payload.Data {
 		uuid := strings.TrimSpace(it.ID)
 		if uuid == "" {
@@ -102,6 +108,18 @@ func FetchChannelVODs(ctx context.Context, client *http.Client, channel string) 
 		if startMs == 0 {
 			continue
 		}
+		isLive := false
+		if channelIsLive && it.Duration == 0 {
+			if liveStartMs > 0 {
+				diff := startMs - liveStartMs
+				if diff < 0 {
+					diff = -diff
+				}
+				isLive = diff <= 5*time.Minute.Milliseconds()
+			} else if nowMs-startMs <= 18*time.Hour.Milliseconds() {
+				isLive = true
+			}
+		}
 		out = append(out, db.KickVOD{
 			UUID:         uuid,
 			Slug:         channel,
@@ -109,6 +127,7 @@ func FetchChannelVODs(ctx context.Context, client *http.Client, channel string) 
 			StartMs:      startMs,
 			DurationSec:  it.Duration,
 			ThumbnailURL: it.Thumbnail.Src,
+			IsLive:       isLive,
 		})
 	}
 	return out, nil
@@ -250,34 +269,42 @@ func FetchMasterManifest(ctx context.Context, client *http.Client, uuid string) 
 	return data, nil
 }
 
-func fetchChannelID(ctx context.Context, client *http.Client, channel string) (int64, error) {
+func fetchChannelInfo(ctx context.Context, client *http.Client, channel string) (int64, int64, bool, error) {
 	if id, err := strconv.ParseInt(channel, 10, 64); err == nil && id > 0 {
-		return id, nil
+		return id, 0, false, nil
 	}
 	endpoint := fmt.Sprintf("https://kick.com/api/v2/channels/%s", url.PathEscape(channel))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return 0, err
+		return 0, 0, false, err
 	}
 	req.Header.Set("User-Agent", defaultUA)
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("fetch kick channel %s: %w", channel, err)
+		return 0, 0, false, fmt.Errorf("fetch kick channel %s: %w", channel, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("kick channel %s returned status %d", channel, resp.StatusCode)
+		return 0, 0, false, fmt.Errorf("kick channel %s returned status %d", channel, resp.StatusCode)
 	}
 	var info channelInfoResp
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
-		return 0, fmt.Errorf("decode kick channel: %w", err)
+		return 0, 0, false, fmt.Errorf("decode kick channel: %w", err)
 	}
 	if info.ID <= 0 {
-		return 0, fmt.Errorf("kick channel %s had no numeric id", channel)
+		return 0, 0, false, fmt.Errorf("kick channel %s had no numeric id", channel)
 	}
-	return info.ID, nil
+	isLive := info.Livestream != nil && info.Livestream.IsLive
+	var liveStartMs int64
+	if isLive {
+		liveStartMs = parseKickTime(info.Livestream.StartTime)
+		if liveStartMs == 0 {
+			liveStartMs = parseKickTime(info.Livestream.CreatedAt)
+		}
+	}
+	return info.ID, liveStartMs, isLive, nil
 }
 
 func parseKickTime(raw string) int64 {

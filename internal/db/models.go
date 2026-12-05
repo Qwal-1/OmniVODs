@@ -100,6 +100,7 @@ type KickVOD struct {
 	DurationSec  int       `json:"durationSec"`
 	ThumbnailURL string    `json:"thumbnailUrl"`
 	SourceURL    string    `json:"sourceUrl,omitempty"`
+	IsLive       bool      `json:"isLive,omitempty"`
 	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
@@ -118,6 +119,7 @@ type VODListItem struct {
 	StartTimeSource string    `json:"startTimeSource"`
 	MatchedChapters []Chapter `json:"matchedChapters,omitempty"`
 	LinkedKick      *KickVOD  `json:"linkedKick,omitempty"`
+	IsLive          bool      `json:"isLive,omitempty"`
 }
 
 type VODDetail struct {
@@ -127,6 +129,7 @@ type VODDetail struct {
 	HasPersonalSync bool      `json:"hasPersonalSync,omitempty"`
 	Chapters        []Chapter `json:"chapters"`
 	LinkedKick      *KickVOD  `json:"linkedKick,omitempty"`
+	IsLive          bool      `json:"isLive,omitempty"`
 }
 
 type ListVODsParams struct {

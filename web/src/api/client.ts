@@ -16,6 +16,7 @@ export interface KickVOD {
   durationSec: number;
   thumbnailUrl: string;
   sourceUrl?: string;
+  isLive?: boolean;
 }
 
 export interface VOD {
@@ -46,12 +47,14 @@ export interface VOD {
 export interface VODListItem extends VOD {
   matchedChapters?: Chapter[];
   linkedKick?: KickVOD;
+  isLive?: boolean;
 }
 
 export interface VODDetail extends VOD {
   hasPersonalSync?: boolean;
   chapters: Chapter[];
   linkedKick?: KickVOD;
+  isLive?: boolean;
 }
 
 export interface AuthUser {

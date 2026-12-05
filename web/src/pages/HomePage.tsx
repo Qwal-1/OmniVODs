@@ -230,7 +230,11 @@ export function HomePage() {
             {items.map((vod) => (
               <div
                 key={vod.id}
-                className="group rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700 shadow-sm dark:shadow-none overflow-hidden flex flex-col transition-colors"
+                className={`group rounded-xl bg-white dark:bg-[#14161b] border shadow-sm dark:shadow-none overflow-hidden flex flex-col transition-colors ${
+                  vod.isLive
+                    ? 'border-red-500/60 dark:border-red-500/50 hover:border-red-500 dark:hover:border-red-400'
+                    : 'border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700'
+                }`}
               >
                 <VODCardThumbnail vod={vod} />
 
@@ -251,6 +255,41 @@ export function HomePage() {
                       </span>
                     )}
                   </div>
+
+                  {vod.isLive && (
+                    <div className="mt-2.5 pt-2 border-t border-zinc-200 dark:border-zinc-800/80 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="text-red-600 dark:text-red-400 font-semibold mr-0.5">Watch live:</span>
+                      <a
+                        href="https://www.destiny.gg/bigscreen"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 font-medium transition-colors"
+                      >
+                        destiny.gg
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                      {vod.source === 'youtube' && (
+                        <a
+                          href={`https://youtu.be/${encodeURIComponent(vod.externalId)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-700 dark:text-red-300 font-medium transition-colors"
+                        >
+                          YouTube
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      )}
+                      <a
+                        href={`https://kick.com/${encodeURIComponent(vod.linkedKick?.slug || 'destiny')}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#53FC18]/15 hover:bg-[#53FC18]/25 text-emerald-700 dark:text-[#53FC18] font-medium transition-colors"
+                      >
+                        Kick
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    </div>
+                  )}
 
                   {vod.matchedChapters && vod.matchedChapters.length > 0 && (
                     <div className="mt-2.5 pt-2.5 border-t border-zinc-200 dark:border-zinc-800/80 space-y-1">
@@ -411,10 +450,20 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
           )}
         </div>
 
-        {vod.durationSec > 0 && (
-          <span className="pointer-events-none absolute bottom-2 right-2 z-20 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-mono text-white">
-            {formatHMS(vod.durationSec)}
+        {vod.isLive ? (
+          <span className="pointer-events-none absolute bottom-2 right-2 z-20 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white shadow-lg">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
+            </span>
+            LIVE
           </span>
+        ) : (
+          vod.durationSec > 0 && (
+            <span className="pointer-events-none absolute bottom-2 right-2 z-20 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-mono text-white">
+              {formatHMS(vod.durationSec)}
+            </span>
+          )
         )}
         <div
           className={`pointer-events-none absolute inset-0 z-20 rounded-t-[11px] transition-all duration-[450ms] ${
@@ -560,11 +609,21 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
         <line x1="100" y1="0" x2="0" y2="100" stroke="rgba(255,255,255,0.55)" strokeWidth="0.9" />
       </svg>
 
-      {/* Duration badge in bottom-left when split so it never overlaps Kick badge */}
-      {vod.durationSec > 0 && (
-        <span className="pointer-events-none absolute bottom-2.5 left-2 z-30 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-mono text-white">
-          {formatHMS(vod.durationSec)}
+      {/* Live badge or duration badge in bottom-left when split so it never overlaps Kick badge */}
+      {vod.isLive ? (
+        <span className="pointer-events-none absolute bottom-2.5 left-2 z-30 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white shadow-lg">
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
+          </span>
+          LIVE
         </span>
+      ) : (
+        vod.durationSec > 0 && (
+          <span className="pointer-events-none absolute bottom-2.5 left-2 z-30 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-mono text-white">
+            {formatHMS(vod.durationSec)}
+          </span>
+        )
       )}
 
       {/* Corner-Originating Animated Outline: Red from top-left, Neon Green from bottom-right */}

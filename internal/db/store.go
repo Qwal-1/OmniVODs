@@ -168,10 +168,14 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 	return tx.Commit(ctx)
 }
 
+func isKickVODLive(k KickVOD) bool {
+	return k.IsLive && time.Since(k.UpdatedAt) < 2*time.Hour
+}
+
 func (s *PostgresStore) UpsertKickVOD(ctx context.Context, k KickVOD) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO kick_vods (uuid, slug, title, start_ms, duration_sec, thumbnail_url, source_url, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())
+		INSERT INTO kick_vods (uuid, slug, title, start_ms, duration_sec, thumbnail_url, source_url, is_live, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())
 		ON CONFLICT (uuid) DO UPDATE SET
 			slug = EXCLUDED.slug,
 			title = EXCLUDED.title,
@@ -179,14 +183,15 @@ func (s *PostgresStore) UpsertKickVOD(ctx context.Context, k KickVOD) error {
 			duration_sec = EXCLUDED.duration_sec,
 			thumbnail_url = EXCLUDED.thumbnail_url,
 			source_url = CASE WHEN EXCLUDED.source_url <> '' THEN EXCLUDED.source_url ELSE kick_vods.source_url END,
+			is_live = EXCLUDED.is_live,
 			updated_at = NOW()
-	`, k.UUID, k.Slug, k.Title, k.StartMs, k.DurationSec, k.ThumbnailURL, k.SourceURL)
+	`, k.UUID, k.Slug, k.Title, k.StartMs, k.DurationSec, k.ThumbnailURL, k.SourceURL, k.IsLive)
 	return err
 }
 
 func (s *PostgresStore) ListKickVODs(ctx context.Context) ([]KickVOD, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT uuid, slug, title, start_ms, duration_sec, thumbnail_url, source_url, updated_at
+		SELECT uuid, slug, title, start_ms, duration_sec, thumbnail_url, source_url, is_live, updated_at
 		FROM kick_vods
 		ORDER BY start_ms DESC
 	`)
@@ -198,7 +203,7 @@ func (s *PostgresStore) ListKickVODs(ctx context.Context) ([]KickVOD, error) {
 	var out []KickVOD
 	for rows.Next() {
 		var k KickVOD
-		if err := rows.Scan(&k.UUID, &k.Slug, &k.Title, &k.StartMs, &k.DurationSec, &k.ThumbnailURL, &k.SourceURL, &k.UpdatedAt); err != nil {
+		if err := rows.Scan(&k.UUID, &k.Slug, &k.Title, &k.StartMs, &k.DurationSec, &k.ThumbnailURL, &k.SourceURL, &k.IsLive, &k.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, k)
@@ -209,9 +214,9 @@ func (s *PostgresStore) ListKickVODs(ctx context.Context) ([]KickVOD, error) {
 func (s *PostgresStore) GetKickVOD(ctx context.Context, uuid string) (*KickVOD, error) {
 	var k KickVOD
 	err := s.pool.QueryRow(ctx, `
-		SELECT uuid, slug, title, start_ms, duration_sec, thumbnail_url, source_url, updated_at
+		SELECT uuid, slug, title, start_ms, duration_sec, thumbnail_url, source_url, is_live, updated_at
 		FROM kick_vods WHERE uuid = $1
-	`, uuid).Scan(&k.UUID, &k.Slug, &k.Title, &k.StartMs, &k.DurationSec, &k.ThumbnailURL, &k.SourceURL, &k.UpdatedAt)
+	`, uuid).Scan(&k.UUID, &k.Slug, &k.Title, &k.StartMs, &k.DurationSec, &k.ThumbnailURL, &k.SourceURL, &k.IsLive, &k.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -596,16 +601,16 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 		}
 	}
 
-	// Attach linked Kick metadata for merged YouTube+Kick cards.
+	// Attach linked Kick metadata and live status.
 	var kickUUIDs []string
 	for _, it := range items {
-		if it.Source == "youtube" && it.KickVODID != "" {
+		if it.KickVODID != "" {
 			kickUUIDs = append(kickUUIDs, it.KickVODID)
 		}
 	}
 	if len(kickUUIDs) > 0 {
 		kRows, err := s.pool.Query(ctx, `
-			SELECT uuid, slug, title, start_ms, duration_sec, thumbnail_url, source_url, updated_at
+			SELECT uuid, slug, title, start_ms, duration_sec, thumbnail_url, source_url, is_live, updated_at
 			FROM kick_vods
 			WHERE uuid = ANY($1)
 		`, kickUUIDs)
@@ -614,14 +619,19 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 			byUUID := map[string]KickVOD{}
 			for kRows.Next() {
 				var k KickVOD
-				if err := kRows.Scan(&k.UUID, &k.Slug, &k.Title, &k.StartMs, &k.DurationSec, &k.ThumbnailURL, &k.SourceURL, &k.UpdatedAt); err == nil {
+				if err := kRows.Scan(&k.UUID, &k.Slug, &k.Title, &k.StartMs, &k.DurationSec, &k.ThumbnailURL, &k.SourceURL, &k.IsLive, &k.UpdatedAt); err == nil {
 					byUUID[k.UUID] = k
 				}
 			}
 			for i := range items {
 				if kv, ok := byUUID[items[i].KickVODID]; ok {
 					copyKV := kv
-					items[i].LinkedKick = &copyKV
+					live := isKickVODLive(copyKV)
+					copyKV.IsLive = live
+					items[i].IsLive = live
+					if items[i].Source == "youtube" {
+						items[i].LinkedKick = &copyKV
+					}
 					if items[i].DurationSec == 0 && kv.DurationSec > 0 {
 						items[i].DurationSec = kv.DurationSec
 					}
@@ -714,8 +724,13 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 	}
 
 	var linkedKick *KickVOD
+	isLive := false
 	if v.KickVODID != "" {
 		linkedKick, _ = s.GetKickVOD(ctx, v.KickVODID)
+		if linkedKick != nil {
+			isLive = isKickVODLive(*linkedKick)
+			linkedKick.IsLive = isLive
+		}
 	}
 
 	chatStart, startSource := v.ResolvedChatStart()
@@ -726,6 +741,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 		HasPersonalSync: hasPersonalSync,
 		Chapters:        chapters,
 		LinkedKick:      linkedKick,
+		IsLive:          isLive,
 	}, nil
 }
 

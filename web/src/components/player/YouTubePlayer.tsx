@@ -140,6 +140,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   {
     externalId,
     initialTimeSec = 0,
+    isLive = false,
     chapters = [],
     thumbnailTemplate,
     thumbnailDurationSec,
@@ -351,6 +352,12 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
         if (typeof frac === 'number' && !Number.isNaN(frac)) {
           setBufferedPct(Math.min(100, Math.max(0, frac * 100)));
         }
+        if (isLive) {
+          const dur = playerRef.current.getDuration?.();
+          if (typeof dur === 'number' && Number.isFinite(dur) && dur > 0) {
+            setDuration(dur);
+          }
+        }
       }, 250);
     });
 
@@ -360,7 +367,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
-  }, [externalId, initialTimeSec]);
+  }, [externalId, initialTimeSec, isLive]);
 
   const bumpControlsVisibility = useCallback(() => {
     setControlsVisible(true);
@@ -625,6 +632,21 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     return idx >= 0 ? chapters[idx] : null;
   }, [hoverTimeSec, chapters]);
 
+  const jumpToLive = useCallback(() => {
+    const p = playerRef.current;
+    if (!p) return;
+    const edge = p.getDuration?.() || duration;
+    if (edge <= 0) return;
+    const target = Math.max(0, edge - 2);
+    p.seekTo(target, true);
+    setCurrentTime(target);
+    p.playVideo?.();
+    timeCbRef.current(target, true);
+  }, [duration]);
+
+  const behindLiveSec = isLive && duration > 0 ? Math.max(0, duration - currentTime) : 0;
+  const isAtLiveEdge = isLive && behindLiveSec <= 15;
+
   const playedPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const showOverlayBar = !playing || openMenu !== null || controlsVisible || hoverPct !== null || touchOverlayVisible;
 
@@ -887,9 +909,30 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
                   />
                 </div>
 
-                <span className="font-mono text-[11px] text-zinc-300">
-                  {formatHMS(currentTime)} / {formatHMS(duration)}
-                </span>
+                {isLive ? (
+                  <button
+                    type="button"
+                    onClick={jumpToLive}
+                    className="inline-flex items-center gap-1.5 font-mono text-[11px] px-1.5 py-0.5 rounded hover:bg-white/10 transition-colors cursor-pointer"
+                    title={isAtLiveEdge ? 'Watching live' : 'Jump to live edge'}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isAtLiveEdge ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.9)]' : 'bg-zinc-500'
+                      }`}
+                    />
+                    <span className={isAtLiveEdge ? 'text-white font-semibold' : 'text-zinc-400 font-semibold'}>
+                      LIVE
+                    </span>
+                    {!isAtLiveEdge && duration > 0 && (
+                      <span className="text-zinc-300">-{formatHMS(behindLiveSec)}</span>
+                    )}
+                  </button>
+                ) : (
+                  <span className="font-mono text-[11px] text-zinc-300">
+                    {formatHMS(currentTime)} / {formatHMS(duration)}
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-2 relative">

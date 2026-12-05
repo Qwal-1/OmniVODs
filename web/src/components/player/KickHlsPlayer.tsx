@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import Hls from 'hls.js';
+import Hls, { type HlsConfig } from 'hls.js';
 import { Check, Gauge, Maximize, Pause, Play, Settings, Subtitles, Volume2, VolumeX } from 'lucide-react';
 import type { Chapter } from '../../api/client';
 import { formatHMS } from '../../lib/format';
@@ -31,10 +31,46 @@ const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const SEEK_STEP_SEC = 10;
 const TOUCH_OVERLAY_HIDE_MS = 3000;
 
+// Kick's IVS EVENT playlists for ongoing live streams include a trailing #EXT-X-ENDLIST
+// even though new segments keep being appended every ~12.5s. Stripping it lets hls.js
+// continuously poll for new segments while preserving full DVR rewind from 0.ts.
+function createLivePlaylistLoader(): HlsConfig['pLoader'] {
+  const BaseLoader = Hls.DefaultConfig.loader;
+  class LivePlaylistLoader extends BaseLoader {
+    load(
+      context: Parameters<InstanceType<typeof BaseLoader>['load']>[0],
+      config: Parameters<InstanceType<typeof BaseLoader>['load']>[1],
+      callbacks: Parameters<InstanceType<typeof BaseLoader>['load']>[2]
+    ) {
+      const origOnSuccess = callbacks.onSuccess;
+      const wrappedCallbacks = {
+        ...callbacks,
+        onSuccess: (
+          response: Parameters<typeof origOnSuccess>[0],
+          stats: Parameters<typeof origOnSuccess>[1],
+          ctx: Parameters<typeof origOnSuccess>[2],
+          networkDetails: Parameters<typeof origOnSuccess>[3]
+        ) => {
+          if (typeof response.data === 'string' && response.data.includes('#EXT-X-ENDLIST')) {
+            response = {
+              ...response,
+              data: response.data.replace(/^\s*#EXT-X-ENDLIST\s*$/gm, ''),
+            };
+          }
+          origOnSuccess(response, stats, ctx, networkDetails);
+        },
+      };
+      super.load(context, config, wrappedCallbacks);
+    }
+  }
+  return LivePlaylistLoader as unknown as HlsConfig['pLoader'];
+}
+
 export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function KickHlsPlayer(
   {
     playbackUrl,
     initialTimeSec = 0,
+    isLive = false,
     chapters = [],
     thumbnailTemplate,
     thumbnailDurationSec,
@@ -148,7 +184,15 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     setHlsError(null);
 
     if (Hls.isSupported()) {
-      hls = new Hls({ enableWorker: true });
+      hls = new Hls({
+        enableWorker: true,
+        ...(isLive
+          ? {
+              pLoader: createLivePlaylistLoader(),
+              ...(initialTimeSec > 0 ? { startPosition: initialTimeSec } : {}),
+            }
+          : {}),
+      });
       hlsRef.current = hls;
       hls.loadSource(playbackUrl);
       hls.attachMedia(video);
@@ -215,7 +259,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
       hls?.destroy();
       hlsRef.current = null;
     };
-  }, [playbackUrl, initialTimeSec]);
+  }, [playbackUrl, initialTimeSec, isLive]);
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
@@ -397,6 +441,40 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     return levels.find((l) => l.index === selectedLevel)?.label ?? 'Auto';
   }, [selectedLevel, activeAutoLevel, levels]);
 
+  const resolveVideoDuration = useCallback(
+    (v: HTMLVideoElement): number => {
+      if (isLive && v.seekable.length > 0) {
+        const end = v.seekable.end(v.seekable.length - 1);
+        if (Number.isFinite(end) && end > 0) return end;
+      }
+      return Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+    },
+    [isLive]
+  );
+
+  const jumpToLive = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const syncPos = hlsRef.current?.liveSyncPosition;
+    const edge = resolveVideoDuration(v) || duration;
+    const target =
+      typeof syncPos === 'number' && Number.isFinite(syncPos) && syncPos > 0
+        ? syncPos
+        : edge > 0
+          ? Math.max(0, edge - 4)
+          : -1;
+    if (target < 0) return;
+    v.currentTime = target;
+    setCurrentTime(target);
+    onTimeUpdate(target, true);
+    if (v.paused) {
+      void v.play().catch(() => undefined);
+    }
+  }, [duration, onTimeUpdate, resolveVideoDuration]);
+
+  const behindLiveSec = isLive && duration > 0 ? Math.max(0, duration - currentTime) : 0;
+  const isAtLiveEdge = isLive && behindLiveSec <= 15;
+
   const playedPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const bufferedPct = duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0;
 
@@ -442,8 +520,15 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
             onTimeUpdate(e.currentTarget.currentTime, false);
           }}
           onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d)) {
+            const d = resolveVideoDuration(e.currentTarget);
+            if (d > 0) {
+              setDuration(d);
+              onDuration?.(d);
+            }
+          }}
+          onDurationChange={(e) => {
+            const d = resolveVideoDuration(e.currentTarget);
+            if (d > 0) {
               setDuration(d);
               onDuration?.(d);
             }
@@ -453,11 +538,20 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
             if (v.buffered.length > 0) {
               setBufferedEnd(v.buffered.end(v.buffered.length - 1));
             }
+            if (isLive) {
+              const d = resolveVideoDuration(v);
+              if (d > 0) setDuration(d);
+            }
           }}
           onTimeUpdate={(e) => {
-            const t = e.currentTarget.currentTime;
+            const v = e.currentTarget;
+            const t = v.currentTime;
             setCurrentTime(t);
-            onTimeUpdate(t, !e.currentTarget.paused);
+            if (isLive) {
+              const d = resolveVideoDuration(v);
+              if (d > 0) setDuration(d);
+            }
+            onTimeUpdate(t, !v.paused);
           }}
         />
 
@@ -679,9 +773,30 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
               />
             </div>
 
-            <span className="font-mono text-[11px] text-zinc-300">
-              {formatHMS(currentTime)} / {formatHMS(duration)}
-            </span>
+            {isLive ? (
+              <button
+                type="button"
+                onClick={jumpToLive}
+                className="inline-flex items-center gap-1.5 font-mono text-[11px] px-1.5 py-0.5 rounded hover:bg-white/10 transition-colors cursor-pointer"
+                title={isAtLiveEdge ? 'Watching live' : 'Jump to live edge'}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    isAtLiveEdge ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.9)]' : 'bg-zinc-500'
+                  }`}
+                />
+                <span className={isAtLiveEdge ? 'text-white font-semibold' : 'text-zinc-400 font-semibold'}>
+                  LIVE
+                </span>
+                {!isAtLiveEdge && duration > 0 && (
+                  <span className="text-zinc-300">-{formatHMS(behindLiveSec)}</span>
+                )}
+              </button>
+            ) : (
+              <span className="font-mono text-[11px] text-zinc-300">
+                {formatHMS(currentTime)} / {formatHMS(duration)}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2 relative">

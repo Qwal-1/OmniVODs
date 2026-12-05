@@ -10,6 +10,7 @@ export interface PlayerProps {
   externalId: string;
   playbackUrl?: string;
   initialTimeSec?: number;
+  isLive?: boolean;
   onTimeUpdate: (seconds: number, playing: boolean) => void;
   onDuration?: (seconds: number) => void;
 }

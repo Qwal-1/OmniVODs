@@ -48,8 +48,11 @@ CREATE TABLE IF NOT EXISTS kick_vods (
     duration_sec INTEGER NOT NULL DEFAULT 0,
     thumbnail_url TEXT NOT NULL DEFAULT '',
     source_url TEXT NOT NULL DEFAULT '',
+    is_live BOOLEAN NOT NULL DEFAULT FALSE,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE kick_vods ADD COLUMN IF NOT EXISTS is_live BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE INDEX IF NOT EXISTS idx_kick_vods_start_ms ON kick_vods(start_ms DESC);
 

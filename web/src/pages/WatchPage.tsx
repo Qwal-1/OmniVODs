@@ -350,8 +350,55 @@ export function WatchPage() {
             </span>
           </Link>
           <span className="text-zinc-300 dark:text-zinc-700">/</span>
+          {vod.isLive && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600 text-[10px] font-bold tracking-wide text-white shrink-0">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
+                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-white" />
+              </span>
+              LIVE
+            </span>
+          )}
           <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{vod.title}</h1>
           {vod.date && <span className="text-xs text-zinc-500 shrink-0 hidden md:inline">{vod.date}</span>}
+          {vod.isLive && (
+            <div className="hidden lg:flex items-center gap-1.5 shrink-0 text-[11px] ml-1">
+              <span className="text-zinc-400 dark:text-zinc-600">·</span>
+              <span className="text-red-600 dark:text-red-400 font-semibold">Watch live:</span>
+              <a
+                href="https://www.destiny.gg/bigscreen"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 font-medium transition-colors"
+                title="Watch live on destiny.gg"
+              >
+                destiny.gg
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+              {vod.source === 'youtube' && (
+                <a
+                  href={`https://youtu.be/${encodeURIComponent(vod.externalId)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-700 dark:text-red-300 font-medium transition-colors"
+                  title="Watch live on YouTube"
+                >
+                  YouTube
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              )}
+              <a
+                href={`https://kick.com/${encodeURIComponent(vod.linkedKick?.slug || 'destiny')}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#53FC18]/15 hover:bg-[#53FC18]/25 text-emerald-700 dark:text-[#53FC18] font-medium transition-colors"
+                title="Watch live on Kick"
+              >
+                Kick
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -439,6 +486,7 @@ export function WatchPage() {
                 ref={playerRef}
                 externalId={vod.externalId}
                 initialTimeSec={startSec}
+                isLive={Boolean(vod.isLive)}
                 chapters={isCustomVod ? [] : vod.chapters}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
@@ -451,6 +499,7 @@ export function WatchPage() {
                 externalId={kickUUID}
                 playbackUrl={kickPlaybackUrl}
                 initialTimeSec={startSec}
+                isLive={Boolean(vod.isLive)}
                 chapters={isCustomVod ? [] : vod.chapters}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
