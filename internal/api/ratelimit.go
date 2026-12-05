@@ -102,6 +102,9 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 
 func clientIP(r *http.Request, trustProxy bool) string {
 	if trustProxy {
+		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
+			return cf
+		}
 		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
 			if idx := strings.IndexByte(xff, ','); idx >= 0 {
 				xff = strings.TrimSpace(xff[:idx])

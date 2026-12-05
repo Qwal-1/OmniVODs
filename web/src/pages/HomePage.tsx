@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronDown, Clock, ExternalLink, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv } from 'lucide-react';
+import { BarChart3, ChevronDown, Clock, ExternalLink, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv } from 'lucide-react';
 import { api, type VODDetail, type VODListItem } from '../api/client';
+import { AdminStatsModal } from '../components/AdminStatsModal';
 import { AuthMenu } from '../components/AuthMenu';
 import { GitHubLogo, KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { resetDggAssetsCache } from '../components/chat/dggAssets';
@@ -24,6 +25,7 @@ export function HomePage() {
   const syncMenuRef = useRef<HTMLDivElement | null>(null);
   const [syncToast, setSyncToast] = useState<string | null>(null);
   const [showCustomModal, setShowCustomModal] = useState(false);
+  const [showStatsModal, setShowStatsModal] = useState(false);
 
   useEffect(() => {
     if (!syncMenuOpen) return;
@@ -128,7 +130,17 @@ export function HomePage() {
               Custom VOD
             </button>
             {user?.isAdmin && (
-              <div ref={syncMenuRef} className="relative inline-flex items-stretch h-8">
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowStatsModal(true)}
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer"
+                  title="View site stats"
+                >
+                  <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
+                  <span className="hidden sm:inline">Stats</span>
+                </button>
+                <div ref={syncMenuRef} className="relative inline-flex items-stretch h-8">
                 <button
                   onClick={() => handleSync('all')}
                   disabled={Boolean(syncingTarget)}
@@ -188,6 +200,7 @@ export function HomePage() {
                   </div>
                 )}
               </div>
+              </>
             )}
             <ThemeToggle />
             <AuthMenu />
@@ -296,6 +309,8 @@ export function HomePage() {
         </div>
         {import.meta.env.VITE_APP_VERSION && <span>OmniVODs {import.meta.env.VITE_APP_VERSION}</span>}
       </footer>
+
+      {showStatsModal && <AdminStatsModal onClose={() => setShowStatsModal(false)} />}
 
       {showCustomModal && (
         <CustomVODModal

@@ -50,6 +50,8 @@ type Store interface {
 	SaveChatMessages(ctx context.Context, windowKey string, startMs, endMs int64, msgs []ChatMessage) error
 	GetChatMessages(ctx context.Context, startMs, endMs int64, limit int) ([]ChatMessage, error)
 	SearchChatMessages(ctx context.Context, startMs, endMs int64, query, nick string, aroundMs int64, limit int) ([]ChatMessage, error)
+
+	GetAdminStats(ctx context.Context) (AdminDBStats, error)
 }
 
 type PostgresStore struct {

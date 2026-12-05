@@ -44,6 +44,9 @@ func newMemStore() *memStore {
 }
 
 func (m *memStore) Ping(ctx context.Context) error { return nil }
+func (m *memStore) GetAdminStats(ctx context.Context) (db.AdminDBStats, error) {
+	return db.AdminDBStats{OAuthByProvider: map[string]int{}, TopVODs7d: []db.TopVODStat{}}, nil
+}
 func (m *memStore) Close()                         {}
 func (m *memStore) UpsertVODWithChapters(ctx context.Context, v db.VOD, ch []db.Chapter) error {
 	m.vods[v.ID] = v

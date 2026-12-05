@@ -100,6 +100,9 @@ func newSyncMemStore() *syncMemStore {
 }
 
 func (m *syncMemStore) Ping(ctx context.Context) error { return nil }
+func (m *syncMemStore) GetAdminStats(ctx context.Context) (db.AdminDBStats, error) {
+	return db.AdminDBStats{OAuthByProvider: map[string]int{}, TopVODs7d: []db.TopVODStat{}}, nil
+}
 func (m *syncMemStore) Close()                         {}
 func (m *syncMemStore) UpsertVODWithChapters(ctx context.Context, v db.VOD, ch []db.Chapter) error {
 	if existing, ok := m.vods[v.ID]; ok {

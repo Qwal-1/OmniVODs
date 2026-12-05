@@ -33,6 +33,7 @@ type Server struct {
 	syncer            *sync.Syncer
 	authMgr           *auth.Manager
 	kickCache         *kick.Cache
+	traffic           *TrafficTracker
 	staticDir         string
 	allowedOrigin     string
 	trustProxyHeaders bool
@@ -72,6 +73,7 @@ func NewRouter(
 		syncer:            syncer,
 		authMgr:           authMgr,
 		kickCache:         kickCache,
+		traffic:           NewTrafficTracker(),
 		staticDir:         opts.StaticDir,
 		allowedOrigin:     strings.TrimRight(strings.TrimSpace(opts.AllowedOrigin), "/"),
 		trustProxyHeaders: opts.TrustProxyHeaders,
@@ -98,6 +100,7 @@ func NewRouter(
 	r.Use(s.corsMiddleware)
 
 	r.Route("/api", func(api chi.Router) {
+		api.Use(s.trafficMiddleware)
 		api.Use(s.optionalAuthMiddleware)
 
 		api.Get("/health", s.handleHealth)
@@ -142,6 +145,7 @@ func NewRouter(
 
 		// Admin-only endpoints
 		api.With(s.requireAdminMiddleware).Post("/sync", s.handleTriggerSync)
+		api.With(s.requireAdminMiddleware).Get("/admin/stats", s.handleAdminStats)
 	})
 
 	if opts.StaticDir != "" {

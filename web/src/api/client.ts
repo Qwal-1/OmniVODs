@@ -69,6 +69,38 @@ export interface AuthMeResponse {
   siteContactUrl?: string;
 }
 
+export interface AdminStatsResponse {
+  live: {
+    active5m: number;
+    watching5m: number;
+    unique1h: number;
+    unique24h: number;
+    totalRequests: number;
+    chatRequests: number;
+    kickRequests: number;
+    uptimeSec: number;
+    watchingNowVods: { vodId: string; title: string; date: string; viewers: number }[];
+  };
+  db: {
+    totalUsers: number;
+    newUsers24h: number;
+    newUsers7d: number;
+    activeSessions15m: number;
+    activeSessions24h: number;
+    oauthByProvider: Record<string, number>;
+    watchedUsers24h: number;
+    totalWatchRecords: number;
+    totalHoursWatched: number;
+    topVods7d: { vodId: string; title: string; date: string; watchers: number }[];
+    totalVods: number;
+    youtubeVods: number;
+    kickVods: number;
+    totalChapters: number;
+    cachedChatMessages: number;
+  };
+  generatedAt: string;
+}
+
 export interface ChatMessage {
   id: number;
   timestamp: number;
@@ -211,5 +243,9 @@ export const api = {
       stats: { sheetsVods: number; youtubeVods: number; kickVods: number; matched: number };
       warning?: string;
     }>(`/api/sync?target=${encodeURIComponent(target)}`, { method: 'POST' });
+  },
+
+  getAdminStats() {
+    return fetchJSON<AdminStatsResponse>('/api/admin/stats', { cache: 'no-store' });
   },
 };
