@@ -55,6 +55,7 @@ func main() {
 
 	router := api.NewRouter(store, chatSvc, assets, syncer, authMgr, kickCache, api.RouterOptions{
 		StaticDir:         cfg.StaticDir,
+		PublicBaseURL:     cfg.PublicBaseURL,
 		AllowedOrigin:     cfg.AllowedOrigin,
 		TrustProxyHeaders: cfg.TrustProxyHeaders,
 		SiteContact:       cfg.SiteContact,

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -35,6 +36,7 @@ type Server struct {
 	kickCache         *kick.Cache
 	traffic           *TrafficTracker
 	staticDir         string
+	publicBaseURL     string
 	allowedOrigin     string
 	trustProxyHeaders bool
 	siteContact       string
@@ -43,6 +45,7 @@ type Server struct {
 
 type RouterOptions struct {
 	StaticDir         string
+	PublicBaseURL     string
 	AllowedOrigin     string
 	TrustProxyHeaders bool
 	DisableRateLimit  bool
@@ -75,6 +78,7 @@ func NewRouter(
 		kickCache:         kickCache,
 		traffic:           NewTrafficTracker(),
 		staticDir:         opts.StaticDir,
+		publicBaseURL:     strings.TrimRight(strings.TrimSpace(opts.PublicBaseURL), "/"),
 		allowedOrigin:     strings.TrimRight(strings.TrimSpace(opts.AllowedOrigin), "/"),
 		trustProxyHeaders: opts.TrustProxyHeaders,
 		siteContact:       strings.TrimSpace(opts.SiteContact),
@@ -147,6 +151,9 @@ func NewRouter(
 		api.With(s.requireAdminMiddleware).Post("/sync", s.handleTriggerSync)
 		api.With(s.requireAdminMiddleware).Get("/admin/stats", s.handleAdminStats)
 	})
+
+	r.Get("/robots.txt", s.handleRobotsTxt)
+	r.Get("/sitemap.xml", s.handleSitemapXML)
 
 	if opts.StaticDir != "" {
 		r.NotFound(s.handleSPA)
@@ -235,6 +242,75 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	s.authMgr.Logout(w, r)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) requestBaseURL(r *http.Request) string {
+	if s.publicBaseURL != "" {
+		return s.publicBaseURL
+	}
+	scheme := "http"
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
+func (s *Server) handleRobotsTxt(w http.ResponseWriter, r *http.Request) {
+	base := s.requestBaseURL(r)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write([]byte("User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: " + base + "/sitemap.xml\n"))
+}
+
+type sitemapURLSet struct {
+	XMLName xml.Name     `xml:"urlset"`
+	Xmlns   string       `xml:"xmlns,attr"`
+	URLs    []sitemapURL `xml:"url"`
+}
+
+type sitemapURL struct {
+	Loc        string `xml:"loc"`
+	LastMod    string `xml:"lastmod,omitempty"`
+	ChangeFreq string `xml:"changefreq,omitempty"`
+	Priority   string `xml:"priority,omitempty"`
+}
+
+func (s *Server) handleSitemapXML(w http.ResponseWriter, r *http.Request) {
+	base := s.requestBaseURL(r)
+	items, _, err := s.store.ListVODs(r.Context(), db.ListVODsParams{Limit: 500})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	urls := make([]sitemapURL, 0, len(items)+1)
+	urls = append(urls, sitemapURL{
+		Loc:        base + "/",
+		ChangeFreq: "hourly",
+		Priority:   "1.0",
+	})
+	for _, it := range items {
+		lastMod := ""
+		if !it.UpdatedAt.IsZero() {
+			lastMod = it.UpdatedAt.UTC().Format("2006-01-02")
+		} else if it.Date != "" {
+			lastMod = it.Date
+		}
+		urls = append(urls, sitemapURL{
+			Loc:        base + "/watch/" + url.PathEscape(it.ID),
+			LastMod:    lastMod,
+			ChangeFreq: "weekly",
+			Priority:   "0.7",
+		})
+	}
+
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=900")
+	_, _ = w.Write([]byte(xml.Header))
+	_ = xml.NewEncoder(w).Encode(sitemapURLSet{
+		Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9",
+		URLs:  urls,
+	})
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
