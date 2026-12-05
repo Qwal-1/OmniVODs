@@ -16,6 +16,7 @@ OmniVODs relies on and wouldn't exist without these projects:
 
 - **[polecat.me](https://polecat.me)** — powers the synchronized DGG chat replay via its daylogs API.
 - **[Last Week on Destiny (LWOD)](https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK)** — chapter timestamps, topics, and VOD archive sheets.
+- **[OmniBased](https://www.youtube.com/@OmniBased)** — YouTube VOD archive channel.
 
 ## Features
 
