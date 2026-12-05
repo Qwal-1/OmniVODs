@@ -15,6 +15,22 @@ const LS_MAX_LINES = 'omnivods:chat-max-lines';
 
 const MENTION_TOKEN_RE = /^([@(]*)([A-Za-z0-9_]{2,24})([,.:;!?)]*)$/;
 
+function messageMentionsHighlighted(
+  text: string,
+  highlightedLower: string[],
+  emotes?: Map<string, unknown>
+): boolean {
+  if (highlightedLower.length === 0) return false;
+  for (const tok of text.split(/\s+/)) {
+    if (!tok || emotes?.has(tok)) continue;
+    const m = MENTION_TOKEN_RE.exec(tok);
+    if (m && highlightedLower.includes(m[2].toLowerCase())) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function readStoredShowTimestamps(): boolean {
   try {
     const v = window.localStorage.getItem(LS_SHOW_TIMESTAMPS);
@@ -37,6 +53,42 @@ function readStoredMaxLines(): number {
   return DEFAULT_MAX_LINES;
 }
 
+interface BufferedMessage extends ChatMessage {
+  displayTs: number;
+}
+
+function buildSortedBuffer(map: Map<number, ChatMessage>): BufferedMessage[] {
+  const sorted = Array.from(map.values()).sort((a, b) => a.timestamp - b.timestamp || a.id - b.id);
+  const out: BufferedMessage[] = new Array(sorted.length);
+  let i = 0;
+  while (i < sorted.length) {
+    const ts = sorted[i].timestamp;
+    let j = i + 1;
+    while (j < sorted.length && sorted[j].timestamp === ts) {
+      j++;
+    }
+    const count = j - i;
+    const distribute = count > 1 && ts % 1000 === 0;
+    for (let k = 0; k < count; k++) {
+      out[i + k] = {
+        ...sorted[i + k],
+        displayTs: distribute ? ts + Math.floor((k * 1000) / count) : ts,
+      };
+    }
+    i = j;
+  }
+  return out;
+}
+
+function comboCountClass(count: number): string {
+  if (count >= 50) return 'text-xl font-black text-fuchsia-500 dark:text-fuchsia-400';
+  if (count >= 30) return 'text-lg font-extrabold text-red-500 dark:text-red-400';
+  if (count >= 20) return 'text-base font-extrabold text-orange-500 dark:text-orange-400';
+  if (count >= 10) return 'text-sm font-bold text-amber-500 dark:text-amber-300';
+  if (count >= 5) return 'text-[13px] font-bold text-amber-600 dark:text-amber-300';
+  return 'text-xs font-bold text-zinc-700 dark:text-zinc-200';
+}
+
 interface ChatReplayProps {
   vodId: string;
   vodDate?: string;
@@ -44,6 +96,7 @@ interface ChatReplayProps {
   startTimeSource: 'manual' | 'kick' | 'sheet' | 'none';
   manualOffsetSec: number;
   currentTimeSec: number;
+  isPlaying?: boolean;
   isAdmin?: boolean;
   onSeekToTime?: (vodSec: number) => void;
   onSaveSync: (payload: {
@@ -69,6 +122,7 @@ export function ChatReplay({
   startTimeSource,
   manualOffsetSec,
   currentTimeSec,
+  isPlaying = false,
   isAdmin = false,
   onSeekToTime,
   onSaveSync,
@@ -112,7 +166,8 @@ export function ChatReplay({
   const inflightChunksRef = useRef<Set<number>>(new Set());
   const failedUntilRef = useRef<Map<number, number>>(new Map());
   const msgMapRef = useRef<Map<number, ChatMessage>>(new Map());
-  const sortedMsgsRef = useRef<ChatMessage[]>([]);
+  const sortedMsgsRef = useRef<BufferedMessage[]>([]);
+  const lastEndIdxRef = useRef(-1);
 
   // Reset local buffer when switching VODs
   useEffect(() => {
@@ -187,6 +242,35 @@ export function ChatReplay({
   const playheadMs =
     effectiveStartMs !== undefined ? effectiveStartMs + Math.floor(currentTimeSec * 1000) : undefined;
 
+  // Sub-second smooth playhead interpolation so messages & combos arrive one-by-one between player ticks
+  const [smoothPlayheadMs, setSmoothPlayheadMs] = useState<number | undefined>(playheadMs);
+  const basePlayheadRef = useRef<{ ms: number | undefined; at: number }>({
+    ms: playheadMs,
+    at: performance.now(),
+  });
+
+  useEffect(() => {
+    basePlayheadRef.current = { ms: playheadMs, at: performance.now() };
+    setSmoothPlayheadMs(playheadMs);
+  }, [playheadMs]);
+
+  useEffect(() => {
+    if (!isPlaying || playheadMs === undefined) return;
+    const timer = window.setInterval(() => {
+      const base = basePlayheadRef.current;
+      if (base.ms === undefined) return;
+      const elapsed = Math.min(350, Math.floor(performance.now() - base.at));
+      const estMs = base.ms + elapsed;
+      const nextMsg = sortedMsgsRef.current[lastEndIdxRef.current + 1];
+      if (nextMsg && nextMsg.displayTs <= estMs) {
+        setSmoothPlayheadMs(estMs);
+      }
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, playheadMs !== undefined]);
+
+  const activePlayheadMs = smoothPlayheadMs ?? playheadMs;
+
   const ensureChunkLoaded = useCallback(async (chunkStartMs: number) => {
     if (loadedChunksRef.current.has(chunkStartMs) || inflightChunksRef.current.has(chunkStartMs)) {
       return;
@@ -203,9 +287,7 @@ export function ChatReplay({
       for (const m of res.messages) {
         msgMapRef.current.set(m.id, m);
       }
-      sortedMsgsRef.current = Array.from(msgMapRef.current.values()).sort(
-        (a, b) => a.timestamp - b.timestamp || a.id - b.id
-      );
+      sortedMsgsRef.current = buildSortedBuffer(msgMapRef.current);
       loadedChunksRef.current.add(chunkStartMs);
       failedUntilRef.current.delete(chunkStartMs);
       setBufferVersion((v) => v + 1);
@@ -275,25 +357,32 @@ export function ChatReplay({
     });
   }, []);
 
-  // Binary search up to playheadMs and slice last maxLines rendered items, collapsing emote combos
+  // Binary search up to activePlayheadMs and slice last maxLines rendered items, collapsing emote combos
   const visibleItems = useMemo<RenderedItem[]>(() => {
-    if (playheadMs === undefined) return [];
+    if (activePlayheadMs === undefined) {
+      lastEndIdxRef.current = -1;
+      return [];
+    }
     const all = sortedMsgsRef.current;
-    if (all.length === 0) return [];
+    if (all.length === 0) {
+      lastEndIdxRef.current = -1;
+      return [];
+    }
 
-    // Find upper bound (last index with timestamp <= playheadMs)
+    // Find upper bound (last index with displayTs <= activePlayheadMs)
     let lo = 0;
     let hi = all.length - 1;
     let endIdx = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (all[mid].timestamp <= playheadMs) {
+      if (all[mid].displayTs <= activePlayheadMs) {
         endIdx = mid;
         lo = mid + 1;
       } else {
         hi = mid - 1;
       }
     }
+    lastEndIdxRef.current = endIdx;
     if (endIdx < 0) return [];
 
     // Take a generous raw slice so combo collapsing still yields up to maxLines rendered items
@@ -328,7 +417,7 @@ export function ChatReplay({
       out.push({ kind: 'msg', key: String(msg.id), msg });
     }
     return out.length > maxLines ? out.slice(out.length - maxLines) : out;
-  }, [playheadMs, bufferVersion, assets, maxLines]);
+  }, [activePlayheadMs, bufferVersion, assets, maxLines]);
 
   // Re-enable auto-scroll whenever the player jumps to a different timestamp (seekbar drag, chapter jump, etc.)
   useEffect(() => {
@@ -881,7 +970,12 @@ export function ChatReplay({
                   ) : (
                     <span>{item.comboEmote}</span>
                   )}
-                  <span className="font-bold text-amber-600 dark:text-amber-300 text-xs">{item.comboCount}x</span>
+                  <span
+                    key={item.comboCount}
+                    className={`dgg-combo-pop inline-block leading-none ${comboCountClass(item.comboCount ?? 2)}`}
+                  >
+                    {item.comboCount}x
+                  </span>
                   <span className="text-[11px] text-zinc-500 uppercase tracking-wide">Combo</span>
                 </div>
               );
@@ -897,12 +991,16 @@ export function ChatReplay({
               ? highlightedLower.indexOf(msg.nick.toLowerCase())
               : -1;
             const isHighlighted = highlightIdx >= 0;
+            const mentionsHighlighted =
+              hasHighlight && !isHighlighted
+                ? messageMentionsHighlighted(msg.text, highlightedLower, assets?.emotes)
+                : false;
 
             const rowHighlightClass = isHighlighted
               ? highlightIdx === 0
                 ? 'bg-sky-500/15 border-l-2 border-sky-500 dark:border-sky-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
                 : 'bg-amber-500/15 border-l-2 border-amber-500 dark:border-amber-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
-              : hasHighlight
+              : hasHighlight && !mentionsHighlighted
                 ? 'opacity-35 hover:opacity-85 px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]'
                 : 'px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]';
 
@@ -1041,22 +1139,22 @@ function MessageText({
           const hasAt = prefix.includes('@');
           const canonical = knownNicks.get(lower);
 
-          if (hasAt || (name.length >= 3 && canonical !== undefined)) {
+          const hlIdx = highlightedLower.indexOf(lower);
+          if (hasAt || hlIdx >= 0 || (name.length >= 3 && canonical !== undefined)) {
             const targetNick = canonical ?? name;
-            const hlIdx = highlightedLower.indexOf(lower);
             const mentionClass =
               hlIdx === 0
-                ? 'text-sky-700 dark:text-sky-300 font-semibold underline decoration-sky-500/70 dark:decoration-sky-400/70'
+                ? 'px-1 py-px rounded bg-sky-500/20 dark:bg-sky-400/25 text-sky-700 dark:text-sky-200 font-semibold ring-1 ring-inset ring-sky-500/35 dark:ring-sky-400/40'
                 : hlIdx > 0
-                  ? 'text-amber-700 dark:text-amber-300 font-semibold underline decoration-amber-500/70 dark:decoration-amber-400/70'
-                  : 'hover:underline hover:text-sky-600 dark:hover:text-sky-300';
+                  ? 'px-1 py-px rounded bg-amber-500/20 dark:bg-amber-400/25 text-amber-700 dark:text-amber-200 font-semibold ring-1 ring-inset ring-amber-500/35 dark:ring-amber-400/40'
+                  : 'p-0 bg-transparent hover:underline hover:text-sky-600 dark:hover:text-sky-300';
             return (
               <Fragment key={i}>
                 {prefix}
                 <button
                   type="button"
                   onClick={() => onMentionClick(authorNick, targetNick)}
-                  className={`inline p-0 m-0 bg-transparent border-0 font-inherit cursor-pointer ${mentionClass}`}
+                  className={`inline m-0 border-0 font-inherit cursor-pointer ${mentionClass}`}
                   title={`Highlight conversation between ${authorNick} and ${targetNick}`}
                 >
                   {name}

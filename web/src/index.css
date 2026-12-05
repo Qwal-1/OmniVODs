@@ -74,3 +74,16 @@ html.dark .dgg-scroll::-webkit-scrollbar-thumb:hover {
   width: auto;
   margin-right: 3px;
 }
+
+@keyframes dgg-combo-pop {
+  0% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.dgg-combo-pop {
+  animation: dgg-combo-pop 140ms ease-out;
+}

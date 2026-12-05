@@ -531,6 +531,7 @@ export function WatchPage() {
                 startTimeSource={vod.startTimeSource}
                 manualOffsetSec={vod.manualOffsetSec}
                 currentTimeSec={currentTimeSec}
+                isPlaying={isPlaying}
                 isAdmin={Boolean(user?.isAdmin) && !isCustomVod}
                 onSeekToTime={handleSeek}
                 onSaveSync={handleSaveSync}
