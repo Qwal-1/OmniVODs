@@ -187,7 +187,7 @@ export const api = {
     });
   },
 
-  updateVODProgress(id: string, watchedSec: number) {
+  updateVODProgress(id: string, watchedSec: number): Promise<boolean> {
     return fetch(`/api/vods/${encodeURIComponent(id)}/progress`, {
       method: 'PATCH',
       credentials: 'same-origin',
@@ -196,7 +196,9 @@ export const api = {
       body: JSON.stringify({
         watchedSec: Math.floor(watchedSec),
       }),
-    }).catch(() => undefined);
+    })
+      .then((res) => res.ok)
+      .catch(() => false);
   },
 
   resolveCustomVOD(payload: { url: string; startMs?: number }) {

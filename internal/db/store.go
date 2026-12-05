@@ -1020,16 +1020,18 @@ func (s *PostgresStore) SaveChatMessages(ctx context.Context, windowKey string, 
 		}
 	}
 
-	_, err = tx.Exec(ctx, `
-		INSERT INTO chat_cache_windows (window_key, start_ms, end_ms, complete, message_count, fetched_at)
-		VALUES ($1,$2,$3,TRUE,$4,NOW())
-		ON CONFLICT (window_key) DO UPDATE SET
-			complete = TRUE,
-			message_count = EXCLUDED.message_count,
-			fetched_at = NOW()
-	`, windowKey, startMs, endMs, len(msgs))
-	if err != nil {
-		return err
+	if windowKey != "" {
+		_, err = tx.Exec(ctx, `
+			INSERT INTO chat_cache_windows (window_key, start_ms, end_ms, complete, message_count, fetched_at)
+			VALUES ($1,$2,$3,TRUE,$4,NOW())
+			ON CONFLICT (window_key) DO UPDATE SET
+				complete = TRUE,
+				message_count = EXCLUDED.message_count,
+				fetched_at = NOW()
+		`, windowKey, startMs, endMs, len(msgs))
+		if err != nil {
+			return err
+		}
 	}
 
 	return tx.Commit(ctx)

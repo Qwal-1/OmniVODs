@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BarChart3, ChevronDown, Clock, ExternalLink, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv } from 'lucide-react';
+import { BarChart3, ChevronDown, Clock, ExternalLink, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv, X } from 'lucide-react';
 import { api, type VODDetail, type VODListItem } from '../api/client';
 import { AdminStatsModal } from '../components/AdminStatsModal';
 import { AuthMenu } from '../components/AuthMenu';
@@ -20,12 +20,15 @@ export function HomePage() {
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const requestIdRef = useRef(0);
   const [syncingTarget, setSyncingTarget] = useState<string | null>(null);
   const [syncMenuOpen, setSyncMenuOpen] = useState(false);
   const syncMenuRef = useRef<HTMLDivElement | null>(null);
   const [syncToast, setSyncToast] = useState<string | null>(null);
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!syncMenuOpen) return;
@@ -45,14 +48,35 @@ export function HomePage() {
     };
   }, [syncMenuOpen]);
 
-  const loadVODs = async (q = query) => {
-    setLoading(true);
+  const loadVODs = async (q = query, offset = 0, append = false) => {
+    const reqId = ++requestIdRef.current;
+    if (append) {
+      setLoadingMore(true);
+    } else {
+      setLoadingMore(false);
+      setLoading(true);
+    }
     try {
-      const res = await api.listVODs({ q, limit: 60 });
-      setItems(user ? res.items : localStore.applyGuestProgressToList(res.items));
+      const res = await api.listVODs({ q, limit: 60, offset });
+      if (reqId !== requestIdRef.current) return;
+      const nextItems = user ? res.items : localStore.applyGuestProgressToList(res.items);
+      if (append) {
+        setItems((prev) => {
+          const seen = new Set(prev.map((v) => v.id));
+          return [...prev, ...nextItems.filter((v) => !seen.has(v.id))];
+        });
+      } else {
+        setItems(nextItems);
+      }
       setTotal(res.total);
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        if (append) {
+          setLoadingMore(false);
+        } else {
+          setLoading(false);
+        }
+      }
     }
   };
 
@@ -98,7 +122,11 @@ export function HomePage() {
     <div className="min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb]">
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#111216]/95 backdrop-blur border-b border-zinc-200 dark:border-zinc-800/90">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <Link to="/" className="flex items-center gap-2.5 group">
+          <Link
+            to="/"
+            onClick={() => setQuery('')}
+            className="flex items-center gap-2.5 group"
+          >
             <OmniVodsLogo className="w-8 h-8 shrink-0 transition-transform duration-200 group-hover:scale-105" />
             <div className="flex flex-col leading-none">
               <span className="font-bold text-lg tracking-tight text-zinc-900 dark:text-white">
@@ -111,14 +139,29 @@ export function HomePage() {
           </Link>
 
           <div className="order-3 basis-full max-w-none md:order-none md:basis-auto md:flex-1 md:max-w-xl relative">
-            <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              ref={searchInputRef}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search VOD titles, topics, guests, chapters..."
-              className="w-full bg-zinc-100 dark:bg-[#181a20] border border-zinc-300 dark:border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+              className="w-full bg-zinc-100 dark:bg-[#181a20] border border-zinc-300 dark:border-zinc-800 rounded-lg pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  searchInputRef.current?.focus();
+                }}
+                aria-label="Clear search"
+                title="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 cursor-pointer transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -313,6 +356,21 @@ export function HomePage() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {!loading && items.length > 0 && items.length < total && (
+          <div className="mt-6 flex justify-center">
+            <button
+              type="button"
+              onClick={() => void loadVODs(query, items.length, true)}
+              disabled={loadingMore}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700/80 text-xs font-medium text-zinc-800 dark:text-zinc-200 shadow-sm dark:shadow-none disabled:opacity-60 cursor-pointer transition-colors"
+            >
+              {loadingMore
+                ? 'Loading...'
+                : `Load more VODs (${items.length} of ${total})`}
+            </button>
           </div>
         )}
       </main>

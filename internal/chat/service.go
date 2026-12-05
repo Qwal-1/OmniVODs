@@ -9,22 +9,27 @@ import (
 	"github.com/Qwal-1/omnivods/internal/db"
 )
 
-const cacheBucketMs = int64(60 * time.Minute / time.Millisecond)
+const (
+	cacheBucketMs           = int64(60 * time.Minute / time.Millisecond)
+	liveBucketRefreshWindow = 30 * time.Second
+)
 
 // Service coordinates cached PostgreSQL reads with the plug-and-play Provider.
 type Service struct {
 	store    db.Store
 	provider Provider
 
-	locksMu sync.Mutex
-	locks   map[string]*sync.Mutex
+	locksMu       sync.Mutex
+	locks         map[string]*sync.Mutex
+	recentFetched map[string]time.Time
 }
 
 func NewService(store db.Store, provider Provider) *Service {
 	return &Service{
-		store:    store,
-		provider: provider,
-		locks:    make(map[string]*sync.Mutex),
+		store:         store,
+		provider:      provider,
+		locks:         make(map[string]*sync.Mutex),
+		recentFetched: make(map[string]time.Time),
 	}
 }
 
@@ -101,18 +106,56 @@ func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) er
 		return nil
 	}
 
+	isRecent := bEnd > time.Now().UTC().Add(-2*time.Minute).UnixMilli()
+	if isRecent && s.wasRecentlyFetched(key) {
+		return nil
+	}
+
 	msgs, err := s.provider.FetchRange(ctx, bStart, bEnd)
 	if err != nil {
 		return err
 	}
 
-	// For recent/in-progress buckets, skip marking permanently complete in cache
-	// and fall back to a direct fetch below.
-	if bEnd > time.Now().UTC().Add(-2*time.Minute).UnixMilli() {
+	// For recent/in-progress buckets, persist messages into PostgreSQL so replay and
+	// search return them immediately, but pass an empty windowKey so the bucket stays
+	// eligible for refresh once more messages arrive (throttled by liveBucketRefreshWindow).
+	if isRecent {
+		if err := s.store.SaveChatMessages(ctx, "", bStart, bEnd, msgs); err != nil {
+			return err
+		}
+		s.markRecentlyFetched(key)
 		return nil
 	}
 
+	s.clearRecentlyFetched(key)
 	return s.store.SaveChatMessages(ctx, key, bStart, bEnd, msgs)
+}
+
+func (s *Service) wasRecentlyFetched(key string) bool {
+	s.locksMu.Lock()
+	defer s.locksMu.Unlock()
+	ts, ok := s.recentFetched[key]
+	return ok && time.Since(ts) < liveBucketRefreshWindow
+}
+
+func (s *Service) markRecentlyFetched(key string) {
+	s.locksMu.Lock()
+	defer s.locksMu.Unlock()
+	now := time.Now()
+	s.recentFetched[key] = now
+	if len(s.recentFetched) > 256 {
+		for k, ts := range s.recentFetched {
+			if now.Sub(ts) >= liveBucketRefreshWindow {
+				delete(s.recentFetched, k)
+			}
+		}
+	}
+}
+
+func (s *Service) clearRecentlyFetched(key string) {
+	s.locksMu.Lock()
+	defer s.locksMu.Unlock()
+	delete(s.recentFetched, key)
 }
 
 func (s *Service) bucketLock(key string) *sync.Mutex {

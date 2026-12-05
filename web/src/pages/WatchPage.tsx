@@ -60,10 +60,12 @@ export function WatchPage() {
 
   useEffect(() => {
     if (!id) return;
+    let cancelled = false;
     setLoading(true);
     setError(null);
 
     const applyDetail = (rawDetail: VODDetail) => {
+      if (cancelled) return;
       const detail = !isCustomVod && !user ? localStore.applyGuestStateToDetail(rawDetail) : rawDetail;
       setVod(detail);
       durationRef.current = detail.durationSec || 0;
@@ -96,16 +98,30 @@ export function WatchPage() {
           startMs: parsedStartMs && Number.isFinite(parsedStartMs) ? parsedStartMs : undefined,
         })
         .then(applyDetail)
-        .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load custom URL'))
-        .finally(() => setLoading(false));
-      return;
+        .catch((e) => {
+          if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load custom URL');
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
 
     api
       .getVOD(id)
       .then(applyDetail)
-      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load VOD'))
-      .finally(() => setLoading(false));
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load VOD');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [id, isCustomVod, customUrl, customStartMsRaw, location.state, hasExplicitTime, querySec, user?.id, progressVersion]);
 
   // Update browser tab title to match the current VOD
@@ -131,11 +147,18 @@ export function WatchPage() {
         return;
       }
       lastSaveTimeRef.current = now;
-      lastSavedSecRef.current = sec;
-      dirtyProgressRef.current = false;
       if (user) {
-        void api.updateVODProgress(vod.id, sec);
+        const vodId = vod.id;
+        void api.updateVODProgress(vodId, sec).then((ok) => {
+          if (!ok) return;
+          lastSavedSecRef.current = sec;
+          if (Math.abs(latestSecRef.current - sec) < 1) {
+            dirtyProgressRef.current = false;
+          }
+        });
       } else {
+        lastSavedSecRef.current = sec;
+        dirtyProgressRef.current = false;
         localStore.setProgress(vod.id, sec);
       }
     },
@@ -147,17 +170,24 @@ export function WatchPage() {
   useEffect(() => {
     if (!vod || isCustomVod) return;
     const onHide = () => {
+      const targetSec = latestSecRef.current;
       if (
         dirtyProgressRef.current &&
-        latestSecRef.current >= 3 &&
-        Math.abs(latestSecRef.current - lastSavedSecRef.current) >= 1
+        targetSec >= 3 &&
+        Math.abs(targetSec - lastSavedSecRef.current) >= 1
       ) {
-        dirtyProgressRef.current = false;
-        lastSavedSecRef.current = latestSecRef.current;
         if (user) {
-          void api.updateVODProgress(vod.id, latestSecRef.current);
+          void api.updateVODProgress(vod.id, targetSec).then((ok) => {
+            if (!ok) return;
+            lastSavedSecRef.current = targetSec;
+            if (Math.abs(latestSecRef.current - targetSec) < 1) {
+              dirtyProgressRef.current = false;
+            }
+          });
         } else {
-          localStore.setProgress(vod.id, latestSecRef.current);
+          dirtyProgressRef.current = false;
+          lastSavedSecRef.current = targetSec;
+          localStore.setProgress(vod.id, targetSec);
         }
       }
     };
