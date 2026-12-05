@@ -16,6 +16,16 @@ interface UseMediaSessionOptions {
   onSeek: (seconds: number) => void;
 }
 
+interface ChapterInformationInit {
+  title: string;
+  startTime: number;
+  artwork?: MediaImage[];
+}
+
+type ExtendedMediaMetadataInit = MediaMetadataInit & {
+  chapterInfo?: ChapterInformationInit[];
+};
+
 const DEFAULT_SEEK_OFFSET_SEC = 10;
 
 function formatChapterLabel(chapter: Chapter | null): string {
@@ -57,6 +67,17 @@ export function useMediaSession({
   );
   const activeChapter = activeChapterIdx >= 0 ? chapters[activeChapterIdx] : null;
   const activeChapterLabel = formatChapterLabel(activeChapter);
+
+  const chapterInfo = useMemo<ChapterInformationInit[]>(() => {
+    if (chapters.length === 0) return [];
+    return [...chapters]
+      .filter((ch) => Number.isFinite(ch.startSec) && ch.startSec >= 0)
+      .sort((a, b) => a.startSec - b.startSec)
+      .map((ch) => ({
+        title: formatChapterLabel(ch) || 'Chapter',
+        startTime: ch.startSec,
+      }));
+  }, [chapters]);
 
   const stateRef = useRef({
     currentTimeSec,
@@ -101,17 +122,25 @@ export function useMediaSession({
       );
     }
 
+    const baseMetadata: ExtendedMediaMetadataInit = {
+      title,
+      artist,
+      album,
+      artwork,
+    };
+
     try {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title,
-        artist,
-        album,
-        artwork,
-      });
+      navigator.mediaSession.metadata = new MediaMetadata(
+        chapterInfo.length > 0 ? { ...baseMetadata, chapterInfo } : baseMetadata
+      );
     } catch {
-      // Ignore metadata errors on restricted browsers
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata(baseMetadata);
+      } catch {
+        // Ignore metadata errors on restricted browsers
+      }
     }
-  }, [title, date, thumbnailUrl, activeChapterLabel]);
+  }, [title, date, thumbnailUrl, activeChapterLabel, chapterInfo]);
 
   // Keep playbackState in sync
   useEffect(() => {
