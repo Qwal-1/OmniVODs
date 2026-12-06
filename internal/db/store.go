@@ -55,6 +55,8 @@ type Store interface {
 	PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error)
 
 	GetAdminStats(ctx context.Context) (AdminDBStats, error)
+	FlushTrafficDelta(ctx context.Context, delta TrafficDelta) error
+	GetOrCreateVisitorSalt(ctx context.Context) ([]byte, error)
 }
 
 type PostgresStore struct {
@@ -624,6 +626,28 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 			for i := range items {
 				items[i].MatchedChapters = byVOD[items[i].ID]
 			}
+		}
+	}
+
+	// Attach admin-only all-time view counts from vod_stats.
+	if params.IncludeStats && len(vodIDs) > 0 {
+		viewsByVOD := make(map[string]int64, len(vodIDs))
+		vRows, err := s.pool.Query(ctx, `
+			SELECT vod_id, views FROM vod_stats WHERE vod_id = ANY($1)
+		`, vodIDs)
+		if err == nil {
+			defer vRows.Close()
+			for vRows.Next() {
+				var vid string
+				var views int64
+				if err := vRows.Scan(&vid, &views); err == nil {
+					viewsByVOD[vid] = views
+				}
+			}
+		}
+		for i := range items {
+			cnt := viewsByVOD[items[i].ID]
+			items[i].ViewCount = &cnt
 		}
 	}
 

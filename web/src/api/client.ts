@@ -48,6 +48,7 @@ export interface VODListItem extends VOD {
   matchedChapters?: Chapter[];
   linkedKick?: KickVOD;
   isLive?: boolean;
+  viewCount?: number;
 }
 
 export interface VODDetail extends VOD {
@@ -55,6 +56,7 @@ export interface VODDetail extends VOD {
   chapters: Chapter[];
   linkedKick?: KickVOD;
   isLive?: boolean;
+  viewCount?: number;
 }
 
 export interface AuthUser {
@@ -88,18 +90,54 @@ export interface AdminStatsResponse {
     totalUsers: number;
     newUsers24h: number;
     newUsers7d: number;
+    newUsers30d: number;
     activeSessions15m: number;
     activeSessions24h: number;
+    activeSessions7d: number;
+    activeSessions30d: number;
     oauthByProvider: Record<string, number>;
     watchedUsers24h: number;
+    watchedUsers7d: number;
+    watchedUsers30d: number;
     totalWatchRecords: number;
     totalHoursWatched: number;
     topVods7d: { vodId: string; title: string; date: string; watchers: number }[];
+    topVodsAllTime: { vodId: string; title: string; date: string; watchers: number }[];
+    allTimeTraffic: {
+      daysTracked: number;
+      uniqueVisitorsAllTime: number;
+      uniqueWatchersAllTime: number;
+      returningVisitors: number;
+      uniqueVisitors7d: number;
+      uniqueVisitors30d: number;
+      uniqueVisitors: number;
+      uniqueWatchers: number;
+      vodViews: number;
+      totalRequests: number;
+      chatRequests: number;
+      kickRequests: number;
+      searchRequests: number;
+    };
+    dailyStats: {
+      day: string;
+      uniqueVisitors: number;
+      uniqueWatchers: number;
+      vodViews: number;
+      newUsers: number;
+      totalRequests: number;
+      chatRequests: number;
+      kickRequests: number;
+      searchRequests: number;
+    }[];
     totalVods: number;
     youtubeVods: number;
     kickVods: number;
+    vodsWithChapters: number;
+    totalLibraryHours: number;
     totalChapters: number;
     cachedChatMessages: number;
+    dbSizeBytes: number;
+    chatTableSizeBytes: number;
   };
   generatedAt: string;
 }

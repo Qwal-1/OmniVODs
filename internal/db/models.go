@@ -120,6 +120,7 @@ type VODListItem struct {
 	MatchedChapters []Chapter `json:"matchedChapters,omitempty"`
 	LinkedKick      *KickVOD  `json:"linkedKick,omitempty"`
 	IsLive          bool      `json:"isLive,omitempty"`
+	ViewCount       *int64    `json:"viewCount,omitempty"`
 }
 
 type VODDetail struct {
@@ -133,11 +134,12 @@ type VODDetail struct {
 }
 
 type ListVODsParams struct {
-	Query  string
-	Source string
-	UserID string
-	Limit  int
-	Offset int
+	Query        string
+	Source       string
+	UserID       string
+	IncludeStats bool
+	Limit        int
+	Offset       int
 }
 
 type SyncOverride struct {

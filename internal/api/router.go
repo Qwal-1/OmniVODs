@@ -86,6 +86,7 @@ func NewRouter(
 		siteContact:       strings.TrimSpace(opts.SiteContact),
 		siteContactURL:    strings.TrimSpace(opts.SiteContactURL),
 	}
+	s.traffic.StartFlusher(store)
 
 	readRL := NewRateLimiter(120, 40, opts.TrustProxyHeaders)
 	chatRL := NewRateLimiter(60, 20, opts.TrustProxyHeaders)
@@ -331,16 +332,19 @@ func (s *Server) handleListVODs(w http.ResponseWriter, r *http.Request) {
 	offset, _ := strconv.Atoi(q.Get("offset"))
 
 	userID := ""
+	isAdmin := false
 	if u := auth.UserFromContext(r.Context()); u != nil {
 		userID = u.ID
+		isAdmin = u.IsAdmin
 	}
 
 	items, total, err := s.store.ListVODs(r.Context(), db.ListVODsParams{
-		Query:  q.Get("q"),
-		Source: q.Get("source"),
-		UserID: userID,
-		Limit:  limit,
-		Offset: offset,
+		Query:        q.Get("q"),
+		Source:       q.Get("source"),
+		UserID:       userID,
+		IncludeStats: isAdmin,
+		Limit:        limit,
+		Offset:       offset,
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())

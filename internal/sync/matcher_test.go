@@ -125,6 +125,12 @@ func (m *syncMemStore) Ping(ctx context.Context) error { return nil }
 func (m *syncMemStore) GetAdminStats(ctx context.Context) (db.AdminDBStats, error) {
 	return db.AdminDBStats{OAuthByProvider: map[string]int{}, TopVODs7d: []db.TopVODStat{}}, nil
 }
+func (m *syncMemStore) FlushTrafficDelta(ctx context.Context, delta db.TrafficDelta) error {
+	return nil
+}
+func (m *syncMemStore) GetOrCreateVisitorSalt(ctx context.Context) ([]byte, error) {
+	return make([]byte, 16), nil
+}
 func (m *syncMemStore) Close()                         {}
 func (m *syncMemStore) UpsertVODWithChapters(ctx context.Context, v db.VOD, ch []db.Chapter) error {
 	if existing, ok := m.vods[v.ID]; ok {

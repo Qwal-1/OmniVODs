@@ -1,13 +1,18 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"hash/fnv"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Qwal-1/omnivods/internal/db"
 )
 
 type LiveVODStat struct {
@@ -29,8 +34,9 @@ type LiveTrafficStats struct {
 	WatchingNowVOD []LiveVODStat `json:"watchingNowVods"`
 }
 
-// TrafficTracker keeps lightweight, privacy-preserving in-memory traffic stats
-// (hashed IPs only, bounded memory with periodic pruning).
+// TrafficTracker keeps lightweight, privacy-preserving in-memory live traffic stats
+// (salted hashed IPs only) and periodically flushes aggregated daily & VOD view deltas
+// to Postgres so overall/historical stats persist across restarts and deploys.
 type TrafficTracker struct {
 	mu            sync.Mutex
 	salt          [16]byte
@@ -42,18 +48,142 @@ type TrafficTracker struct {
 	totalRequests int64
 	chatRequests  int64
 	kickRequests  int64
+
+	// Per-UTC-day persistent delta accumulators (flushed to Postgres every 60s).
+	currentDay        string
+	dayVisitors       map[uint64]struct{}
+	dayWatchers       map[uint64]struct{}
+	vodViewDedup      map[string]map[uint64]time.Time // 30m dedup per (vodID, ipHash)
+	pendingDay        string
+	pendingVisitors   int
+	pendingWatchers   int
+	pendingVODViews   int
+	pendingRequests   int64
+	pendingChatReqs   int64
+	pendingKickReqs   int64
+	pendingSearchReqs int64
+	pendingByVOD      map[string]int
+	pendingHashes     map[int64]bool
 }
 
 func NewTrafficTracker() *TrafficTracker {
+	now := time.Now().UTC()
+	day := now.Format("2006-01-02")
 	t := &TrafficTracker{
-		startedAt:    time.Now(),
-		lastSweep:    time.Now(),
-		seenAll:      map[uint64]time.Time{},
-		seenWatching: map[uint64]time.Time{},
-		vodViewers:   map[string]map[uint64]time.Time{},
+		startedAt:     now,
+		lastSweep:     now,
+		seenAll:       map[uint64]time.Time{},
+		seenWatching:  map[uint64]time.Time{},
+		vodViewers:    map[string]map[uint64]time.Time{},
+		currentDay:    day,
+		dayVisitors:   map[uint64]struct{}{},
+		dayWatchers:   map[uint64]struct{}{},
+		vodViewDedup:  map[string]map[uint64]time.Time{},
+		pendingDay:    day,
+		pendingByVOD:  map[string]int{},
+		pendingHashes: map[int64]bool{},
 	}
 	_, _ = rand.Read(t.salt[:])
 	return t
+}
+
+func (t *TrafficTracker) StartFlusher(store db.Store) {
+	if store == nil {
+		return
+	}
+	// Load persistent site salt so all-time unique visitor hashes remain consistent across restarts.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if salt, err := store.GetOrCreateVisitorSalt(ctx); err == nil && len(salt) == 16 {
+		t.mu.Lock()
+		copy(t.salt[:], salt)
+		t.mu.Unlock()
+	}
+	cancel()
+
+	go func() {
+		ticker := time.NewTicker(60 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if err := t.FlushToStore(ctx, store); err != nil {
+				slog.Warn("traffic stats flush failed", "err", err)
+			}
+			cancel()
+		}
+	}()
+}
+
+func (t *TrafficTracker) FlushToStore(ctx context.Context, store db.Store) error {
+	if store == nil {
+		return nil
+	}
+	delta := t.takeDelta()
+	if delta.Day == "" {
+		return nil
+	}
+	if err := store.FlushTrafficDelta(ctx, delta); err != nil {
+		// Re-merge delta on failure so counts aren't lost on transient DB hiccups.
+		t.restoreDelta(delta)
+		return err
+	}
+	return nil
+}
+
+func (t *TrafficTracker) takeDelta() db.TrafficDelta {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	hasData := t.pendingVisitors > 0 || t.pendingWatchers > 0 || t.pendingVODViews > 0 ||
+		t.pendingRequests > 0 || t.pendingChatReqs > 0 || t.pendingKickReqs > 0 ||
+		t.pendingSearchReqs > 0 || len(t.pendingByVOD) > 0 || len(t.pendingHashes) > 0
+	if !hasData {
+		return db.TrafficDelta{}
+	}
+
+	d := db.TrafficDelta{
+		Day:            t.pendingDay,
+		UniqueVisitors: t.pendingVisitors,
+		UniqueWatchers: t.pendingWatchers,
+		VODViews:       t.pendingVODViews,
+		TotalRequests:  t.pendingRequests,
+		ChatRequests:   t.pendingChatReqs,
+		KickRequests:   t.pendingKickReqs,
+		SearchRequests: t.pendingSearchReqs,
+		VODViewCounts:  t.pendingByVOD,
+		VisitorHashes:  t.pendingHashes,
+	}
+	t.pendingDay = t.currentDay
+	t.pendingVisitors = 0
+	t.pendingWatchers = 0
+	t.pendingVODViews = 0
+	t.pendingRequests = 0
+	t.pendingChatReqs = 0
+	t.pendingKickReqs = 0
+	t.pendingSearchReqs = 0
+	t.pendingByVOD = map[string]int{}
+	t.pendingHashes = map[int64]bool{}
+	return d
+}
+
+func (t *TrafficTracker) restoreDelta(d db.TrafficDelta) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.pendingDay == "" || t.pendingDay == d.Day {
+		t.pendingDay = d.Day
+		t.pendingVisitors += d.UniqueVisitors
+		t.pendingWatchers += d.UniqueWatchers
+		t.pendingVODViews += d.VODViews
+		t.pendingRequests += d.TotalRequests
+		t.pendingChatReqs += d.ChatRequests
+		t.pendingKickReqs += d.KickRequests
+		t.pendingSearchReqs += d.SearchRequests
+		for k, v := range d.VODViewCounts {
+			t.pendingByVOD[k] += v
+		}
+		for h, w := range d.VisitorHashes {
+			t.pendingHashes[h] = t.pendingHashes[h] || w
+		}
+	}
 }
 
 func (t *TrafficTracker) hashIP(ip string) uint64 {
@@ -63,32 +193,67 @@ func (t *TrafficTracker) hashIP(ip string) uint64 {
 	return h.Sum64()
 }
 
-func (t *TrafficTracker) Record(ip string, path string) {
+func (t *TrafficTracker) Record(ip string, path string, rawQuery string) {
 	if ip == "" {
 		return
 	}
 	// Ignore health checks and admin endpoints so probes/dashboard don't inflate user counts.
-	if path == "/api/health" || strings.HasPrefix(path, "/api/admin/") {
+	if path == "/api/health" || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/sync") {
 		return
 	}
 
-	now := time.Now()
+	now := time.Now().UTC()
+	today := now.Format("2006-01-02")
 	key := t.hashIP(ip)
 
 	isChat := strings.HasPrefix(path, "/api/chat")
 	isKick := strings.HasPrefix(path, "/api/kick/")
-	vodID := extractWatchedVODID(path)
+	isSearch := path == "/api/vods" && strings.Contains(rawQuery, "q=") && !strings.HasSuffix(rawQuery, "q=")
+	vodID, isVODOpen := extractWatchedVODID(path)
 	isWatching := isChat || isKick || vodID != ""
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	if today != t.currentDay {
+		t.currentDay = today
+		t.dayVisitors = map[uint64]struct{}{}
+		t.dayWatchers = map[uint64]struct{}{}
+		if t.pendingRequests == 0 && t.pendingVisitors == 0 && len(t.pendingByVOD) == 0 {
+			t.pendingDay = today
+		}
+	}
+
 	t.totalRequests++
+	t.pendingRequests++
 	if isChat {
 		t.chatRequests++
+		t.pendingChatReqs++
 	}
 	if isKick {
 		t.kickRequests++
+		t.pendingKickReqs++
+	}
+	if isSearch {
+		t.pendingSearchReqs++
+	}
+
+	if _, seenToday := t.dayVisitors[key]; !seenToday {
+		if len(t.dayVisitors) < 50000 {
+			t.dayVisitors[key] = struct{}{}
+		}
+		t.pendingVisitors++
+	}
+	if len(t.pendingHashes) < 20000 {
+		t.pendingHashes[int64(key)] = t.pendingHashes[int64(key)] || isWatching
+	}
+	if isWatching {
+		if _, watchedToday := t.dayWatchers[key]; !watchedToday {
+			if len(t.dayWatchers) < 50000 {
+				t.dayWatchers[key] = struct{}{}
+			}
+			t.pendingWatchers++
+		}
 	}
 
 	if _, exists := t.seenAll[key]; !exists && len(t.seenAll) >= 20000 {
@@ -114,6 +279,19 @@ func (t *TrafficTracker) Record(ip string, path string) {
 			t.vodViewers[vodID] = viewers
 		}
 		viewers[key] = now
+
+		if isVODOpen {
+			dedup, ok := t.vodViewDedup[vodID]
+			if !ok {
+				dedup = map[uint64]time.Time{}
+				t.vodViewDedup[vodID] = dedup
+			}
+			if last, seen := dedup[key]; !seen || now.Sub(last) > 30*time.Minute {
+				dedup[key] = now
+				t.pendingVODViews++
+				t.pendingByVOD[vodID]++
+			}
+		}
 	}
 
 	if now.Sub(t.lastSweep) > 5*time.Minute {
@@ -123,6 +301,7 @@ func (t *TrafficTracker) Record(ip string, path string) {
 
 func (t *TrafficTracker) sweepLocked(now time.Time) {
 	cutoff24h := now.Add(-24 * time.Hour)
+	cutoff30m := now.Add(-30 * time.Minute)
 	cutoff10m := now.Add(-10 * time.Minute)
 
 	for k, ts := range t.seenAll {
@@ -145,11 +324,21 @@ func (t *TrafficTracker) sweepLocked(now time.Time) {
 			delete(t.vodViewers, vodID)
 		}
 	}
+	for vodID, dedup := range t.vodViewDedup {
+		for k, ts := range dedup {
+			if ts.Before(cutoff30m) {
+				delete(dedup, k)
+			}
+		}
+		if len(dedup) == 0 {
+			delete(t.vodViewDedup, vodID)
+		}
+	}
 	t.lastSweep = now
 }
 
 func (t *TrafficTracker) Snapshot() LiveTrafficStats {
-	now := time.Now()
+	now := time.Now().UTC()
 	cutoff5m := now.Add(-5 * time.Minute)
 	cutoff10m := now.Add(-10 * time.Minute)
 	cutoff1h := now.Add(-1 * time.Hour)
@@ -217,30 +406,37 @@ func (t *TrafficTracker) Snapshot() LiveTrafficStats {
 	}
 }
 
-// extractWatchedVODID extracts the VOD ID from /api/vods/{id} or /api/vods/{id}/progress.
-func extractWatchedVODID(path string) string {
+// extractWatchedVODID extracts the URL-decoded VOD ID from /api/vods/{id} or /api/vods/{id}/progress.
+// Returns (vodID, isInitialOpen) where isInitialOpen is true for GET /api/vods/{id}.
+func extractWatchedVODID(path string) (string, bool) {
 	if !strings.HasPrefix(path, "/api/vods/") {
-		return ""
+		return "", false
 	}
 	rest := strings.TrimPrefix(path, "/api/vods/")
 	if rest == "" || rest == "custom" {
-		return ""
+		return "", false
 	}
 	parts := strings.Split(rest, "/")
+	decode := func(raw string) string {
+		if u, err := url.PathUnescape(raw); err == nil && u != "" {
+			return u
+		}
+		return raw
+	}
 	if len(parts) == 1 && parts[0] != "" {
-		return parts[0]
+		return decode(parts[0]), true
 	}
 	if len(parts) == 2 && parts[0] != "" && parts[1] == "progress" {
-		return parts[0]
+		return decode(parts[0]), false
 	}
-	return ""
+	return "", false
 }
 
 func (s *Server) trafficMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.traffic != nil {
 			ip := clientIP(r, s.trustProxyHeaders)
-			s.traffic.Record(ip, r.URL.Path)
+			s.traffic.Record(ip, r.URL.Path, r.URL.RawQuery)
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -248,6 +444,10 @@ func (s *Server) trafficMiddleware(next http.Handler) http.Handler {
 
 func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if s.traffic != nil {
+		// Flush pending deltas so the dashboard immediately reflects the latest views & traffic.
+		_ = s.traffic.FlushToStore(r.Context(), s.store)
+	}
 	dbStats, err := s.store.GetAdminStats(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())

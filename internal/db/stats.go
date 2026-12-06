@@ -2,76 +2,361 @@ package db
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"math"
+	"time"
 )
 
 type TopVODStat struct {
 	VODID    string `json:"vodId"`
 	Title    string `json:"title"`
 	Date     string `json:"date"`
-	Watchers int    `json:"watchers"`
+	Watchers int64  `json:"watchers"`
+}
+
+type DailyStat struct {
+	Day            string `json:"day"`
+	UniqueVisitors int    `json:"uniqueVisitors"`
+	UniqueWatchers int    `json:"uniqueWatchers"`
+	VODViews       int    `json:"vodViews"`
+	NewUsers       int    `json:"newUsers"`
+	TotalRequests  int64  `json:"totalRequests"`
+	ChatRequests   int64  `json:"chatRequests"`
+	KickRequests   int64  `json:"kickRequests"`
+	SearchRequests int64  `json:"searchRequests"`
+}
+
+type AllTimeTrafficStats struct {
+	DaysTracked           int   `json:"daysTracked"`
+	UniqueVisitorsAllTime int64 `json:"uniqueVisitorsAllTime"`
+	UniqueWatchersAllTime int64 `json:"uniqueWatchersAllTime"`
+	ReturningVisitors     int64 `json:"returningVisitors"`
+	UniqueVisitors7d      int64 `json:"uniqueVisitors7d"`
+	UniqueVisitors30d     int64 `json:"uniqueVisitors30d"`
+	UniqueVisitors        int64 `json:"uniqueVisitors"`
+	UniqueWatchers        int64 `json:"uniqueWatchers"`
+	VODViews              int64 `json:"vodViews"`
+	TotalRequests         int64 `json:"totalRequests"`
+	ChatRequests          int64 `json:"chatRequests"`
+	KickRequests          int64 `json:"kickRequests"`
+	SearchRequests        int64 `json:"searchRequests"`
+}
+
+type TrafficDelta struct {
+	Day            string
+	UniqueVisitors int
+	UniqueWatchers int
+	VODViews       int
+	TotalRequests  int64
+	ChatRequests   int64
+	KickRequests   int64
+	SearchRequests int64
+	VODViewCounts  map[string]int
+	VisitorHashes  map[int64]bool // ip_hash -> watched
 }
 
 type AdminDBStats struct {
-	TotalUsers         int            `json:"totalUsers"`
-	NewUsers24h        int            `json:"newUsers24h"`
-	NewUsers7d         int            `json:"newUsers7d"`
-	ActiveSessions15m  int            `json:"activeSessions15m"`
-	ActiveSessions24h  int            `json:"activeSessions24h"`
-	OAuthByProvider    map[string]int `json:"oauthByProvider"`
-	WatchedUsers24h    int            `json:"watchedUsers24h"`
-	TotalWatchRecords  int            `json:"totalWatchRecords"`
-	TotalHoursWatched  float64        `json:"totalHoursWatched"`
-	TopVODs7d          []TopVODStat   `json:"topVods7d"`
-	TotalVODs          int            `json:"totalVods"`
-	YouTubeVODs        int            `json:"youtubeVods"`
-	KickVODs           int            `json:"kickVods"`
-	TotalChapters      int            `json:"totalChapters"`
-	CachedChatMessages int            `json:"cachedChatMessages"`
+	TotalUsers         int                 `json:"totalUsers"`
+	NewUsers24h        int                 `json:"newUsers24h"`
+	NewUsers7d         int                 `json:"newUsers7d"`
+	NewUsers30d        int                 `json:"newUsers30d"`
+	ActiveSessions15m  int                 `json:"activeSessions15m"`
+	ActiveSessions24h  int                 `json:"activeSessions24h"`
+	ActiveSessions7d   int                 `json:"activeSessions7d"`
+	ActiveSessions30d  int                 `json:"activeSessions30d"`
+	OAuthByProvider    map[string]int      `json:"oauthByProvider"`
+	WatchedUsers24h    int                 `json:"watchedUsers24h"`
+	WatchedUsers7d     int                 `json:"watchedUsers7d"`
+	WatchedUsers30d    int                 `json:"watchedUsers30d"`
+	TotalWatchRecords  int                 `json:"totalWatchRecords"`
+	TotalHoursWatched  float64             `json:"totalHoursWatched"`
+	TopVODs7d          []TopVODStat        `json:"topVods7d"`
+	TopVODsAllTime     []TopVODStat        `json:"topVodsAllTime"`
+	AllTimeTraffic     AllTimeTrafficStats `json:"allTimeTraffic"`
+	DailyStats         []DailyStat         `json:"dailyStats"`
+	TotalVODs          int                 `json:"totalVods"`
+	YouTubeVODs        int                 `json:"youtubeVods"`
+	KickVODs           int                 `json:"kickVods"`
+	VODsWithChapters   int                 `json:"vodsWithChapters"`
+	TotalLibraryHours  float64             `json:"totalLibraryHours"`
+	TotalChapters      int                 `json:"totalChapters"`
+	CachedChatMessages int                 `json:"cachedChatMessages"`
+	DBSizeBytes        int64               `json:"dbSizeBytes"`
+	ChatTableSizeBytes int64               `json:"chatTableSizeBytes"`
+}
+
+func (s *PostgresStore) GetOrCreateVisitorSalt(ctx context.Context) ([]byte, error) {
+	var raw string
+	err := s.pool.QueryRow(ctx, `SELECT value FROM site_meta WHERE key = 'visitor_salt'`).Scan(&raw)
+	if err == nil {
+		if b, decErr := hex.DecodeString(raw); decErr == nil && len(b) == 16 {
+			return b, nil
+		}
+	}
+	var salt [16]byte
+	_, _ = rand.Read(salt[:])
+	hexSalt := hex.EncodeToString(salt[:])
+	_, _ = s.pool.Exec(ctx, `
+		INSERT INTO site_meta (key, value) VALUES ('visitor_salt', $1)
+		ON CONFLICT (key) DO NOTHING
+	`, hexSalt)
+	// Re-read in case another instance inserted concurrently.
+	if err := s.pool.QueryRow(ctx, `SELECT value FROM site_meta WHERE key = 'visitor_salt'`).Scan(&raw); err == nil {
+		if b, decErr := hex.DecodeString(raw); decErr == nil && len(b) == 16 {
+			return b, nil
+		}
+	}
+	return salt[:], nil
+}
+
+func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) error {
+	if d.Day == "" {
+		return nil
+	}
+	hasDaily := d.UniqueVisitors > 0 || d.UniqueWatchers > 0 || d.VODViews > 0 ||
+		d.TotalRequests > 0 || d.ChatRequests > 0 || d.KickRequests > 0 || d.SearchRequests > 0
+	if !hasDaily && len(d.VODViewCounts) == 0 && len(d.VisitorHashes) == 0 {
+		return nil
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if hasDaily {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO daily_stats (
+				day, unique_visitors, unique_watchers, vod_views,
+				total_requests, chat_requests, kick_requests, search_requests
+			)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			ON CONFLICT (day) DO UPDATE SET
+				unique_visitors = daily_stats.unique_visitors + EXCLUDED.unique_visitors,
+				unique_watchers = daily_stats.unique_watchers + EXCLUDED.unique_watchers,
+				vod_views       = daily_stats.vod_views       + EXCLUDED.vod_views,
+				total_requests  = daily_stats.total_requests  + EXCLUDED.total_requests,
+				chat_requests   = daily_stats.chat_requests   + EXCLUDED.chat_requests,
+				kick_requests   = daily_stats.kick_requests   + EXCLUDED.kick_requests,
+				search_requests = daily_stats.search_requests + EXCLUDED.search_requests
+		`, d.Day, d.UniqueVisitors, d.UniqueWatchers, d.VODViews,
+			d.TotalRequests, d.ChatRequests, d.KickRequests, d.SearchRequests); err != nil {
+			return err
+		}
+	}
+
+	if len(d.VisitorHashes) > 0 {
+		hashes := make([]int64, 0, len(d.VisitorHashes))
+		watchedFlags := make([]bool, 0, len(d.VisitorHashes))
+		for h, w := range d.VisitorHashes {
+			hashes = append(hashes, h)
+			watchedFlags = append(watchedFlags, w)
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO visitor_seen (ip_hash, first_seen_at, last_seen_at, watched)
+			SELECT h, NOW(), NOW(), w
+			FROM UNNEST($1::bigint[], $2::boolean[]) AS t(h, w)
+			ON CONFLICT (ip_hash) DO UPDATE SET
+				last_seen_at = NOW(),
+				watched = visitor_seen.watched OR EXCLUDED.watched
+		`, hashes, watchedFlags); err != nil {
+			return err
+		}
+	}
+
+	for vodID, cnt := range d.VODViewCounts {
+		if vodID == "" || cnt <= 0 {
+			continue
+		}
+		// Only record views for VODs that exist in the library (FK constraint).
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO vod_stats (vod_id, views, last_viewed_at)
+			SELECT id, $2, NOW() FROM vods WHERE id = $1
+			ON CONFLICT (vod_id) DO UPDATE SET
+				views = vod_stats.views + EXCLUDED.views,
+				last_viewed_at = NOW()
+		`, vodID, cnt); err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit(ctx)
 }
 
 func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error) {
 	out := AdminDBStats{
 		OAuthByProvider: map[string]int{},
 		TopVODs7d:       []TopVODStat{},
+		TopVODsAllTime:  []TopVODStat{},
+		DailyStats:      []DailyStat{},
 	}
 
 	var totalWatchedSec int64
+	var totalLibrarySec int64
 	err := s.pool.QueryRow(ctx, `
 		SELECT
 			(SELECT COUNT(*) FROM users),
 			(SELECT COUNT(*) FROM users WHERE created_at > NOW() - INTERVAL '24 hours'),
 			(SELECT COUNT(*) FROM users WHERE created_at > NOW() - INTERVAL '7 days'),
+			(SELECT COUNT(*) FROM users WHERE created_at > NOW() - INTERVAL '30 days'),
 			(SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen_at > NOW() - INTERVAL '15 minutes' AND expires_at > NOW()),
 			(SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen_at > NOW() - INTERVAL '24 hours' AND expires_at > NOW()),
+			(SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen_at > NOW() - INTERVAL '7 days' AND expires_at > NOW()),
+			(SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen_at > NOW() - INTERVAL '30 days' AND expires_at > NOW()),
 			(SELECT COUNT(DISTINCT user_id) FROM user_vod_progress WHERE last_watched_at > NOW() - INTERVAL '24 hours'),
+			(SELECT COUNT(DISTINCT user_id) FROM user_vod_progress WHERE last_watched_at > NOW() - INTERVAL '7 days'),
+			(SELECT COUNT(DISTINCT user_id) FROM user_vod_progress WHERE last_watched_at > NOW() - INTERVAL '30 days'),
 			(SELECT COUNT(*) FROM user_vod_progress),
 			(SELECT COALESCE(SUM(watched_sec), 0) FROM user_vod_progress),
 			(SELECT COUNT(*) FROM vods),
 			(SELECT COUNT(*) FROM vods WHERE source = 'youtube'),
 			(SELECT COUNT(*) FROM vods WHERE source = 'kick'),
+			(SELECT COUNT(DISTINCT vod_id) FROM chapters),
+			(SELECT COALESCE(SUM(duration_sec), 0) FROM vods WHERE source = 'youtube'),
 			(SELECT COUNT(*) FROM chapters),
-			(SELECT COUNT(*) FROM chat_messages)
+			(SELECT COUNT(*) FROM chat_messages),
+			pg_database_size(current_database()),
+			pg_total_relation_size('chat_messages')
 	`).Scan(
 		&out.TotalUsers,
 		&out.NewUsers24h,
 		&out.NewUsers7d,
+		&out.NewUsers30d,
 		&out.ActiveSessions15m,
 		&out.ActiveSessions24h,
+		&out.ActiveSessions7d,
+		&out.ActiveSessions30d,
 		&out.WatchedUsers24h,
+		&out.WatchedUsers7d,
+		&out.WatchedUsers30d,
 		&out.TotalWatchRecords,
 		&totalWatchedSec,
 		&out.TotalVODs,
 		&out.YouTubeVODs,
 		&out.KickVODs,
+		&out.VODsWithChapters,
+		&totalLibrarySec,
 		&out.TotalChapters,
 		&out.CachedChatMessages,
+		&out.DBSizeBytes,
+		&out.ChatTableSizeBytes,
 	)
 	if err != nil {
 		return out, err
 	}
 	out.TotalHoursWatched = math.Round((float64(totalWatchedSec)/3600.0)*10) / 10
+	out.TotalLibraryHours = math.Round((float64(totalLibrarySec)/3600.0)*10) / 10
 
+	// All-time persistent traffic + true all-time unique visitors.
+	if err := s.pool.QueryRow(ctx, `
+		SELECT
+			(SELECT COUNT(*) FROM daily_stats),
+			(SELECT COUNT(*) FROM visitor_seen),
+			(SELECT COUNT(*) FROM visitor_seen WHERE watched),
+			(SELECT COUNT(*) FROM visitor_seen WHERE last_seen_at - first_seen_at > INTERVAL '24 hours'),
+			(SELECT COUNT(*) FROM visitor_seen WHERE last_seen_at > NOW() - INTERVAL '7 days'),
+			(SELECT COUNT(*) FROM visitor_seen WHERE last_seen_at > NOW() - INTERVAL '30 days'),
+			(SELECT COALESCE(SUM(unique_visitors), 0) FROM daily_stats),
+			(SELECT COALESCE(SUM(unique_watchers), 0) FROM daily_stats),
+			(SELECT COALESCE(SUM(vod_views), 0) FROM daily_stats),
+			(SELECT COALESCE(SUM(total_requests), 0) FROM daily_stats),
+			(SELECT COALESCE(SUM(chat_requests), 0) FROM daily_stats),
+			(SELECT COALESCE(SUM(kick_requests), 0) FROM daily_stats),
+			(SELECT COALESCE(SUM(search_requests), 0) FROM daily_stats)
+	`).Scan(
+		&out.AllTimeTraffic.DaysTracked,
+		&out.AllTimeTraffic.UniqueVisitorsAllTime,
+		&out.AllTimeTraffic.UniqueWatchersAllTime,
+		&out.AllTimeTraffic.ReturningVisitors,
+		&out.AllTimeTraffic.UniqueVisitors7d,
+		&out.AllTimeTraffic.UniqueVisitors30d,
+		&out.AllTimeTraffic.UniqueVisitors,
+		&out.AllTimeTraffic.UniqueWatchers,
+		&out.AllTimeTraffic.VODViews,
+		&out.AllTimeTraffic.TotalRequests,
+		&out.AllTimeTraffic.ChatRequests,
+		&out.AllTimeTraffic.KickRequests,
+		&out.AllTimeTraffic.SearchRequests,
+	); err != nil {
+		return out, err
+	}
+
+	// Last 30 days of daily stats + new OAuth signups per UTC day (chronological).
+	dailyByDay := map[string]DailyStat{}
+	dailyRows, err := s.pool.Query(ctx, `
+		SELECT day, unique_visitors, unique_watchers, vod_views,
+		       total_requests, chat_requests, kick_requests, search_requests
+		FROM daily_stats
+		WHERE day >= to_char(NOW() AT TIME ZONE 'UTC' - INTERVAL '29 days', 'YYYY-MM-DD')
+	`)
+	if err != nil {
+		return out, err
+	}
+	defer dailyRows.Close()
+	for dailyRows.Next() {
+		var ds DailyStat
+		if err := dailyRows.Scan(
+			&ds.Day, &ds.UniqueVisitors, &ds.UniqueWatchers, &ds.VODViews,
+			&ds.TotalRequests, &ds.ChatRequests, &ds.KickRequests, &ds.SearchRequests,
+		); err != nil {
+			return out, err
+		}
+		dailyByDay[ds.Day] = ds
+	}
+	if err := dailyRows.Err(); err != nil {
+		return out, err
+	}
+
+	userRows, err := s.pool.Query(ctx, `
+		SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, COUNT(*)
+		FROM users
+		WHERE created_at >= (date_trunc('day', NOW() AT TIME ZONE 'UTC') - INTERVAL '29 days')
+		GROUP BY 1
+	`)
+	if err == nil {
+		defer userRows.Close()
+		for userRows.Next() {
+			var day string
+			var cnt int
+			if err := userRows.Scan(&day, &cnt); err == nil {
+				ds := dailyByDay[day]
+				ds.Day = day
+				ds.NewUsers = cnt
+				dailyByDay[day] = ds
+			}
+		}
+	}
+
+	// Build a continuous daily series from the earliest recorded day (up to 30 days) through today.
+	nowUTC := time.Now().UTC()
+	earliest := nowUTC
+	for dayStr := range dailyByDay {
+		if t, err := time.Parse("2006-01-02", dayStr); err == nil && t.Before(earliest) {
+			earliest = t
+		}
+	}
+	minStart := nowUTC.Truncate(24*time.Hour).AddDate(0, 0, -29)
+	if earliest.Before(minStart) {
+		earliest = minStart
+	}
+	// Show at least 7 days on the chart so the timeline looks clean even on day 1.
+	defaultStart := nowUTC.Truncate(24*time.Hour).AddDate(0, 0, -6)
+	if earliest.After(defaultStart) {
+		earliest = defaultStart
+	}
+	todayUTC := nowUTC.Truncate(24 * time.Hour)
+	for cur := earliest.Truncate(24 * time.Hour); !cur.After(todayUTC); cur = cur.AddDate(0, 0, 1) {
+		dayStr := cur.Format("2006-01-02")
+		if ds, ok := dailyByDay[dayStr]; ok {
+			out.DailyStats = append(out.DailyStats, ds)
+		} else {
+			out.DailyStats = append(out.DailyStats, DailyStat{Day: dayStr})
+		}
+	}
+
+	// OAuth provider breakdown.
 	provRows, err := s.pool.Query(ctx, `
 		SELECT provider, COUNT(*)
 		FROM oauth_accounts
@@ -94,6 +379,7 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 		return out, err
 	}
 
+	// Top VODs (7d, logged-in).
 	topRows, err := s.pool.Query(ctx, `
 		SELECT p.vod_id, COALESCE(v.title, p.vod_id), COALESCE(v.date, ''), COUNT(DISTINCT p.user_id) AS watchers
 		FROM user_vod_progress p
@@ -115,6 +401,29 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 		out.TopVODs7d = append(out.TopVODs7d, item)
 	}
 	if err := topRows.Err(); err != nil {
+		return out, err
+	}
+
+	// Top VODs (All-Time, all visitors via vod_stats).
+	allTimeRows, err := s.pool.Query(ctx, `
+		SELECT vs.vod_id, COALESCE(v.title, vs.vod_id), COALESCE(v.date, ''), vs.views
+		FROM vod_stats vs
+		LEFT JOIN vods v ON v.id = vs.vod_id
+		ORDER BY vs.views DESC, vs.last_viewed_at DESC
+		LIMIT 8
+	`)
+	if err != nil {
+		return out, err
+	}
+	defer allTimeRows.Close()
+	for allTimeRows.Next() {
+		var item TopVODStat
+		if err := allTimeRows.Scan(&item.VODID, &item.Title, &item.Date, &item.Watchers); err != nil {
+			return out, err
+		}
+		out.TopVODsAllTime = append(out.TopVODsAllTime, item)
+	}
+	if err := allTimeRows.Err(); err != nil {
 		return out, err
 	}
 

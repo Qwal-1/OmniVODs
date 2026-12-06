@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv, X } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv, X } from 'lucide-react';
 import { api, type BackfillStatus, type SyncTarget, type VODDetail, type VODListItem } from '../api/client';
 import { AdminStatsModal } from '../components/AdminStatsModal';
 import { AuthMenu } from '../components/AuthMenu';
@@ -479,6 +479,11 @@ export function HomePage() {
                     {vod.chapterCount > 0 && (
                       <span className="inline-flex items-center gap-1">
                         <ListVideo className="w-3 h-3" /> {vod.chapterCount} chapters
+                      </span>
+                    )}
+                    {user?.isAdmin && vod.viewCount !== undefined && (
+                      <span className="inline-flex items-center gap-1 ml-auto font-mono text-zinc-500 dark:text-zinc-400" title="All-time VOD views (admin only)">
+                        <Eye className="w-3 h-3" /> {vod.viewCount.toLocaleString()}
                       </span>
                     )}
                   </div>

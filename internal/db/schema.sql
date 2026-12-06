@@ -119,6 +119,39 @@ CREATE TABLE IF NOT EXISTS user_vod_progress (
 
 CREATE INDEX IF NOT EXISTS idx_user_vod_progress_recent ON user_vod_progress(user_id, last_watched_at DESC);
 
+CREATE TABLE IF NOT EXISTS daily_stats (
+    day TEXT PRIMARY KEY,
+    unique_visitors INTEGER NOT NULL DEFAULT 0,
+    unique_watchers INTEGER NOT NULL DEFAULT 0,
+    vod_views INTEGER NOT NULL DEFAULT 0,
+    total_requests BIGINT NOT NULL DEFAULT 0,
+    chat_requests BIGINT NOT NULL DEFAULT 0,
+    kick_requests BIGINT NOT NULL DEFAULT 0,
+    search_requests BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS vod_stats (
+    vod_id TEXT PRIMARY KEY REFERENCES vods(id) ON DELETE CASCADE,
+    views BIGINT NOT NULL DEFAULT 0,
+    last_viewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vod_stats_views ON vod_stats(views DESC);
+
+CREATE TABLE IF NOT EXISTS site_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS visitor_seen (
+    ip_hash BIGINT PRIMARY KEY,
+    first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    watched BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE INDEX IF NOT EXISTS idx_visitor_seen_last ON visitor_seen(last_seen_at DESC);
+
 -- Best-effort pg_trgm GIN indexes to accelerate ILIKE '%...%' searches across VOD titles & chapters.
 DO $$
 BEGIN
