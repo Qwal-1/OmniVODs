@@ -36,8 +36,9 @@ type Config struct {
 	YouTubeChannelID  string
 	ChatProvider      string
 	PolecatBaseURL    string
-	ChatRetentionDays int
-	SyncInterval      time.Duration
+	ChatRetentionDays  int
+	SyncInterval       time.Duration
+	RecentSyncInterval time.Duration
 	PublicBaseURL     string
 	SessionSecret     string
 	CookieSecure      bool
@@ -149,6 +150,13 @@ func Load() (Config, error) {
 		return cfg, fmt.Errorf("invalid SYNC_INTERVAL %q: %w", rawInterval, err)
 	}
 	cfg.SyncInterval = dur
+
+	rawRecentInterval := envOr("RECENT_SYNC_INTERVAL", "5m")
+	recentDur, err := time.ParseDuration(rawRecentInterval)
+	if err != nil {
+		return cfg, fmt.Errorf("invalid RECENT_SYNC_INTERVAL %q: %w", rawRecentInterval, err)
+	}
+	cfg.RecentSyncInterval = recentDur
 
 	return cfg, nil
 }

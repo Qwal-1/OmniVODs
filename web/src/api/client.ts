@@ -260,8 +260,9 @@ export const api = {
     return fetchJSON<{ items: VODListItem[]; total: number }>(`/api/vods?${sp.toString()}`);
   },
 
-  getVOD(id: string) {
-    return fetchJSON<VODDetail>(`/api/vods/${encodeURIComponent(id)}`);
+  getVOD(id: string, opts?: { refresh?: boolean }) {
+    const qs = opts?.refresh ? '?refresh=1' : '';
+    return fetchJSON<VODDetail>(`/api/vods/${encodeURIComponent(id)}${qs}`);
   },
 
   updateVODSync(

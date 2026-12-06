@@ -210,6 +210,9 @@ func (t *TrafficTracker) Record(ip string, path string, rawQuery string) {
 	isKick := strings.HasPrefix(path, "/api/kick/")
 	isSearch := path == "/api/vods" && strings.Contains(rawQuery, "q=") && !strings.HasSuffix(rawQuery, "q=")
 	vodID, isVODOpen := extractWatchedVODID(path)
+	if isVODOpen && strings.Contains(rawQuery, "refresh=1") {
+		isVODOpen = false
+	}
 	isWatching := isChat || isKick || vodID != ""
 
 	t.mu.Lock()

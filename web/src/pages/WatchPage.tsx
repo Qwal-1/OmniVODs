@@ -141,6 +141,80 @@ export function WatchPage() {
     };
   }, [vod?.title, vod?.date]);
 
+  // Periodically refresh chapters/metadata in the background for live or recent VODs (last 48h)
+  // without interrupting video playback or chat replay.
+  const isRecentOrLive = Boolean(
+    vod &&
+      !isCustomVod &&
+      (vod.isLive ||
+        (vod.chatStartMs !== undefined && Date.now() - vod.chatStartMs < 48 * 60 * 60 * 1000) ||
+        (vod.date &&
+          !Number.isNaN(Date.parse(`${vod.date}T23:59:59Z`)) &&
+          Date.now() - Date.parse(`${vod.date}T23:59:59Z`) < 48 * 60 * 60 * 1000))
+  );
+
+  useEffect(() => {
+    if (!vod?.id || !isRecentOrLive) return;
+    const vodId = vod.id;
+    let cancelled = false;
+    let lastCheckedAt = Date.now();
+    const POLL_MS = 5 * 60 * 1000;
+
+    const refreshChapters = () => {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      lastCheckedAt = Date.now();
+      api
+        .getVOD(vodId, { refresh: true })
+        .then((fresh) => {
+          if (cancelled) return;
+          setVod((prev) => {
+            if (!prev || prev.id !== fresh.id) return prev;
+            const prevCh = prev.chapters;
+            const nextCh = fresh.chapters;
+            const chaptersChanged =
+              prevCh.length !== nextCh.length ||
+              prevCh.some(
+                (c, i) =>
+                  c.startSec !== nextCh[i].startSec ||
+                  c.topic !== nextCh[i].topic ||
+                  c.subject !== nextCh[i].subject
+              );
+            const metaChanged =
+              prev.title !== fresh.title ||
+              prev.durationSec !== fresh.durationSec ||
+              prev.sheetUrl !== fresh.sheetUrl ||
+              prev.isLive !== fresh.isLive;
+            if (!chaptersChanged && !metaChanged) return prev;
+            return {
+              ...prev,
+              chapters: fresh.chapters,
+              title: fresh.title,
+              durationSec: fresh.durationSec || prev.durationSec,
+              sheetUrl: fresh.sheetUrl || prev.sheetUrl,
+              isLive: fresh.isLive,
+            };
+          });
+        })
+        .catch(() => {
+          // Ignore transient background refresh errors
+        });
+    };
+
+    const timer = window.setInterval(refreshChapters, POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastCheckedAt >= POLL_MS) {
+        refreshChapters();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [vod?.id, isRecentOrLive]);
+
   const persistProgress = useCallback(
     (sec: number, force = false) => {
       if (!vod || isCustomVod || sec < 3) return;

@@ -55,6 +55,15 @@ func (s *Syncer) Start(ctx context.Context) {
 		}
 		ticker := time.NewTicker(s.cfg.SyncInterval)
 		defer ticker.Stop()
+
+		var recentTicker *time.Ticker
+		var recentCh <-chan time.Time
+		if s.cfg.RecentSyncInterval > 0 && s.cfg.RecentSyncInterval < s.cfg.SyncInterval {
+			recentTicker = time.NewTicker(s.cfg.RecentSyncInterval)
+			defer recentTicker.Stop()
+			recentCh = recentTicker.C
+		}
+
 		for {
 			select {
 			case <-ctx.Done():
@@ -62,6 +71,10 @@ func (s *Syncer) Start(ctx context.Context) {
 			case <-ticker.C:
 				if err := s.RunOnce(ctx); err != nil {
 					slog.Warn("periodic sync completed with warnings", "err", err)
+				}
+			case <-recentCh:
+				if _, err := s.RunTarget(ctx, "recent_sheets"); err != nil {
+					slog.Warn("recent chapter sync completed with warnings", "err", err)
 				}
 			}
 		}
@@ -165,10 +178,17 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 		}
 	}
 
-	// 3. Sync LWOD Google Sheets (auto-discovered current week + any explicit SHEETS_CONFIG) when target is "all" or "sheets".
-	if target == "all" || target == "sheets" {
+	// 3. Sync LWOD Google Sheets (auto-discovered current week + any explicit SHEETS_CONFIG) when target is "all", "sheets", or "recent_sheets".
+	if target == "all" || target == "sheets" || target == "recent_sheets" {
+		recentCutoffDate := ""
+		if target == "recent_sheets" {
+			recentCutoffDate = time.Now().UTC().Add(-48 * time.Hour).Format("2006-01-02")
+		}
 		upsertParsed := func(parsed []sheets.ParsedVOD) {
 			for _, item := range parsed {
+				if recentCutoffDate != "" && item.VOD.Date != "" && item.VOD.Date < recentCutoffDate {
+					continue
+				}
 				_, matched, err := s.upsertSheetVOD(ctx, item, allKick)
 				if err != nil {
 					slog.Warn("upsert sheet vod failed", "id", item.VOD.ID, "err", err)

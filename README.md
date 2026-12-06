@@ -63,6 +63,7 @@ To run a pre-built image instead of building locally, replace `build: .` in [doc
 | `POLECAT_BASE_URL` | `https://polecat.me/api` | Base URL for the Polecat daylogs API |
 | `CHAT_RETENTION_DAYS` | `367` | Days to retain cached DGG chat logs in PostgreSQL before automatic pruning (`0` disables) |
 | `SYNC_INTERVAL` | `30m` | Background sync interval (`0` disables periodic sync) |
+| `RECENT_SYNC_INTERVAL` | `5m` | Faster LWOD chapter sync for recent VODs from the last 48h (`0` disables) |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public origin used for OAuth redirect URIs and `Secure` cookie defaults |
 | `SESSION_SECRET` | *(required if OAuth enabled)* | Secret key (>= 16 chars) for signing ephemeral OAuth state cookies |
 | `COOKIE_SECURE` | *(auto from `PUBLIC_BASE_URL`)* | Override `Secure` flag on session/OAuth cookies (`true`/`false`) |
