@@ -29,7 +29,7 @@ function readStoredChapterBarPos(): 'video' | 'sidebar' {
 
 export function WatchPage() {
   const { id } = useParams<{ id: string }>();
-  const { user, progressVersion } = useAuth();
+  const { user, progressVersion, updatePreferences } = useAuth();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const hasExplicitTime = searchParams.has('t');
@@ -365,6 +365,13 @@ export function WatchPage() {
     [vod, isCustomVod, user]
   );
 
+  useEffect(() => {
+    const pref = user?.preferences?.chapterBarPos;
+    if (pref === 'video' || pref === 'sidebar') {
+      setChapterBarPos(pref);
+    }
+  }, [user?.preferences?.chapterBarPos]);
+
   const toggleChapterBarPos = useCallback(() => {
     setChapterBarPos((prev) => {
       const next = prev === 'video' ? 'sidebar' : 'video';
@@ -373,9 +380,10 @@ export function WatchPage() {
       } catch {
         // ignore
       }
+      void updatePreferences({ chapterBarPos: next });
       return next;
     });
-  }, []);
+  }, [updatePreferences]);
 
   const useKickPlayer = Boolean(
     vod && (vod.source === 'kick' || (vod.source === 'rumble' && vod.playbackUrl) || (preferKick && vod.linkedKick))
@@ -789,6 +797,7 @@ export function WatchPage() {
                 chatStartMs={vod.chatStartMs}
                 startTimeSource={vod.startTimeSource}
                 manualOffsetSec={vod.manualOffsetSec}
+                hasPersonalSync={Boolean(vod.hasPersonalSync)}
                 currentTimeSec={currentTimeSec}
                 isPlaying={isPlaying}
                 isAdmin={Boolean(user?.isAdmin) && !isCustomVod}

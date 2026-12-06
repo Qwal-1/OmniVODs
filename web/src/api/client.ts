@@ -59,12 +59,24 @@ export interface VODDetail extends VOD {
   viewCount?: number;
 }
 
+export interface UserPreferences {
+  showTimestamps?: boolean;
+  highlightDestiny?: boolean;
+  hideNsfw?: boolean;
+  hideNsfl?: boolean;
+  ignoredUsers?: string;
+  harshIgnore?: boolean;
+  maxLines?: number;
+  chapterBarPos?: 'video' | 'sidebar';
+}
+
 export interface AuthUser {
   id: string;
   displayName: string;
   avatarUrl?: string;
   provider: 'dgg' | 'discord' | 'google' | string;
   isAdmin: boolean;
+  preferences?: UserPreferences;
 }
 
 export interface AuthMeResponse {
@@ -219,6 +231,18 @@ export const api = {
       method: 'POST',
       credentials: 'same-origin',
     }).then(() => undefined);
+  },
+
+  async updatePreferences(patch: UserPreferences): Promise<UserPreferences | null> {
+    const res = await fetch('/api/me/preferences', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { preferences?: UserPreferences };
+    return data.preferences ?? null;
   },
 
   mergeProgress(items: { vodId: string; watchedSec: number; updatedAtMs: number }[]) {

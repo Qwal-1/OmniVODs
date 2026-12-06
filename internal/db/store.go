@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	_ "embed"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -45,6 +46,7 @@ type Store interface {
 	UpsertOAuthUser(ctx context.Context, provider, providerUserID, username, displayName, avatarURL string) (*User, error)
 	CreateSession(ctx context.Context, tokenHash, userID, provider, providerUserID string, expiresAt time.Time) error
 	GetSessionUser(ctx context.Context, tokenHash string) (*SessionUser, error)
+	UpdateUserPreferences(ctx context.Context, userID string, patch map[string]any) (map[string]any, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 	CleanupExpiredSessions(ctx context.Context) error
 
@@ -1027,14 +1029,15 @@ func (s *PostgresStore) CreateSession(ctx context.Context, tokenHash, userID, pr
 
 func (s *PostgresStore) GetSessionUser(ctx context.Context, tokenHash string) (*SessionUser, error) {
 	var su SessionUser
+	var rawPrefs []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.display_name, u.avatar_url, u.created_at, u.updated_at,
+		SELECT u.id, u.display_name, u.avatar_url, u.preferences, u.created_at, u.updated_at,
 		       s.provider, s.provider_user_id, s.expires_at
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > NOW()
 	`, tokenHash).Scan(
-		&su.ID, &su.DisplayName, &su.AvatarURL, &su.CreatedAt, &su.UpdatedAt,
+		&su.ID, &su.DisplayName, &su.AvatarURL, &rawPrefs, &su.CreatedAt, &su.UpdatedAt,
 		&su.Provider, &su.ProviderUserID, &su.ExpiresAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1043,7 +1046,36 @@ func (s *PostgresStore) GetSessionUser(ctx context.Context, tokenHash string) (*
 	if err != nil {
 		return nil, err
 	}
+	if len(rawPrefs) > 0 {
+		var prefs map[string]any
+		if json.Unmarshal(rawPrefs, &prefs) == nil && len(prefs) > 0 {
+			su.Preferences = prefs
+		}
+	}
 	return &su, nil
+}
+
+func (s *PostgresStore) UpdateUserPreferences(ctx context.Context, userID string, patch map[string]any) (map[string]any, error) {
+	raw, err := json.Marshal(patch)
+	if err != nil {
+		return nil, err
+	}
+	var merged []byte
+	err = s.pool.QueryRow(ctx, `
+		UPDATE users
+		SET preferences = COALESCE(preferences, '{}'::jsonb) || $2::jsonb,
+		    updated_at = NOW()
+		WHERE id = $1
+		RETURNING preferences
+	`, userID, string(raw)).Scan(&merged)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	if len(merged) > 0 {
+		_ = json.Unmarshal(merged, &out)
+	}
+	return out, nil
 }
 
 func (s *PostgresStore) DeleteSession(ctx context.Context, tokenHash string) error {

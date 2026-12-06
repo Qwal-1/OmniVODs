@@ -216,6 +216,9 @@ func (m *memStore) GetSessionUser(ctx context.Context, tokenHash string) (*db.Se
 	}
 	return &su, nil
 }
+func (m *memStore) UpdateUserPreferences(ctx context.Context, userID string, patch map[string]any) (map[string]any, error) {
+	return patch, nil
+}
 func (m *memStore) DeleteSession(ctx context.Context, tokenHash string) error {
 	delete(m.sessions, tokenHash)
 	return nil

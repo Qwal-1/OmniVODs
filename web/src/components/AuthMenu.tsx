@@ -2,25 +2,29 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Crown, LogIn, LogOut, User as UserIcon, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { DggLogo, DiscordLogo, GoogleLogo } from './BrandLogos';
 
 const PROVIDER_META: Record<
   string,
-  { label: string; bg: string; badge: string }
+  { label: string; bg: string; badge: string; icon?: ReactNode }
 > = {
   dgg: {
     label: 'Continue with Destiny.gg',
     bg: 'bg-[#1a2230] hover:bg-[#222d40] border-sky-500/40 text-sky-100',
     badge: 'DGG',
+    icon: <DggLogo className="w-4 h-4 shrink-0" />,
   },
   discord: {
     label: 'Continue with Discord',
     bg: 'bg-[#5865F2]/90 hover:bg-[#5865F2] border-[#5865F2] text-white',
     badge: 'Discord',
+    icon: <DiscordLogo className="w-4 h-4 shrink-0" />,
   },
   google: {
     label: 'Continue with Google',
     bg: 'bg-zinc-100 hover:bg-white border-zinc-300 text-zinc-900',
     badge: 'Google',
+    icon: <GoogleLogo className="w-4 h-4 shrink-0" />,
   },
 };
 
@@ -174,8 +178,8 @@ export function AuthMenu({
               </div>
 
               <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Watch progress is saved automatically in this browser. Sign in to sync your watch
-                progress and chat delay preferences across devices.
+                Watch progress and chat settings are saved automatically in this browser. Sign in to
+                sync them across devices.
               </p>
 
               <div className="space-y-2.5">
@@ -189,9 +193,10 @@ export function AuthMenu({
                     <a
                       key={p}
                       href={`/api/auth/login/${encodeURIComponent(p)}?returnTo=${encodeURIComponent(returnTo)}`}
-                      className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border text-xs font-semibold transition-colors ${meta.bg}`}
+                      className={`w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg border text-xs font-semibold transition-colors ${meta.bg}`}
                     >
-                      {meta.label}
+                      {meta.icon}
+                      <span>{meta.label}</span>
                     </a>
                   );
                 })}

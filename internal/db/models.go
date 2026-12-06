@@ -155,11 +155,12 @@ type SyncOverride struct {
 }
 
 type User struct {
-	ID          string    `json:"id"`
-	DisplayName string    `json:"displayName"`
-	AvatarURL   string    `json:"avatarUrl,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string         `json:"id"`
+	DisplayName string         `json:"displayName"`
+	AvatarURL   string         `json:"avatarUrl,omitempty"`
+	Preferences map[string]any `json:"preferences,omitempty"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	UpdatedAt   time.Time      `json:"updatedAt"`
 }
 
 type SessionUser struct {

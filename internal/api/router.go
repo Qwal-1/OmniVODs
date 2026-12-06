@@ -133,6 +133,7 @@ func NewRouter(
 			g.With(maxBodyBytesMiddleware(64<<10)).Patch("/vods/{id}/progress", s.handleUpdateVODProgress)
 			g.With(maxBodyBytesMiddleware(256<<10)).Post("/user/progress/merge", s.handleMergeUserProgress)
 			g.With(maxBodyBytesMiddleware(64<<10)).Patch("/vods/{id}/sync", s.handleUpdateVODSync)
+			g.With(maxBodyBytesMiddleware(16<<10)).Put("/me/preferences", s.handleUpdatePreferences)
 		})
 
 		// Chat & search
@@ -208,6 +209,61 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 		resp["siteContactUrl"] = s.siteContactURL
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if user == nil {
+		writeErr(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var raw map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	clean := make(map[string]any)
+	for _, k := range []string{"showTimestamps", "highlightDestiny", "hideNsfw", "hideNsfl", "harshIgnore"} {
+		if v, ok := raw[k]; ok {
+			if b, ok := v.(bool); ok {
+				clean[k] = b
+			}
+		}
+	}
+	if v, ok := raw["ignoredUsers"]; ok {
+		if str, ok := v.(string); ok {
+			if len(str) > 1000 {
+				str = str[:1000]
+			}
+			clean["ignoredUsers"] = str
+		}
+	}
+	if v, ok := raw["maxLines"]; ok {
+		if f, ok := v.(float64); ok {
+			n := int(f)
+			if n < 20 {
+				n = 20
+			} else if n > 500 {
+				n = 500
+			}
+			clean["maxLines"] = n
+		}
+	}
+	if v, ok := raw["chapterBarPos"]; ok {
+		if str, ok := v.(string); ok && (str == "video" || str == "sidebar") {
+			clean["chapterBarPos"] = str
+		}
+	}
+	if len(clean) == 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"preferences": user.Preferences})
+		return
+	}
+	merged, err := s.store.UpdateUserPreferences(r.Context(), user.ID, clean)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"preferences": merged})
 }
 
 func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {

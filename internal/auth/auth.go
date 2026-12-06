@@ -32,12 +32,13 @@ var (
 )
 
 type User struct {
-	ID             string `json:"id"`
-	DisplayName    string `json:"displayName"`
-	AvatarURL      string `json:"avatarUrl,omitempty"`
-	Provider       string `json:"provider"`
-	ProviderUserID string `json:"-"`
-	IsAdmin        bool   `json:"isAdmin"`
+	ID             string         `json:"id"`
+	DisplayName    string         `json:"displayName"`
+	AvatarURL      string         `json:"avatarUrl,omitempty"`
+	Provider       string         `json:"provider"`
+	ProviderUserID string         `json:"-"`
+	IsAdmin        bool           `json:"isAdmin"`
+	Preferences    map[string]any `json:"preferences,omitempty"`
 }
 
 type OAuthState struct {
@@ -288,6 +289,7 @@ func (m *Manager) AuthenticateRequest(r *http.Request) *User {
 		Provider:       su.Provider,
 		ProviderUserID: su.ProviderUserID,
 		IsAdmin:        m.IsAdminIdentity(su.Provider, su.ProviderUserID),
+		Preferences:    su.Preferences,
 	}
 }
 

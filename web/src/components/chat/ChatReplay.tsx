@@ -1,10 +1,12 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AlertTriangle, ArrowDown, Check, Clock, Crosshair, Loader2, RotateCcw, Save, Search, Settings, X } from 'lucide-react';
 import { api, type ChatMessage } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import { formatClock, formatClockUTC } from '../../lib/format';
 import { loadDggAssets, resolveUserFlairs, type DggAssetMaps } from './dggAssets';
 
 const CHUNK_MS = 5 * 60 * 1000; // Fetch 5-minute slices
+const DEFAULT_CHAT_DELAY_SEC = 2;
 const DEFAULT_MAX_LINES = 180;
 const MIN_MAX_LINES = 20;
 const MAX_MAX_LINES = 500;
@@ -126,6 +128,7 @@ interface ChatReplayProps {
   chatStartMs?: number;
   startTimeSource: 'manual' | 'kick' | 'sheet' | 'none';
   manualOffsetSec: number;
+  hasPersonalSync?: boolean;
   currentTimeSec: number;
   isPlaying?: boolean;
   isAdmin?: boolean;
@@ -156,6 +159,7 @@ export function ChatReplay({
   chatStartMs,
   startTimeSource,
   manualOffsetSec,
+  hasPersonalSync = false,
   currentTimeSec,
   isPlaying = false,
   settingsOpen,
@@ -193,7 +197,9 @@ export function ChatReplay({
   const [syncResults, setSyncResults] = useState<ChatMessage[] | null>(null);
   const [syncSearchError, setSyncSearchError] = useState<string | null>(null);
 
-  // Chat display preferences (persisted in localStorage)
+  const { user, updatePreferences } = useAuth();
+
+  // Chat display preferences (persisted in localStorage and synced to user account when signed in)
   const [showTimestamps, setShowTimestamps] = useState<boolean>(() => readStoredBool(LS_SHOW_TIMESTAMPS, true));
   const [highlightDestiny, setHighlightDestiny] = useState<boolean>(() => readStoredBool(LS_HIGHLIGHT_DESTINY, true));
   const [hideNsfw, setHideNsfw] = useState<boolean>(() => readStoredBool(LS_HIDE_NSFW, false));
@@ -201,6 +207,26 @@ export function ChatReplay({
   const [ignoredUsersInput, setIgnoredUsersInput] = useState<string>(() => readStoredString(LS_IGNORED_USERS));
   const [harshIgnore, setHarshIgnore] = useState<boolean>(() => readStoredBool(LS_HARSH_IGNORE, false));
   const [maxLines, setMaxLines] = useState<number>(readStoredMaxLines);
+  const hydratedPrefsUserRef = useRef<string | null>(null);
+  const prefsDirtyRef = useRef(false);
+
+  // Hydrate chat preferences from signed-in user account when auth loads
+  useEffect(() => {
+    const uid = user?.id ?? null;
+    if (!uid || hydratedPrefsUserRef.current === uid) return;
+    hydratedPrefsUserRef.current = uid;
+    const p = user?.preferences;
+    if (!p || Object.keys(p).length === 0) return;
+    if (p.showTimestamps !== undefined) setShowTimestamps(p.showTimestamps);
+    if (p.highlightDestiny !== undefined) setHighlightDestiny(p.highlightDestiny);
+    if (p.hideNsfw !== undefined) setHideNsfw(p.hideNsfw);
+    if (p.hideNsfl !== undefined) setHideNsfl(p.hideNsfl);
+    if (p.ignoredUsers !== undefined) setIgnoredUsersInput(p.ignoredUsers);
+    if (p.harshIgnore !== undefined) setHarshIgnore(p.harshIgnore);
+    if (p.maxLines !== undefined && Number.isFinite(p.maxLines)) {
+      setMaxLines(Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, p.maxLines)));
+    }
+  }, [user?.id, user?.preferences]);
 
   const { ignoredUsersList, ignoredUsersSet } = useMemo(() => {
     const list = ignoredUsersInput
@@ -253,62 +279,47 @@ export function ChatReplay({
     loadDggAssets().then(setAssets);
   }, []);
 
-  // Persist display preferences
+  // Persist display preferences to localStorage and sync to account when signed in
   useEffect(() => {
     try {
       window.localStorage.setItem(LS_SHOW_TIMESTAMPS, String(showTimestamps));
-    } catch {
-      // ignore
-    }
-  }, [showTimestamps]);
-
-  useEffect(() => {
-    try {
       window.localStorage.setItem(LS_HIGHLIGHT_DESTINY, String(highlightDestiny));
-    } catch {
-      // ignore
-    }
-  }, [highlightDestiny]);
-
-  useEffect(() => {
-    try {
       window.localStorage.setItem(LS_HIDE_NSFW, String(hideNsfw));
-    } catch {
-      // ignore
-    }
-  }, [hideNsfw]);
-
-  useEffect(() => {
-    try {
       window.localStorage.setItem(LS_HIDE_NSFL, String(hideNsfl));
-    } catch {
-      // ignore
-    }
-  }, [hideNsfl]);
-
-  useEffect(() => {
-    try {
       window.localStorage.setItem(LS_IGNORED_USERS, ignoredUsersInput);
-    } catch {
-      // ignore
-    }
-  }, [ignoredUsersInput]);
-
-  useEffect(() => {
-    try {
       window.localStorage.setItem(LS_HARSH_IGNORE, String(harshIgnore));
-    } catch {
-      // ignore
-    }
-  }, [harshIgnore]);
-
-  useEffect(() => {
-    try {
       window.localStorage.setItem(LS_MAX_LINES, String(maxLines));
     } catch {
       // ignore
     }
-  }, [maxLines]);
+    if (!prefsDirtyRef.current) {
+      prefsDirtyRef.current = true;
+      return;
+    }
+    if (!user) return;
+    const timer = window.setTimeout(() => {
+      void updatePreferences({
+        showTimestamps,
+        highlightDestiny,
+        hideNsfw,
+        hideNsfl,
+        ignoredUsers: ignoredUsersInput,
+        harshIgnore,
+        maxLines,
+      });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [
+    showTimestamps,
+    highlightDestiny,
+    hideNsfw,
+    hideNsfl,
+    ignoredUsersInput,
+    harshIgnore,
+    maxLines,
+    user,
+    updatePreferences,
+  ]);
 
   // Close settings menu on outside click, and handle Escape for menu / highlight clear
   useEffect(() => {
@@ -338,7 +349,17 @@ export function ChatReplay({
     };
   }, [showSettings, highlightedUsers.length]);
 
-  const effectiveStartMs = chatStartMs !== undefined ? chatStartMs + offsetDelta * 1000 : undefined;
+  const savedOffsetSec =
+    hasPersonalSync || manualOffsetSec !== 0 || startTimeSource === 'manual'
+      ? manualOffsetSec
+      : DEFAULT_CHAT_DELAY_SEC;
+  const totalOffset = savedOffsetSec + offsetDelta;
+  const [offsetInputText, setOffsetInputText] = useState(String(totalOffset));
+  useEffect(() => {
+    setOffsetInputText(String(totalOffset));
+  }, [totalOffset]);
+  const effectiveStartMs =
+    chatStartMs !== undefined ? chatStartMs + (totalOffset - manualOffsetSec) * 1000 : undefined;
   const playheadMs =
     effectiveStartMs !== undefined ? effectiveStartMs + Math.floor(currentTimeSec * 1000) : undefined;
   const olderThanChatRetention = useMemo(
@@ -579,12 +600,24 @@ export function ChatReplay({
   const handleSaveOffset = async () => {
     setSavingOffset(true);
     try {
-      await onSaveSync({ manualOffsetSec: manualOffsetSec + offsetDelta, scope: 'user' });
+      await onSaveSync({ manualOffsetSec: totalOffset, scope: 'user' });
       setOffsetDelta(0);
       setSavedToast(true);
       window.setTimeout(() => setSavedToast(false), 1800);
     } finally {
       setSavingOffset(false);
+    }
+  };
+
+  const handleResetOffset = async () => {
+    setOffsetDelta(0);
+    if (savedOffsetSec !== DEFAULT_CHAT_DELAY_SEC) {
+      setSavingOffset(true);
+      try {
+        await onSaveSync({ manualOffsetSec: DEFAULT_CHAT_DELAY_SEC, scope: 'user' });
+      } finally {
+        setSavingOffset(false);
+      }
     }
   };
 
@@ -639,9 +672,9 @@ export function ChatReplay({
     }
   };
 
-  const totalOffset = manualOffsetSec + offsetDelta;
   const hasHighlight = highlightedLower.length > 0;
-  const hasStatusBanner = hasHighlight || effectiveStartMs === undefined || totalOffset !== 0;
+  const isCustomDelay = totalOffset !== DEFAULT_CHAT_DELAY_SEC || offsetDelta !== 0;
+  const hasStatusBanner = hasHighlight || effectiveStartMs === undefined || isCustomDelay;
   const showTopBar = hasStatusBanner || !hideInternalSettingsButton;
 
   return (
@@ -686,7 +719,7 @@ export function ChatReplay({
                 <Clock className="w-3 h-3" />
                 No start time — click to configure
               </button>
-            ) : totalOffset !== 0 ? (
+            ) : isCustomDelay ? (
               <button
                 type="button"
                 onClick={() => setShowSettings((s) => !s)}
@@ -899,11 +932,32 @@ export function ChatReplay({
 
           {/* Delay / Offset Sync Controls */}
           <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-zinc-800 dark:text-zinc-200">Chat Delay / Offset</span>
-              <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-300">
-                {totalOffset >= 0 ? `+${totalOffset}s` : `${totalOffset}s`}
-              </span>
+              <div className="inline-flex items-center gap-1">
+                <input
+                  type="number"
+                  step={1}
+                  value={offsetInputText}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setOffsetInputText(raw);
+                    const parsed = Number.parseInt(raw, 10);
+                    if (Number.isFinite(parsed)) {
+                      setOffsetDelta(parsed - savedOffsetSec);
+                    }
+                  }}
+                  onBlur={() => setOffsetInputText(String(totalOffset))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && offsetDelta !== 0 && !savingOffset) {
+                      void handleSaveOffset();
+                    }
+                  }}
+                  aria-label="Chat delay offset in seconds"
+                  className="w-16 bg-zinc-50 dark:bg-[#111318] border border-zinc-300 dark:border-zinc-700/80 rounded px-1.5 py-0.5 text-right font-mono text-[11px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500"
+                />
+                <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">s</span>
+              </div>
             </div>
 
             {effectiveStartMs !== undefined ? (
@@ -921,30 +975,31 @@ export function ChatReplay({
                   ))}
                 </div>
 
-                {(offsetDelta !== 0 || savedToast) && (
+                {(offsetDelta !== 0 || savedOffsetSec !== DEFAULT_CHAT_DELAY_SEC || savedToast) && (
                   <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                    {(offsetDelta !== 0 || savedOffsetSec !== DEFAULT_CHAT_DELAY_SEC) && (
+                      <button
+                        type="button"
+                        disabled={savingOffset}
+                        onClick={() => void handleResetOffset()}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-zinc-200 hover:bg-zinc-300 text-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 text-[11px] cursor-pointer"
+                        title={`Reset chat delay to default (+${DEFAULT_CHAT_DELAY_SEC}s)`}
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Reset
+                      </button>
+                    )}
                     {offsetDelta !== 0 && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setOffsetDelta(0)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-zinc-200 hover:bg-zinc-300 text-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 text-[11px] cursor-pointer"
-                          title="Reset unsaved nudge"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                          Reset
-                        </button>
-                        <button
-                          type="button"
-                          disabled={savingOffset}
-                          onClick={handleSaveOffset}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] cursor-pointer"
-                          title="Save offset for this VOD"
-                        >
-                          <Save className="w-3 h-3" />
-                          Save
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        disabled={savingOffset}
+                        onClick={handleSaveOffset}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] cursor-pointer"
+                        title="Save offset for this VOD"
+                      >
+                        <Save className="w-3 h-3" />
+                        Save
+                      </button>
                     )}
                     {savedToast && (
                       <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
