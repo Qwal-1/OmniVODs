@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { Bug, ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, Settings } from 'lucide-react';
+import { Bug, Check, ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, Settings, Share2 } from 'lucide-react';
 import { api, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -15,6 +15,7 @@ import { YouTubePlayer } from '../components/player/YouTubePlayer';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { useMediaSession } from '../hooks/useMediaSession';
+import { formatHMS } from '../lib/format';
 import { localStore } from '../lib/localStore';
 
 const LS_CHAPTER_BAR_POS = 'omnivods:chapter-bar-pos';
@@ -48,6 +49,8 @@ export function WatchPage() {
   const [playerDurationSec, setPlayerDurationSec] = useState(0);
   const [rightTab, setRightTab] = useState<'chat' | 'chapters'>('chat');
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
+  const [copiedAtSec, setCopiedAtSec] = useState<number | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
   const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(readStoredChapterBarPos);
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
@@ -372,6 +375,57 @@ export function WatchPage() {
     }
   }, [user?.preferences?.chapterBarPos]);
 
+  const handleShareAtTimestamp = useCallback(() => {
+    const sec = Math.max(0, Math.floor(latestSecRef.current));
+    const url = new URL(window.location.href);
+    if (sec > 0) {
+      url.searchParams.set('t', String(sec));
+    } else {
+      url.searchParams.delete('t');
+    }
+    const text = url.toString();
+    const markCopied = () => {
+      setCopiedAtSec(sec);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        setCopiedAtSec(null);
+      }, 2000);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(markCopied).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        markCopied();
+      });
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      markCopied();
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
+
   const toggleChapterBarPos = useCallback(() => {
     setChapterBarPos((prev) => {
       const next = prev === 'video' ? 'sidebar' : 'video';
@@ -481,7 +535,7 @@ export function WatchPage() {
   return (
     <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] overflow-hidden">
       {/* Compact Top Bar */}
-      <header className="h-11 max-lg:landscape:h-9 shrink-0 bg-white dark:bg-[#111216] border-b border-zinc-200 dark:border-zinc-800/90 px-3 flex items-center justify-between gap-3">
+      <header className="h-11 max-lg:landscape:h-9 shrink-0 bg-white dark:bg-[#111216] border-b border-zinc-200 dark:border-zinc-800/90 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             to="/"
@@ -545,13 +599,44 @@ export function WatchPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleShareAtTimestamp}
+            className={`inline-flex items-center gap-1.5 h-7 px-2 sm:px-2.5 rounded border text-xs cursor-pointer transition-colors ${
+              copiedAtSec !== null
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                : 'bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200'
+            }`}
+            title={`Copy link at current timestamp (${formatHMS(Math.floor(currentTimeSec))})`}
+            aria-label="Copy link at current timestamp"
+          >
+            {copiedAtSec !== null ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="hidden sm:inline">Copied @</span>
+                <span className="hidden sm:inline font-mono tabular-nums">
+                  {formatHMS(copiedAtSec)}
+                </span>
+              </>
+            ) : (
+              <>
+                <Share2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                <span className="hidden sm:inline">
+                  Share <span className="text-zinc-400 dark:text-zinc-500">@</span>
+                </span>
+                <span className="hidden sm:inline font-mono tabular-nums text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {formatHMS(Math.floor(currentTimeSec))}
+                </span>
+              </>
+            )}
+          </button>
           {!isCustomVod && (
             <a
               href={vod.sheetUrl || 'https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK'}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+              className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
               title={vod.sheetUrl ? 'Open this VOD section in the LWOD Google Sheet' : 'Open the LWOD Google Drive archive'}
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -563,7 +648,7 @@ export function WatchPage() {
               href={`https://www.twitch.tv/videos/${encodeURIComponent(vod.externalId)}?t=${Math.floor(currentTimeSec)}s`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+              className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
               title="Open this VOD on Twitch"
             >
               <ExternalLink className="w-3.5 h-3.5 text-purple-500" />
@@ -574,7 +659,7 @@ export function WatchPage() {
               href={`https://rumble.com/${encodeURIComponent(vod.externalId)}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+              className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
               title="Open this video on Rumble"
             >
               <ExternalLink className="w-3.5 h-3.5 text-emerald-500" />
@@ -585,7 +670,7 @@ export function WatchPage() {
               href={`https://kick.com/${encodeURIComponent(vod.linkedKick?.slug || 'destiny')}/videos/${encodeURIComponent(kickUUID)}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+              className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
               title="Open this VOD on Kick.com"
             >
               <ExternalLink className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
@@ -598,7 +683,7 @@ export function WatchPage() {
                 href={`https://youtu.be/${encodeURIComponent(vod.externalId)}?t=${Math.floor(currentTimeSec)}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+                className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
                 title="Open this video on YouTube at the current timestamp"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
@@ -623,7 +708,7 @@ export function WatchPage() {
                   { replace: true }
                 );
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs cursor-pointer"
+              className="inline-flex items-center gap-1 sm:gap-1.5 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs cursor-pointer"
               title="Toggle between OmniBased YouTube and matched Kick VOD"
             >
               {preferKick ? (
@@ -631,9 +716,8 @@ export function WatchPage() {
               ) : (
                 <KickLogo className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span>
-                <span className="hidden sm:inline">Switch to </span>
-                {preferKick ? 'YouTube' : 'Kick'}
+              <span className="hidden sm:inline">
+                Switch to {preferKick ? 'YouTube' : 'Kick'}
               </span>
             </button>
           )}
@@ -641,7 +725,7 @@ export function WatchPage() {
             href={`${(import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '')}/issues/new/choose`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200"
+            className="inline-flex items-center justify-center h-7 w-7 rounded border transition-colors bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200"
             title="Report a bug or send feedback"
             aria-label="Report a bug or send feedback"
           >

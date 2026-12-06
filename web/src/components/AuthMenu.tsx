@@ -84,8 +84,8 @@ export function AuthMenu({
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className={`inline-flex items-center gap-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-900 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-100 text-xs font-medium cursor-pointer ${
-              compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+            className={`inline-flex items-center gap-1.5 bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-900 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-100 text-xs font-medium cursor-pointer ${
+              compact ? 'h-7 px-2 rounded' : 'px-2.5 py-1.5 rounded-lg'
             }`}
             title={`Signed in as ${user.displayName}`}
           >
@@ -145,13 +145,14 @@ export function AuthMenu({
         <button
           type="button"
           onClick={openLoginModal}
-          className={`inline-flex items-center gap-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-medium text-white cursor-pointer ${
-            compact ? 'px-2.5 py-1' : 'px-3 py-2'
+          className={`inline-flex items-center justify-center gap-1.5 bg-sky-600 hover:bg-sky-500 text-xs font-medium text-white cursor-pointer ${
+            compact ? 'h-7 w-7 sm:w-auto sm:px-2.5 rounded' : 'px-3 py-2 rounded-lg'
           }`}
-          title="Sign in to sync watch progress across devices"
+          title="Sign in to sync watch progress and chat settings across devices"
+          aria-label="Sign in"
         >
           <LogIn className="w-3.5 h-3.5" />
-          <span>Sign in</span>
+          <span className={compact ? 'hidden sm:inline' : ''}>Sign in</span>
         </button>
       )}
 
