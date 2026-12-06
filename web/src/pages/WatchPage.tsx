@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ExternalLink, FileSpreadsheet, ListVideo, MessageSquare } from 'lucide-react';
-import { api, type VODDetail } from '../api/client';
+import { api, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { ActiveChapterBar, ChapterList } from '../components/chapters/ChapterPanel';
@@ -50,6 +50,7 @@ export function WatchPage() {
   const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(readStoredChapterBarPos);
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
+  const [ytStoryboard, setYtStoryboard] = useState<StoryboardSpec | undefined>(undefined);
 
   const playerRef = useRef<PlayerHandle | null>(null);
   const durationRef = useRef<number>(0);
@@ -337,6 +338,27 @@ export function WatchPage() {
     };
   }, [kickUUID, needsSeekbarThumbnails, vod?.linkedKick?.durationSec, vod?.durationSec]);
 
+  useEffect(() => {
+    setYtStoryboard(undefined);
+    if (!vod || vod.source !== 'youtube' || !vod.externalId) return;
+
+    let cancelled = false;
+    api
+      .getYouTubeStoryboard(vod.externalId)
+      .then((sb) => {
+        if (cancelled) return;
+        setYtStoryboard(sb);
+        if (sb.urlTemplate.includes('{index}')) {
+          preloadThumbnailSheet(resolveKickSpriteUrl(sb.urlTemplate, 0));
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [vod?.source, vod?.externalId]);
+
   const effectiveDurationSec = playerDurationSec || vod?.durationSec || kickThumbDurationSec || 0;
 
   useMediaSession({
@@ -564,6 +586,7 @@ export function WatchPage() {
                 initialTimeSec={startSec}
                 isLive={Boolean(vod.isLive)}
                 chapters={isCustomVod ? [] : vod.chapters}
+                storyboard={ytStoryboard}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
                 onTimeUpdate={handleTimeUpdate}

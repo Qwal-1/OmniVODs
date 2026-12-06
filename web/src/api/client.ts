@@ -130,6 +130,16 @@ export type SyncTarget =
   | 'backfill_lwod'
   | 'backfill_all';
 
+export interface StoryboardSpec {
+  urlTemplate: string;
+  tileWidth: number;
+  tileHeight: number;
+  cols: number;
+  rows: number;
+  count: number;
+  intervalSec: number;
+}
+
 export interface ChatMessage {
   id: number;
   timestamp: number;
@@ -266,6 +276,10 @@ export const api = {
       thumbnailTemplate?: string;
       durationSec?: number;
     }>(`/api/kick/${encodeURIComponent(uuid)}/playback`);
+  },
+
+  getYouTubeStoryboard(videoId: string) {
+    return fetchJSON<StoryboardSpec>(`/api/youtube/${encodeURIComponent(videoId)}/storyboard`);
   },
 
   triggerSync(target: SyncTarget = 'all') {

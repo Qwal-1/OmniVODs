@@ -34,6 +34,7 @@ type Server struct {
 	syncer            *sync.Syncer
 	authMgr           *auth.Manager
 	kickCache         *kick.Cache
+	ytStoryboards     *youtube.StoryboardCache
 	traffic           *TrafficTracker
 	staticDir         string
 	publicBaseURL     string
@@ -76,6 +77,7 @@ func NewRouter(
 		syncer:            syncer,
 		authMgr:           authMgr,
 		kickCache:         kickCache,
+		ytStoryboards:     youtube.NewStoryboardCache(nil),
 		traffic:           NewTrafficTracker(),
 		staticDir:         opts.StaticDir,
 		publicBaseURL:     strings.TrimRight(strings.TrimSpace(opts.PublicBaseURL), "/"),
@@ -145,6 +147,7 @@ func NewRouter(
 			g.With(maxBodyBytesMiddleware(16<<10)).Post("/vods/custom", s.handleCreateCustomVOD)
 			g.Get("/kick/{uuid}/playback", s.handleKickPlayback)
 			g.Get("/kick/{uuid}/manifest.m3u8", s.handleKickManifest)
+			g.Get("/youtube/{id}/storyboard", s.handleYouTubeStoryboard)
 		})
 
 		// Admin-only endpoints
@@ -825,6 +828,26 @@ func (s *Server) handleKickManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(manifest)
+}
+
+func (s *Server) handleYouTubeStoryboard(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(chi.URLParam(r, "id"))
+	if !youtube.IsValidVideoID(id) {
+		writeErr(w, http.StatusBadRequest, "invalid youtube video id")
+		return
+	}
+	sb, err := s.ytStoryboards.Get(r.Context(), id)
+	if err != nil {
+		slog.Warn("youtube storyboard fetch failed", "id", id, "err", err)
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if sb == nil {
+		writeErr(w, http.StatusNotFound, "storyboard unavailable")
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	writeJSON(w, http.StatusOK, sb)
 }
 
 func (s *Server) handleTriggerSync(w http.ResponseWriter, r *http.Request) {

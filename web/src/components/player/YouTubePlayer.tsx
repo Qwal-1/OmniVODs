@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Check, Gauge, Maximize, Pause, Play, Subtitles, Volume2, VolumeX } from 'lucide-react';
-import type { Chapter } from '../../api/client';
+import type { Chapter, StoryboardSpec } from '../../api/client';
 import { formatHMS } from '../../lib/format';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
@@ -54,6 +54,7 @@ interface YTPlayerInstance {
 
 interface YouTubePlayerProps extends PlayerProps {
   chapters?: Chapter[];
+  storyboard?: StoryboardSpec;
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
 }
@@ -142,6 +143,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     initialTimeSec = 0,
     isLive = false,
     chapters = [],
+    storyboard,
     thumbnailTemplate,
     thumbnailDurationSec,
     onTimeUpdate,
@@ -827,6 +829,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
                   hoverTimeSec={hoverTimeSec}
                   duration={duration}
                   hoverChapter={hoverChapter}
+                  storyboard={storyboard}
                   thumbnailTemplate={thumbnailTemplate}
                   thumbnailDurationSec={thumbnailDurationSec}
                 />

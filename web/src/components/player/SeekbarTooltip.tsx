@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { Chapter } from '../../api/client';
+import type { Chapter, StoryboardSpec } from '../../api/client';
 import { formatHMS, subjectColor } from '../../lib/format';
 
 // Kick VOD sprite sheets are 5 columns x up to 50 rows of 180x101 WebP tiles (1 frame per 60s).
-const TILE_W = 180;
-const TILE_H = 101;
-const COLS = 5;
-const ROWS_PER_SHEET = 50;
-const TILES_PER_SHEET = COLS * ROWS_PER_SHEET; // 250
-const INTERVAL_SEC = 60;
-const SHEET_W = COLS * TILE_W; // 900
+const DISPLAY_W = 180;
+const KICK_TILE_H = 101;
+const KICK_COLS = 5;
+const KICK_ROWS_PER_SHEET = 50;
+const KICK_TILES_PER_SHEET = KICK_COLS * KICK_ROWS_PER_SHEET; // 250
+const KICK_INTERVAL_SEC = 60;
 
 type SheetStatus = 'loading' | 'loaded' | 'error';
 
@@ -48,6 +47,7 @@ interface SeekbarTooltipProps {
   hoverTimeSec: number;
   duration: number;
   hoverChapter: Chapter | null;
+  storyboard?: StoryboardSpec;
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
 }
@@ -57,6 +57,7 @@ export function SeekbarTooltip({
   hoverTimeSec,
   duration,
   hoverChapter,
+  storyboard,
   thumbnailTemplate,
   thumbnailDurationSec,
 }: SeekbarTooltipProps) {
@@ -69,22 +70,38 @@ export function SeekbarTooltip({
     url: string;
     col: number;
     row: number;
+    tileW: number;
+    tileH: number;
+    sheetW: number;
     status: SheetStatus;
   } | null = null;
 
-  if (thumbnailTemplate && thumbnailTemplate.includes('{index}')) {
+  if (storyboard && storyboard.urlTemplate.includes('{index}') && storyboard.cols > 0 && storyboard.rows > 0 && storyboard.intervalSec > 0) {
+    const tilesPerSheet = storyboard.cols * storyboard.rows;
+    const maxFrame = storyboard.count > 0 ? storyboard.count - 1 : Number.POSITIVE_INFINITY;
+    const frameIndex = Math.min(maxFrame, Math.max(0, Math.floor(hoverTimeSec / storyboard.intervalSec)));
+    const sheetIndex = Math.floor(frameIndex / tilesPerSheet);
+    const indexInSheet = frameIndex % tilesPerSheet;
+    const col = indexInSheet % storyboard.cols;
+    const row = Math.floor(indexInSheet / storyboard.cols);
+    const url = resolveKickSpriteUrl(storyboard.urlTemplate, sheetIndex);
+    const status = preloadThumbnailSheet(url);
+    const tileW = DISPLAY_W;
+    const tileH = storyboard.tileWidth > 0 ? Math.round((DISPLAY_W * storyboard.tileHeight) / storyboard.tileWidth) : KICK_TILE_H;
+    sprite = { url, col, row, tileW, tileH, sheetW: storyboard.cols * tileW, status };
+  } else if (thumbnailTemplate && thumbnailTemplate.includes('{index}')) {
     const maxFrame =
       effectiveDuration > 0
-        ? Math.max(0, Math.floor((effectiveDuration - 1) / INTERVAL_SEC))
+        ? Math.max(0, Math.floor((effectiveDuration - 1) / KICK_INTERVAL_SEC))
         : Number.POSITIVE_INFINITY;
-    const frameIndex = Math.min(maxFrame, Math.max(0, Math.floor(hoverTimeSec / INTERVAL_SEC)));
-    const sheetIndex = Math.floor(frameIndex / TILES_PER_SHEET);
-    const indexInSheet = frameIndex % TILES_PER_SHEET;
-    const col = indexInSheet % COLS;
-    const row = Math.floor(indexInSheet / COLS);
+    const frameIndex = Math.min(maxFrame, Math.max(0, Math.floor(hoverTimeSec / KICK_INTERVAL_SEC)));
+    const sheetIndex = Math.floor(frameIndex / KICK_TILES_PER_SHEET);
+    const indexInSheet = frameIndex % KICK_TILES_PER_SHEET;
+    const col = indexInSheet % KICK_COLS;
+    const row = Math.floor(indexInSheet / KICK_COLS);
     const url = resolveKickSpriteUrl(thumbnailTemplate, sheetIndex);
     const status = preloadThumbnailSheet(url);
-    sprite = { url, col, row, status };
+    sprite = { url, col, row, tileW: DISPLAY_W, tileH: KICK_TILE_H, sheetW: KICK_COLS * DISPLAY_W, status };
   }
 
   const spriteUrl = sprite?.url;
@@ -121,11 +138,11 @@ export function SeekbarTooltip({
         {showThumbnail && sprite && (
           <div
             style={{
-              width: `${TILE_W}px`,
-              height: `${TILE_H}px`,
+              width: `${sprite.tileW}px`,
+              height: `${sprite.tileH}px`,
               backgroundImage: sprite.status === 'loaded' ? `url("${sprite.url}")` : undefined,
-              backgroundPosition: `-${sprite.col * TILE_W}px -${sprite.row * TILE_H}px`,
-              backgroundSize: `${SHEET_W}px auto`,
+              backgroundPosition: `-${sprite.col * sprite.tileW}px -${sprite.row * sprite.tileH}px`,
+              backgroundSize: `${sprite.sheetW}px auto`,
               backgroundRepeat: 'no-repeat',
             }}
             className="rounded overflow-hidden bg-zinc-900 border border-zinc-800/80 mb-1.5 shrink-0"
