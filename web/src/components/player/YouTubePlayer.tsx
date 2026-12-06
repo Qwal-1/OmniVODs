@@ -212,12 +212,19 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     }
   }, [playing, touchOverlayVisible, clearTouchHideTimer, showTouchOverlay]);
 
+  const focusYouTubeIframe = useCallback(() => {
+    if (lastPointerTypeRef.current === 'touch') return;
+    if (window.matchMedia?.('(pointer: coarse)').matches) return;
+    iframeHostRef.current?.querySelector('iframe')?.focus({ preventScroll: true });
+  }, []);
+
   useImperativeHandle(ref, () => ({
     seekTo(seconds: number) {
       playerRef.current?.seekTo(seconds, true);
       setCurrentTime(seconds);
       const isPlaying = playerRef.current?.getPlayerState?.() === 1;
       timeCbRef.current(seconds, isPlaying);
+      focusYouTubeIframe();
     },
     getCurrentTime() {
       return playerRef.current?.getCurrentTime?.() ?? 0;
@@ -624,6 +631,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       if (draggingRef.current) {
         draggingRef.current = false;
         seekFromClientX(e.clientX, true);
+        focusYouTubeIframe();
       }
     };
     window.addEventListener('pointermove', onMove);
@@ -634,7 +642,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
-  }, [seekFromClientX]);
+  }, [seekFromClientX, focusYouTubeIframe]);
 
   const selectSpeed = (nextRate: number) => {
     playerRef.current?.setPlaybackRate?.(nextRate);
@@ -704,9 +712,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
             } else {
               togglePlay();
               bumpControlsVisibility();
-              // Keep keyboard focus on the YouTube iframe so in-iframe extensions
-              // (like Video Speed Controller) receive hotkeys while our overlay handles clicks.
-              iframeHostRef.current?.querySelector('iframe')?.focus({ preventScroll: true });
+              focusYouTubeIframe();
             }
           }}
           onDoubleClick={(e) => {
@@ -790,7 +796,10 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
 
       {/* Custom Controls Overlay (sits below video on mobile portrait) */}
       <div
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          focusYouTubeIframe();
+        }}
         className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-1 max-lg:portrait:pb-2 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
           showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}

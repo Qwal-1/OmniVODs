@@ -334,6 +334,9 @@ func (m *syncMemStore) GetChatMessages(ctx context.Context, startMs, endMs int64
 func (m *syncMemStore) SearchChatMessages(ctx context.Context, startMs, endMs int64, query, nick string, aroundMs int64, limit int) ([]db.ChatMessage, error) {
 	return nil, nil
 }
+func (m *syncMemStore) PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error) {
+	return 0, 0, nil
+}
 
 func TestLiveStreamHandoverToOmniBased(t *testing.T) {
 	ctx := context.Background()

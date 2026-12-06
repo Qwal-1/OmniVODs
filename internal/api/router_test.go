@@ -223,6 +223,9 @@ func (m *memStore) SaveChatMessages(ctx context.Context, key string, startMs, en
 	m.msgs = append(m.msgs, msgs...)
 	return nil
 }
+func (m *memStore) PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error) {
+	return 0, 0, nil
+}
 func (m *memStore) GetChatMessages(ctx context.Context, startMs, endMs int64, limit int) ([]db.ChatMessage, error) {
 	var out []db.ChatMessage
 	for _, msg := range m.msgs {

@@ -36,6 +36,7 @@ type Config struct {
 	YouTubeChannelID  string
 	ChatProvider      string
 	PolecatBaseURL    string
+	ChatRetentionDays int
 	SyncInterval      time.Duration
 	PublicBaseURL     string
 	SessionSecret     string
@@ -86,6 +87,13 @@ func Load() (Config, error) {
 		}
 	}
 
+	chatRetentionDays := 367
+	if rawRet := strings.TrimSpace(os.Getenv("CHAT_RETENTION_DAYS")); rawRet != "" {
+		if n, err := strconv.Atoi(rawRet); err == nil && n >= 0 {
+			chatRetentionDays = n
+		}
+	}
+
 	cfg := Config{
 		ListenAddr:        envOr("LISTEN_ADDR", ":8080"),
 		StaticDir:         envOr("STATIC_DIR", "./web/dist"),
@@ -96,6 +104,7 @@ func Load() (Config, error) {
 		YouTubeChannelID:  envOr("YOUTUBE_CHANNEL_ID", "UClt_id2lCH-wIFjiMWSMCWA"),
 		ChatProvider:      strings.ToLower(envOr("CHAT_PROVIDER", "polecat")),
 		PolecatBaseURL:    strings.TrimRight(envOr("POLECAT_BASE_URL", "https://polecat.me/api"), "/"),
+		ChatRetentionDays: chatRetentionDays,
 		PublicBaseURL:     publicBaseURL,
 		SessionSecret:     strings.TrimSpace(os.Getenv("SESSION_SECRET")),
 		CookieSecure:      cookieSecure,

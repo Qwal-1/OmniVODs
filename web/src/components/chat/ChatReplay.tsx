@@ -13,9 +13,9 @@ const LINE_PRESETS = [50, 100, 180, 300, 500];
 const LS_SHOW_TIMESTAMPS = 'omnivods:chat-show-timestamps';
 const LS_MAX_LINES = 'omnivods:chat-max-lines';
 
-// Polecat's DGG chat log archive begins on 2025-12-05 (and retains roughly 1 year of logs).
+// Polecat's DGG chat log archive begins on 2025-12-05 (and retains ~367 days of logs).
 const POLECAT_EARLIEST_MS = Date.UTC(2025, 11, 5);
-const POLECAT_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
+const POLECAT_RETENTION_MS = 367 * 24 * 60 * 60 * 1000;
 
 function isOutsideChatRetention(vodDate?: string, effectiveStartMs?: number): boolean {
   const cutoffMs = Math.max(POLECAT_EARLIEST_MS, Date.now() - POLECAT_RETENTION_MS);
@@ -950,7 +950,7 @@ export function ChatReplay({
                   Chat replay unavailable
                 </div>
                 <p className="text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-200/80">
-                  DGG chat logs from Polecat are only available for roughly the past year (since Dec 5, 2025), so older VODs don&apos;t have chat replay.
+                  DGG chat logs from Polecat are only retained for ~1 year (367 days), so chat replay isn&apos;t available for older VODs.
                 </p>
               </div>
             ) : (
@@ -985,7 +985,7 @@ export function ChatReplay({
                   Chat replay unavailable
                 </div>
                 <p className="text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-200/80">
-                  DGG chat logs from Polecat are only available for roughly the past year (since Dec 5, 2025), so chat logs for this VOD are no longer available unless previously cached.
+                  DGG chat logs from Polecat are only retained for ~1 year (367 days), so chat replay isn&apos;t available for older VODs.
                 </p>
               </div>
             ) : (

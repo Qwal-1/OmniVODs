@@ -237,6 +237,14 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 	if target == "all" || target == "sheets" || target == "youtube" {
 		s.pruneUnavailableYouTubeVODs(ctx)
 	}
+	if target == "all" && s.cfg.ChatRetentionDays > 0 {
+		cutoffMs := time.Now().UTC().AddDate(0, 0, -s.cfg.ChatRetentionDays).UnixMilli()
+		if delMsgs, delWins, err := s.store.PruneOldChatLogs(ctx, cutoffMs); err != nil {
+			slog.Warn("prune old chat logs failed", "retention_days", s.cfg.ChatRetentionDays, "err", err)
+		} else if delMsgs > 0 || delWins > 0 {
+			slog.Info("pruned expired chat logs", "retention_days", s.cfg.ChatRetentionDays, "deleted_messages", delMsgs, "deleted_windows", delWins)
+		}
+	}
 
 	s.lastRun = time.Now().UTC()
 	stats.SyncedAt = s.lastRun

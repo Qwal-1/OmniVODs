@@ -52,6 +52,7 @@ type Store interface {
 	SaveChatMessages(ctx context.Context, windowKey string, startMs, endMs int64, msgs []ChatMessage) error
 	GetChatMessages(ctx context.Context, startMs, endMs int64, limit int) ([]ChatMessage, error)
 	SearchChatMessages(ctx context.Context, startMs, endMs int64, query, nick string, aroundMs int64, limit int) ([]ChatMessage, error)
+	PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error)
 
 	GetAdminStats(ctx context.Context) (AdminDBStats, error)
 }
@@ -1134,4 +1135,19 @@ func (s *PostgresStore) SearchChatMessages(ctx context.Context, startMs, endMs i
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+func (s *PostgresStore) PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error) {
+	if cutoffMs <= 0 {
+		return 0, 0, nil
+	}
+	msgTag, err := s.pool.Exec(ctx, `DELETE FROM chat_messages WHERE timestamp_ms < $1`, cutoffMs)
+	if err != nil {
+		return 0, 0, err
+	}
+	winTag, err := s.pool.Exec(ctx, `DELETE FROM chat_cache_windows WHERE end_ms < $1`, cutoffMs)
+	if err != nil {
+		return msgTag.RowsAffected(), 0, err
+	}
+	return msgTag.RowsAffected(), winTag.RowsAffected(), nil
 }
