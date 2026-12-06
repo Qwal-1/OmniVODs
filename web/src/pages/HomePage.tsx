@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, Play, RefreshCw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
+import { BarChart3, Bug, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, Play, RefreshCw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
 import { api, type BackfillStatus, type SyncTarget, type VODDetail, type VODListItem } from '../api/client';
 import { AdminStatsModal } from '../components/AdminStatsModal';
 import { AuthMenu } from '../components/AuthMenu';
@@ -163,7 +163,8 @@ export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, progressVersion, siteContact, siteContactUrl } = useAuth();
   const safeContactUrl = /^(https?:\/\/|mailto:)/i.test(siteContactUrl) ? siteContactUrl : '';
-  const repoUrl = import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs';
+  const repoUrl = (import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '');
+  const issuesUrl = `${repoUrl}/issues/new/choose`;
   const [items, setItems] = useState<VODListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
@@ -206,32 +207,12 @@ export function HomePage() {
   const [loading, setLoading] = useState(true);
   const requestIdRef = useRef(0);
   const [syncingTarget, setSyncingTarget] = useState<string | null>(null);
-  const [syncMenuOpen, setSyncMenuOpen] = useState(false);
-  const syncMenuRef = useRef<HTMLDivElement | null>(null);
   const [syncToast, setSyncToast] = useState<string | null>(null);
   const [backfill, setBackfill] = useState<BackfillStatus | null>(null);
   const prevBackfillRunningRef = useRef(false);
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!syncMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (syncMenuRef.current && !syncMenuRef.current.contains(e.target as Node)) {
-        setSyncMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSyncMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [syncMenuOpen]);
 
   // Global '/' shortcut to focus the search input (Escape blurs it)
   useEffect(() => {
@@ -434,7 +415,6 @@ export function HomePage() {
   }, [user?.isAdmin, backfill?.running, query]);
 
   const handleSync = async (target: SyncTarget = 'all') => {
-    setSyncMenuOpen(false);
     setSyncingTarget(target);
     setSyncToast(null);
     try {
@@ -562,108 +542,140 @@ export function HomePage() {
               Custom VOD
             </button>
             {user?.isAdmin && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowStatsModal(true)}
-                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer"
-                  title="View site stats"
-                >
-                  <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
-                  <span className="hidden sm:inline">Stats</span>
-                </button>
-                <div ref={syncMenuRef} className="relative inline-flex items-stretch h-8">
-                <button
-                  onClick={() => handleSync('all')}
-                  disabled={Boolean(syncingTarget)}
-                  className="inline-flex items-center gap-1.5 px-3 rounded-l-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-xs font-medium text-white cursor-pointer"
-                  title="Sync Google Sheets, Kick VODs, and DGG Emotes/Flairs"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${syncingTarget ? 'animate-spin' : ''}`} />
-                  {syncingTarget ? `Syncing...` : 'Sync'}
-                </button>
-                <button
-                  onClick={() => setSyncMenuOpen((o) => !o)}
-                  disabled={Boolean(syncingTarget)}
-                  className="inline-flex items-center justify-center px-2 rounded-r-lg bg-sky-600 hover:bg-sky-500 border-l border-sky-500/60 disabled:opacity-60 text-white cursor-pointer"
-                  title="Sync individual sources"
-                >
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </button>
-
-                {syncMenuOpen && (
-                  <div className="absolute right-0 top-10 z-50 w-56 rounded-lg bg-white dark:bg-[#161920] border border-zinc-200 dark:border-zinc-700/90 py-1 shadow-xl dark:shadow-2xl text-xs">
-                    <button
-                      onClick={() => handleSync('all')}
-                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                      Sync All
-                    </button>
-                    <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
-                    <button
-                      onClick={() => handleSync('sheets')}
-                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      Sync Google Sheets (Chapters)
-                    </button>
-                    <button
-                      onClick={() => handleSync('youtube')}
-                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                    >
-                      <YouTubeLogo className="w-4 h-3 shrink-0" />
-                      Sync YouTube VODs
-                    </button>
-                    <button
-                      onClick={() => handleSync('kick')}
-                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                    >
-                      <KickLogo className="w-3.5 h-3.5" />
-                      Sync Kick VODs
-                    </button>
-                    <button
-                      onClick={() => handleSync('assets')}
-                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                    >
-                      <Smile className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-                      Sync DGG Emotes &amp; Flairs
-                    </button>
-                    <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
-                    <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                      Full Archive Backfill
-                    </div>
-                    <button
-                      disabled={backfill?.running}
-                      onClick={() => handleSync('backfill_all')}
-                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
-                    >
-                      <Database className="w-3.5 h-3.5 text-violet-500 dark:text-violet-400 shrink-0" />
-                      Backfill All (OmniBased + LWOD)
-                    </button>
-                    <button
-                      disabled={backfill?.running}
-                      onClick={() => handleSync('backfill_omnibased')}
-                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                    >
-                      <YouTubeLogo className="w-4 h-3 shrink-0" />
-                      Backfill OmniBased (All Uploads)
-                    </button>
-                    <button
-                      disabled={backfill?.running}
-                      onClick={() => handleSync('backfill_lwod')}
-                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      Backfill LWOD (All Chapters)
-                    </button>
-                  </div>
-                )}
-              </div>
-              </>
+              <button
+                type="button"
+                onClick={() => setShowStatsModal(true)}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer"
+                title="View site stats"
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
+                <span className="hidden sm:inline">Stats</span>
+              </button>
             )}
+            <a
+              href={issuesUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center p-2 rounded-lg border transition-colors bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200"
+              title="Report a bug or send feedback"
+              aria-label="Report a bug or send feedback"
+            >
+              <Bug className="w-3.5 h-3.5" />
+            </a>
             <ThemeToggle />
-            <AuthMenu />
+            <AuthMenu
+              menuItems={
+                user?.isAdmin
+                  ? (closeMenu) => (
+                      <>
+                        <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                          Sync
+                        </div>
+                        <button
+                          type="button"
+                          disabled={Boolean(syncingTarget)}
+                          onClick={() => {
+                            closeMenu();
+                            void handleSync('all');
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 text-sky-600 dark:text-sky-400 ${syncingTarget ? 'animate-spin' : ''}`} />
+                          {syncingTarget ? 'Syncing...' : 'Sync All'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(syncingTarget)}
+                          onClick={() => {
+                            closeMenu();
+                            void handleSync('sheets');
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                        >
+                          <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          Sync Google Sheets (Chapters)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(syncingTarget)}
+                          onClick={() => {
+                            closeMenu();
+                            void handleSync('youtube');
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                        >
+                          <YouTubeLogo className="w-4 h-3 shrink-0" />
+                          Sync YouTube VODs
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(syncingTarget)}
+                          onClick={() => {
+                            closeMenu();
+                            void handleSync('kick');
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                        >
+                          <KickLogo className="w-3.5 h-3.5" />
+                          Sync Kick VODs
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(syncingTarget)}
+                          onClick={() => {
+                            closeMenu();
+                            void handleSync('assets');
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                        >
+                          <Smile className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
+                          Sync DGG Emotes &amp; Flairs
+                        </button>
+                        <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+                        <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                          Full Archive Backfill
+                        </div>
+                        <button
+                          type="button"
+                          disabled={backfill?.running}
+                          onClick={() => {
+                            closeMenu();
+                            void handleSync('backfill_all');
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                        >
+                          <Database className="w-3.5 h-3.5 text-violet-500 dark:text-violet-400 shrink-0" />
+                          Backfill All (OmniBased + LWOD)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={backfill?.running}
+                          onClick={() => {
+                            closeMenu();
+                            void handleSync('backfill_omnibased');
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                        >
+                          <YouTubeLogo className="w-4 h-3 shrink-0" />
+                          Backfill OmniBased (All Uploads)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={backfill?.running}
+                          onClick={() => {
+                            closeMenu();
+                            void handleSync('backfill_lwod');
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                        >
+                          <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          Backfill LWOD (All Chapters)
+                        </button>
+                      </>
+                    )
+                  : undefined
+              }
+            />
           </div>
         </div>
       </header>
@@ -1138,6 +1150,16 @@ export function HomePage() {
           >
             <GitHubLogo className="w-3.5 h-3.5" />
             GitHub
+          </a>
+          <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">·</span>
+          <a
+            href={issuesUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
+          >
+            <Bug className="w-3 h-3" />
+            Report Bug / Feedback
           </a>
           {siteContact && (
             <>

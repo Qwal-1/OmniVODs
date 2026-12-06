@@ -1,0 +1,24 @@
+name: Feature Request / Feedback
+description: Suggest an improvement, new feature, or share general feedback
+title: "[Feedback]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What would you like to see?
+      description: Describe your feature idea or feedback clearly.
+    validations:
+      required: true
+
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Why would this be useful?
+      description: How would it improve watching VODs, browsing chapters, or searching?
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context / Examples
+      description: Optional screenshots, mockups, or links to similar features elsewhere.

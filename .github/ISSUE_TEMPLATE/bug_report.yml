@@ -1,0 +1,64 @@
+name: Bug Report
+description: Report a bug, broken VOD/chat sync, layout glitch, or player issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Fill out what you can below so it's easy to reproduce and fix.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      description: Which part of OmniVODs is affected?
+      options:
+        - Video Player (YouTube / Kick)
+        - DGG Chat Replay / Sync
+        - Chapters / LWOD
+        - Search & Filters
+        - Mobile / Layout
+        - Login / Watch Progress Sync
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead.
+      placeholder: e.g., Chat replay froze after seeking to a chapter...
+    validations:
+      required: true
+
+  - type: input
+    id: vod_url
+    attributes:
+      label: Affected VOD URL & Timestamp (if applicable)
+      description: Paste the OmniVODs link and approximate timestamp where the issue occurs.
+      placeholder: https://omnivods.com/watch/yt:... (around 1:23:45)
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: How can we trigger the issue?
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. Observe ...
+
+  - type: input
+    id: environment
+    attributes:
+      label: Device, OS & Browser
+      description: Helps reproduce mobile, Safari, Firefox, or extension-specific bugs.
+      placeholder: e.g., Desktop Firefox 133 (Windows 11) / iPhone 15 Safari (iOS 18)
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, Console Errors, or Extensions
+      description: Paste screenshots, browser console errors (F12 -> Console), or relevant extensions (e.g., Video Speed Controller, adblockers).

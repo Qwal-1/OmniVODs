@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, Settings } from 'lucide-react';
+import { Bug, ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, Settings } from 'lucide-react';
 import { api, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -629,6 +629,16 @@ export function WatchPage() {
               </span>
             </button>
           )}
+          <a
+            href={`${(import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '')}/issues/new/choose`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200"
+            title="Report a bug or send feedback"
+            aria-label="Report a bug or send feedback"
+          >
+            <Bug className="w-3.5 h-3.5" />
+          </a>
           <ThemeToggle compact />
           <AuthMenu compact />
         </div>

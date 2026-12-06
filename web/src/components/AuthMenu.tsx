@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Crown, LogIn, LogOut, User as UserIcon, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -24,7 +24,13 @@ const PROVIDER_META: Record<
   },
 };
 
-export function AuthMenu({ compact = false }: { compact?: boolean }) {
+export function AuthMenu({
+  compact = false,
+  menuItems,
+}: {
+  compact?: boolean;
+  menuItems?: (closeMenu: () => void) => ReactNode;
+}) {
   const { user, providers, loading, loginModalOpen, openLoginModal, closeLoginModal, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
@@ -96,7 +102,11 @@ export function AuthMenu({ compact = false }: { compact?: boolean }) {
           </button>
 
           {menuOpen && (
-            <div className="absolute right-0 top-10 z-50 w-52 rounded-lg bg-white dark:bg-[#161920] border border-zinc-200 dark:border-zinc-700/90 py-1.5 shadow-xl dark:shadow-2xl text-xs">
+            <div
+              className={`absolute right-0 top-10 z-50 ${
+                menuItems ? 'w-60' : 'w-52'
+              } rounded-lg bg-white dark:bg-[#161920] border border-zinc-200 dark:border-zinc-700/90 py-1.5 shadow-xl dark:shadow-2xl text-xs`}
+            >
               <div className="px-3 py-1.5 border-b border-zinc-200 dark:border-zinc-800">
                 <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{user.displayName}</div>
                 <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -108,6 +118,11 @@ export function AuthMenu({ compact = false }: { compact?: boolean }) {
                   )}
                 </div>
               </div>
+              {menuItems && (
+                <div className="py-1 border-b border-zinc-200 dark:border-zinc-800">
+                  {menuItems(() => setMenuOpen(false))}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => {
