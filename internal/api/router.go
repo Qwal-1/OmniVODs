@@ -338,11 +338,27 @@ func (s *Server) handleListVODs(w http.ResponseWriter, r *http.Request) {
 		isAdmin = u.IsAdmin
 	}
 
+	var categories []string
+	for _, part := range strings.Split(q.Get("cat"), ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			categories = append(categories, part)
+		}
+	}
+	hasChapters := q.Get("chapters") == "1" || strings.EqualFold(q.Get("chapters"), "true")
+	hasChat := q.Get("chat") == "1" || strings.EqualFold(q.Get("chat"), "true")
+
 	items, total, err := s.store.ListVODs(r.Context(), db.ListVODsParams{
 		Query:        q.Get("q"),
 		Source:       q.Get("source"),
 		UserID:       userID,
 		IncludeStats: isAdmin,
+		DateFrom:     strings.TrimSpace(q.Get("from")),
+		DateTo:       strings.TrimSpace(q.Get("to")),
+		Categories:   categories,
+		HasChapters:  hasChapters,
+		HasChat:      hasChat,
+		Sort:         strings.TrimSpace(q.Get("sort")),
 		Limit:        limit,
 		Offset:       offset,
 	})

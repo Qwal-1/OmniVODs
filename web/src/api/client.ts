@@ -232,10 +232,29 @@ export const api = {
     });
   },
 
-  listVODs(params: { q?: string; source?: string; limit?: number; offset?: number } = {}) {
+  listVODs(
+    params: {
+      q?: string;
+      source?: string;
+      from?: string;
+      to?: string;
+      categories?: string[];
+      hasChapters?: boolean;
+      hasChat?: boolean;
+      sort?: 'newest' | 'oldest' | 'longest';
+      limit?: number;
+      offset?: number;
+    } = {}
+  ) {
     const sp = new URLSearchParams();
     if (params.q) sp.set('q', params.q);
     if (params.source) sp.set('source', params.source);
+    if (params.from) sp.set('from', params.from);
+    if (params.to) sp.set('to', params.to);
+    if (params.categories && params.categories.length > 0) sp.set('cat', params.categories.join(','));
+    if (params.hasChapters) sp.set('chapters', '1');
+    if (params.hasChat) sp.set('chat', '1');
+    if (params.sort && params.sort !== 'newest') sp.set('sort', params.sort);
     if (params.limit) sp.set('limit', String(params.limit));
     if (params.offset) sp.set('offset', String(params.offset));
     return fetchJSON<{ items: VODListItem[]; total: number }>(`/api/vods?${sp.toString()}`);

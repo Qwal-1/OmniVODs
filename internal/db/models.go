@@ -138,6 +138,12 @@ type ListVODsParams struct {
 	Source       string
 	UserID       string
 	IncludeStats bool
+	DateFrom     string
+	DateTo       string
+	Categories   []string
+	HasChapters  bool
+	HasChat      bool
+	Sort         string // "newest" (default) | "oldest" | "longest"
 	Limit        int
 	Offset       int
 }

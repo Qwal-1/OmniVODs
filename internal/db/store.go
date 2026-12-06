@@ -510,21 +510,24 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 	}
 
 	q := strings.TrimSpace(params.Query)
-	if q != "" {
-		like := "%" + q + "%"
-		conditions = append(conditions, fmt.Sprintf(`(
-			v.title ILIKE $%d OR v.date ILIKE $%d OR EXISTS (
-				SELECT 1 FROM chapters c
-				WHERE c.vod_id = v.id AND (c.topic ILIKE $%d OR c.subject ILIKE $%d)
-			)
-		)`, argIdx, argIdx, argIdx, argIdx))
-		args = append(args, like)
-		argIdx++
+	compiled := CompileSearchQuery(q, params, argIdx)
+	if compiled.WhereSQL != "" {
+		conditions = append(conditions, compiled.WhereSQL)
+		args = append(args, compiled.Args...)
+		argIdx = compiled.NextArgIdx
 	}
 
 	where := ""
 	if len(conditions) > 0 {
 		where = "WHERE " + strings.Join(conditions, " AND ")
+	}
+
+	orderBy := "ORDER BY v.date DESC, COALESCE(v.kick_start_ms, v.sheet_start_ms, 0) DESC, v.updated_at DESC"
+	switch strings.ToLower(strings.TrimSpace(params.Sort)) {
+	case "oldest":
+		orderBy = "ORDER BY (v.date = '') ASC, v.date ASC, COALESCE(v.kick_start_ms, v.sheet_start_ms, 0) ASC, v.created_at ASC"
+	case "longest":
+		orderBy = "ORDER BY v.duration_sec DESC, v.date DESC"
 	}
 
 	var total int
@@ -549,9 +552,9 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 			FROM vods v
 			LEFT JOIN user_vod_progress p ON p.vod_id = v.id AND p.user_id = $%d
 			%s
-			ORDER BY v.date DESC, COALESCE(v.kick_start_ms, v.sheet_start_ms, 0) DESC, v.updated_at DESC
+			%s
 			LIMIT $%d OFFSET $%d
-		`, userArgIdx, where, userArgIdx+1, userArgIdx+2)
+		`, userArgIdx, where, orderBy, userArgIdx+1, userArgIdx+2)
 	} else {
 		args = append(args, limit, offset)
 		listSQL = fmt.Sprintf(`
@@ -565,9 +568,9 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 				v.created_at, v.updated_at
 			FROM vods v
 			%s
-			ORDER BY v.date DESC, COALESCE(v.kick_start_ms, v.sheet_start_ms, 0) DESC, v.updated_at DESC
+			%s
 			LIMIT $%d OFFSET $%d
-		`, where, argIdx, argIdx+1)
+		`, where, orderBy, argIdx, argIdx+1)
 	}
 
 	rows, err := s.pool.Query(ctx, listSQL, args...)
@@ -603,15 +606,38 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 		return nil, 0, err
 	}
 
-	// If searching, attach up to 4 matching chapters per VOD for instant jump-links.
-	if q != "" && len(vodIDs) > 0 {
-		like := "%" + q + "%"
-		chRows, err := s.pool.Query(ctx, `
+	// If searching by positive terms or categories, attach up to 4 matching chapters per VOD for instant jump-links.
+	if (len(compiled.PositiveTerms) > 0 || len(compiled.CategoryPats) > 0) && len(vodIDs) > 0 {
+		var chConds []string
+		chArgs := []any{vodIDs}
+		chIdx := 2
+		if len(compiled.PositiveTerms) > 0 {
+			var termOrs []string
+			for _, term := range compiled.PositiveTerms {
+				ph := fmt.Sprintf("$%d", chIdx)
+				chArgs = append(chArgs, "%"+term+"%")
+				chIdx++
+				termOrs = append(termOrs, fmt.Sprintf("(topic ILIKE %s OR subject ILIKE %s)", ph, ph))
+			}
+			chConds = append(chConds, "("+strings.Join(termOrs, " OR ")+")")
+		}
+		if len(compiled.CategoryPats) > 0 {
+			var catOrs []string
+			for _, pat := range compiled.CategoryPats {
+				ph := fmt.Sprintf("$%d", chIdx)
+				chArgs = append(chArgs, pat)
+				chIdx++
+				catOrs = append(catOrs, fmt.Sprintf("subject ILIKE %s", ph))
+			}
+			chConds = append(chConds, "("+strings.Join(catOrs, " OR ")+")")
+		}
+		chSQL := fmt.Sprintf(`
 			SELECT id, vod_id, start_sec, length_label, subject, topic, position
 			FROM chapters
-			WHERE vod_id = ANY($1) AND (topic ILIKE $2 OR subject ILIKE $2)
+			WHERE vod_id = ANY($1) AND %s
 			ORDER BY position ASC
-		`, vodIDs, like)
+		`, strings.Join(chConds, " AND "))
+		chRows, err := s.pool.Query(ctx, chSQL, chArgs...)
 		if err == nil {
 			defer chRows.Close()
 			byVOD := map[string][]Chapter{}
