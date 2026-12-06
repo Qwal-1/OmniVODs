@@ -11,6 +11,11 @@ const MAX_MAX_LINES = 500;
 const LINE_PRESETS = [50, 100, 180, 300, 500];
 
 const LS_SHOW_TIMESTAMPS = 'omnivods:chat-show-timestamps';
+const LS_HIGHLIGHT_DESTINY = 'omnivods:chat-highlight-destiny';
+const LS_HIDE_NSFW = 'omnivods:chat-hide-nsfw';
+const LS_HIDE_NSFL = 'omnivods:chat-hide-nsfl';
+const LS_IGNORED_USERS = 'omnivods:chat-ignored-users';
+const LS_HARSH_IGNORE = 'omnivods:chat-harsh-ignore';
 const LS_MAX_LINES = 'omnivods:chat-max-lines';
 
 // Polecat's DGG chat log archive begins on 2025-12-05 (and retains ~367 days of logs).
@@ -49,12 +54,20 @@ function messageMentionsHighlighted(
   return false;
 }
 
-function readStoredShowTimestamps(): boolean {
+function readStoredBool(key: string, defaultVal: boolean): boolean {
   try {
-    const v = window.localStorage.getItem(LS_SHOW_TIMESTAMPS);
-    return v === null ? true : v === 'true';
+    const v = window.localStorage.getItem(key);
+    return v === null ? defaultVal : v === 'true';
   } catch {
-    return true;
+    return defaultVal;
+  }
+}
+
+function readStoredString(key: string): string {
+  try {
+    return window.localStorage.getItem(key) ?? '';
+  } catch {
+    return '';
   }
 }
 
@@ -145,7 +158,6 @@ export function ChatReplay({
   manualOffsetSec,
   currentTimeSec,
   isPlaying = false,
-  isAdmin = false,
   settingsOpen,
   onSettingsOpenChange,
   externalSettingsBtnRef,
@@ -157,7 +169,6 @@ export function ChatReplay({
   const [offsetDelta, setOffsetDelta] = useState(0); // unsaved live nudge in seconds
   const [savingOffset, setSavingOffset] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
-  const [saveGlobally, setSaveGlobally] = useState(false);
   const [internalShowSettings, setInternalShowSettings] = useState(false);
   const showSettings = settingsOpen !== undefined ? settingsOpen : internalShowSettings;
   const setShowSettings = useCallback(
@@ -183,8 +194,21 @@ export function ChatReplay({
   const [syncSearchError, setSyncSearchError] = useState<string | null>(null);
 
   // Chat display preferences (persisted in localStorage)
-  const [showTimestamps, setShowTimestamps] = useState<boolean>(readStoredShowTimestamps);
+  const [showTimestamps, setShowTimestamps] = useState<boolean>(() => readStoredBool(LS_SHOW_TIMESTAMPS, true));
+  const [highlightDestiny, setHighlightDestiny] = useState<boolean>(() => readStoredBool(LS_HIGHLIGHT_DESTINY, true));
+  const [hideNsfw, setHideNsfw] = useState<boolean>(() => readStoredBool(LS_HIDE_NSFW, false));
+  const [hideNsfl, setHideNsfl] = useState<boolean>(() => readStoredBool(LS_HIDE_NSFL, false));
+  const [ignoredUsersInput, setIgnoredUsersInput] = useState<string>(() => readStoredString(LS_IGNORED_USERS));
+  const [harshIgnore, setHarshIgnore] = useState<boolean>(() => readStoredBool(LS_HARSH_IGNORE, false));
   const [maxLines, setMaxLines] = useState<number>(readStoredMaxLines);
+
+  const { ignoredUsersList, ignoredUsersSet } = useMemo(() => {
+    const list = ignoredUsersInput
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    return { ignoredUsersList: list, ignoredUsersSet: new Set(list) };
+  }, [ignoredUsersInput]);
 
   // Highlighted usernames (ordered list of display names, matched case-insensitively)
   const [highlightedUsers, setHighlightedUsers] = useState<string[]>([]);
@@ -237,6 +261,46 @@ export function ChatReplay({
       // ignore
     }
   }, [showTimestamps]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LS_HIGHLIGHT_DESTINY, String(highlightDestiny));
+    } catch {
+      // ignore
+    }
+  }, [highlightDestiny]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LS_HIDE_NSFW, String(hideNsfw));
+    } catch {
+      // ignore
+    }
+  }, [hideNsfw]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LS_HIDE_NSFL, String(hideNsfl));
+    } catch {
+      // ignore
+    }
+  }, [hideNsfl]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LS_IGNORED_USERS, ignoredUsersInput);
+    } catch {
+      // ignore
+    }
+  }, [ignoredUsersInput]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LS_HARSH_IGNORE, String(harshIgnore));
+    } catch {
+      // ignore
+    }
+  }, [harshIgnore]);
 
   useEffect(() => {
     try {
@@ -434,6 +498,14 @@ export function ChatReplay({
     const out: RenderedItem[] = [];
     const emotesMap = assets?.emotes;
     for (const msg of slice) {
+      if (hideNsfl && /\bnsfl\b/i.test(msg.text)) continue;
+      if (hideNsfw && /\bnsfw\b/i.test(msg.text)) continue;
+      if (ignoredUsersSet.size > 0) {
+        if (ignoredUsersSet.has(msg.nick.toLowerCase())) continue;
+        if (harshIgnore && messageMentionsHighlighted(msg.text, ignoredUsersList, emotesMap)) {
+          continue;
+        }
+      }
       const trimmed = msg.text.trim();
       const isSingleEmote = emotesMap ? emotesMap.has(trimmed) : false;
       if (isSingleEmote && out.length > 0) {
@@ -457,7 +529,17 @@ export function ChatReplay({
       out.push({ kind: 'msg', key: String(msg.id), msg });
     }
     return out.length > maxLines ? out.slice(out.length - maxLines) : out;
-  }, [activePlayheadMs, bufferVersion, assets, maxLines]);
+  }, [
+    activePlayheadMs,
+    bufferVersion,
+    assets,
+    maxLines,
+    hideNsfw,
+    hideNsfl,
+    ignoredUsersSet,
+    ignoredUsersList,
+    harshIgnore,
+  ]);
 
   // Re-enable auto-scroll whenever the player jumps to a different timestamp (seekbar drag, chapter jump, etc.)
   useEffect(() => {
@@ -494,12 +576,10 @@ export function ChatReplay({
     lastScrollTopRef.current = el.scrollTop;
   };
 
-  const syncScope: 'user' | 'global' = isAdmin && saveGlobally ? 'global' : 'user';
-
   const handleSaveOffset = async () => {
     setSavingOffset(true);
     try {
-      await onSaveSync({ manualOffsetSec: manualOffsetSec + offsetDelta, scope: syncScope });
+      await onSaveSync({ manualOffsetSec: manualOffsetSec + offsetDelta, scope: 'user' });
       setOffsetDelta(0);
       setSavedToast(true);
       window.setTimeout(() => setSavedToast(false), 1800);
@@ -513,7 +593,7 @@ export function ChatReplay({
     if (Number.isNaN(ms)) return;
     setSavingOffset(true);
     try {
-      await onSaveSync({ manualStartMs: ms, manualOffsetSec: 0, scope: syncScope });
+      await onSaveSync({ manualStartMs: ms, manualOffsetSec: 0, scope: 'user' });
       setOffsetDelta(0);
       setShowManualInput(false);
     } finally {
@@ -548,7 +628,7 @@ export function ChatReplay({
     const newStartMs = msg.timestamp - Math.floor(currentTimeSec * 1000) + syncDelaySec * 1000;
     setSavingOffset(true);
     try {
-      await onSaveSync({ manualStartMs: newStartMs, manualOffsetSec: 0, scope: syncScope });
+      await onSaveSync({ manualStartMs: newStartMs, manualOffsetSec: 0, scope: 'user' });
       setOffsetDelta(0);
       setSyncResults(null);
       setSyncQuery('');
@@ -679,6 +759,25 @@ export function ChatReplay({
               </button>
             </label>
 
+            <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+              <span className="text-zinc-700 dark:text-zinc-200">Highlight Destiny</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={highlightDestiny}
+                onClick={() => setHighlightDestiny((v) => !v)}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                  highlightDestiny ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    highlightDestiny ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </label>
+
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-zinc-700 dark:text-zinc-200">Visible chat lines</span>
@@ -712,6 +811,92 @@ export function ChatReplay({
             </div>
           </div>
 
+          {/* Filters & Ignore List */}
+          <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2.5">
+            <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+              <span className="text-zinc-700 dark:text-zinc-200">Hide NSFW messages</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hideNsfw}
+                onClick={() => setHideNsfw((v) => !v)}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                  hideNsfw ? 'bg-amber-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    hideNsfw ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </label>
+
+            <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+              <span className="text-zinc-700 dark:text-zinc-200">Hide NSFL messages</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hideNsfl}
+                onClick={() => setHideNsfl((v) => !v)}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                  hideNsfl ? 'bg-red-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    hideNsfl ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </label>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label htmlFor="chat-ignore-users" className="text-zinc-700 dark:text-zinc-200">
+                  Ignore users
+                </label>
+                {ignoredUsersList.length > 0 && (
+                  <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                    {ignoredUsersList.length} ignored
+                  </span>
+                )}
+              </div>
+              <input
+                id="chat-ignore-users"
+                type="text"
+                value={ignoredUsersInput}
+                onChange={(e) => setIgnoredUsersInput(e.target.value)}
+                placeholder="user1, user2, ..."
+                className="w-full bg-zinc-50 dark:bg-[#111318] border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+              <div className="min-w-0">
+                <span className="block text-zinc-700 dark:text-zinc-200">Harsh ignore</span>
+                <span className="block text-[10px] text-zinc-500 dark:text-zinc-400">
+                  Also hide messages mentioning ignored users
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={harshIgnore}
+                onClick={() => setHarshIgnore((v) => !v)}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                  harshIgnore ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    harshIgnore ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </label>
+          </div>
+
           {/* Delay / Offset Sync Controls */}
           <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2">
             <div className="flex items-center justify-between">
@@ -720,18 +905,6 @@ export function ChatReplay({
                 {totalOffset >= 0 ? `+${totalOffset}s` : `${totalOffset}s`}
               </span>
             </div>
-
-            {isAdmin && (
-              <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-amber-500/10 border border-amber-500/30 cursor-pointer select-none">
-                <span className="text-[11px] text-amber-700 dark:text-amber-200">Save globally for all users (Admin)</span>
-                <input
-                  type="checkbox"
-                  checked={saveGlobally}
-                  onChange={(e) => setSaveGlobally(e.target.checked)}
-                  className="accent-amber-500 dark:accent-amber-400 cursor-pointer"
-                />
-              </label>
-            )}
 
             {effectiveStartMs !== undefined ? (
               <>
@@ -1053,7 +1226,10 @@ export function ChatReplay({
             const { icons, nickColor } = assets
               ? resolveUserFlairs(msg.flairs, assets.flairs)
               : { icons: [], nickColor: '' };
-            const isGreentext = msg.text.startsWith('>');
+            const isMeAction = /^\/me(?:\s+|$)/i.test(msg.text);
+            const displayText = isMeAction ? msg.text.replace(/^\/me\s*/i, '') : msg.text;
+            const isGreentext = !isMeAction && isGreentextMessage(displayText);
+            const isDestinyMsg = highlightDestiny && msg.nick.toLowerCase() === 'destiny';
 
             const highlightIdx = hasHighlight
               ? highlightedLower.indexOf(msg.nick.toLowerCase())
@@ -1061,7 +1237,7 @@ export function ChatReplay({
             const isHighlighted = highlightIdx >= 0;
             const mentionsHighlighted =
               hasHighlight && !isHighlighted
-                ? messageMentionsHighlighted(msg.text, highlightedLower, assets?.emotes)
+                ? messageMentionsHighlighted(displayText, highlightedLower, assets?.emotes)
                 : false;
 
             const rowHighlightClass = isHighlighted
@@ -1070,7 +1246,9 @@ export function ChatReplay({
                 : 'bg-amber-500/15 border-l-2 border-amber-500 dark:border-amber-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
               : hasHighlight && !mentionsHighlighted
                 ? 'opacity-35 hover:opacity-85 px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]'
-                : 'px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]';
+                : isDestinyMsg
+                  ? 'bg-sky-500/12 dark:bg-sky-500/15 border-l-2 border-sky-500/80 dark:border-sky-400/80 pl-1.5 -ml-1.5 pr-1 -mr-1'
+                  : 'px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]';
 
             return (
               <div
@@ -1105,15 +1283,25 @@ export function ChatReplay({
                 <button
                   type="button"
                   onClick={() => handleAuthorClick(msg.nick)}
-                  className="font-semibold mr-1 hover:underline cursor-pointer text-left text-zinc-800 dark:text-[#d4d6dc]"
+                  className={`font-semibold mr-1 hover:underline cursor-pointer text-left text-zinc-800 dark:text-[#d4d6dc] ${
+                    isMeAction ? 'italic' : ''
+                  }`}
                   style={nickColor ? { color: nickColor } : undefined}
                   title={`Highlight messages from ${msg.nick}`}
                 >
-                  {msg.nick}:
+                  {isMeAction ? msg.nick : `${msg.nick}:`}
                 </button>
-                <span className={isGreentext ? 'text-emerald-700 dark:text-[#789922]' : 'text-zinc-800 dark:text-[#e2e4e9]'}>
+                <span
+                  className={
+                    isMeAction
+                      ? 'italic text-zinc-700 dark:text-[#d4d6dc]'
+                      : isGreentext
+                        ? 'text-emerald-700 dark:text-[#789922]'
+                        : 'text-zinc-800 dark:text-[#e2e4e9]'
+                  }
+                >
                   <MessageText
-                    text={msg.text}
+                    text={displayText}
                     authorNick={msg.nick}
                     assets={assets}
                     knownNicks={knownNicks}
@@ -1154,6 +1342,166 @@ export function ChatReplay({
   );
 }
 
+function isGreentextMessage(text: string): boolean {
+  // Match classic greentext (>implying, > text, >>quote) while excluding emoticons like >:(, >_<, >;/, ><
+  return /^>(?![:_;/<\\3()\-])(?=\S|\s+\S)/.test(text);
+}
+
+const DGG_SHORTHAND_RE =
+  /^([(\["']*)#(twitch|kick|youtube|rumble|twitter|x|reddit|facebook|odysee)\/([A-Za-z0-9_.\-/@?=&%]+)([)\]"'.,!?;:]*)$/i;
+
+function resolveDggShorthand(platform: string, slug: string): { href: string; colorClass: string } {
+  switch (platform.toLowerCase()) {
+    case 'twitch':
+      return { href: `https://www.twitch.tv/${slug}`, colorClass: 'text-purple-600 dark:text-purple-400' };
+    case 'kick':
+      return { href: `https://kick.com/${slug}`, colorClass: 'text-emerald-600 dark:text-[#53FC18]' };
+    case 'youtube':
+      return { href: `https://youtu.be/${slug}`, colorClass: 'text-red-600 dark:text-red-400' };
+    case 'rumble':
+      return { href: `https://rumble.com/${slug}`, colorClass: 'text-emerald-600 dark:text-emerald-400' };
+    case 'twitter':
+    case 'x':
+      return { href: `https://x.com/${slug}`, colorClass: 'text-sky-600 dark:text-sky-400' };
+    case 'reddit':
+      return { href: `https://www.reddit.com/${slug}`, colorClass: 'text-orange-600 dark:text-orange-400' };
+    case 'facebook':
+      return { href: `https://www.facebook.com/${slug}`, colorClass: 'text-blue-600 dark:text-blue-400' };
+    case 'odysee':
+      return { href: `https://odysee.com/${slug}`, colorClass: 'text-pink-600 dark:text-pink-400' };
+    default:
+      return { href: `https://${platform}/${slug}`, colorClass: 'text-sky-600 dark:text-sky-400' };
+  }
+}
+
+function splitUrlToken(tok: string): { prefix: string; url: string; suffix: string } | null {
+  const m = /^([(\[<"']*)(https?:\/\/\S+)$/i.exec(tok);
+  if (!m) return null;
+  const prefix = m[1];
+  let url = m[2];
+  let suffix = '';
+
+  // Strip trailing sentence punctuation and unbalanced closing brackets
+  while (url.length > 0) {
+    const last = url[url.length - 1];
+    if (/[.,!?;:"'>]/.test(last)) {
+      suffix = last + suffix;
+      url = url.slice(0, -1);
+      continue;
+    }
+    if (last === ')') {
+      const opens = (url.match(/\(/g) || []).length;
+      const closes = (url.match(/\)/g) || []).length;
+      if (closes > opens) {
+        suffix = last + suffix;
+        url = url.slice(0, -1);
+        continue;
+      }
+    }
+    if (last === ']') {
+      const opens = (url.match(/\[/g) || []).length;
+      const closes = (url.match(/\]/g) || []).length;
+      if (closes > opens) {
+        suffix = last + suffix;
+        url = url.slice(0, -1);
+        continue;
+      }
+    }
+    break;
+  }
+
+  if (!/^https?:\/\/\S+$/i.test(url)) return null;
+  return { prefix, url, suffix };
+}
+
+type LinkFlag = 'nsfl' | 'nsfw' | 'spoiler' | null;
+
+function renderFlaggedLink(
+  key: number,
+  href: string,
+  label: string,
+  linkFlag: LinkFlag,
+  defaultColorClass = 'text-sky-600 dark:text-sky-400'
+) {
+  const linkClass =
+    linkFlag === 'nsfl'
+      ? 'px-1 py-px rounded bg-red-500/20 border border-red-500/60 text-red-700 dark:text-red-300 underline decoration-red-500 dark:decoration-red-400 decoration-2 underline-offset-2 break-all'
+      : linkFlag === 'nsfw'
+        ? 'px-1 py-px rounded bg-amber-500/15 border border-amber-500/50 text-amber-700 dark:text-amber-300 underline decoration-amber-500 dark:decoration-amber-400 decoration-dashed underline-offset-2 break-all'
+        : linkFlag === 'spoiler'
+          ? 'px-1 py-px rounded bg-violet-500/15 border border-violet-500/50 text-violet-700 dark:text-violet-300 underline decoration-violet-500 dark:decoration-violet-400 decoration-dotted underline-offset-2 break-all'
+          : `${defaultColorClass} hover:underline break-all`;
+  return (
+    <a
+      key={key}
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      title={
+        linkFlag === 'nsfl'
+          ? 'NSFL link — viewer discretion strongly advised'
+          : linkFlag === 'nsfw'
+            ? 'NSFW link'
+            : linkFlag === 'spoiler'
+              ? 'Spoiler link'
+              : href !== label
+                ? href
+                : undefined
+      }
+      className={linkClass}
+    >
+      {linkFlag === 'nsfl' && (
+        <span className="mr-1 px-1 py-px rounded bg-red-600 text-white text-[9px] font-bold uppercase tracking-wide align-middle no-underline inline-block">
+          NSFL
+        </span>
+      )}
+      {linkFlag === 'nsfw' && (
+        <span className="mr-1 px-1 py-px rounded bg-amber-500 text-zinc-950 text-[9px] font-bold uppercase tracking-wide align-middle no-underline inline-block">
+          NSFW
+        </span>
+      )}
+      {linkFlag === 'spoiler' && (
+        <span className="mr-1 px-1 py-px rounded bg-violet-600 text-white text-[9px] font-bold uppercase tracking-wide align-middle no-underline inline-block">
+          SPOILER
+        </span>
+      )}
+      {label}
+    </a>
+  );
+}
+
+interface SpoilerSegmentProps {
+  children: React.ReactNode;
+}
+
+function SpoilerSegment({ children }: SpoilerSegmentProps) {
+  const [revealed, setRevealed] = useState(false);
+  if (revealed) {
+    return (
+      <span className="rounded px-1 py-px bg-zinc-200/75 dark:bg-zinc-800/90">
+        {children}
+      </span>
+    );
+  }
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      onClick={() => setRevealed(true)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          setRevealed(true);
+        }
+      }}
+      title="Click to reveal spoiler"
+      className="rounded px-1 py-px bg-zinc-800 dark:bg-zinc-700 hover:bg-zinc-700 dark:hover:bg-zinc-600 text-transparent select-none cursor-pointer transition-colors"
+    >
+      <span className="pointer-events-none opacity-0">{children}</span>
+    </span>
+  );
+}
+
 interface MessageTextProps {
   text: string;
   authorNick: string;
@@ -1161,6 +1509,89 @@ interface MessageTextProps {
   knownNicks: Map<string, string>;
   highlightedLower: string[];
   onMentionClick: (authorNick: string, mentionedNick: string) => void;
+}
+
+function renderMessageTokens(
+  text: string,
+  linkFlag: LinkFlag,
+  authorNick: string,
+  assets: DggAssetMaps | null,
+  knownNicks: Map<string, string>,
+  highlightedLower: string[],
+  onMentionClick: (authorNick: string, mentionedNick: string) => void
+) {
+  const tokens = text.split(/(\s+)/);
+  return tokens.map((tok, i) => {
+    if (!tok || /^\s+$/.test(tok)) return <Fragment key={i}>{tok}</Fragment>;
+
+    const emote = assets?.emotes.get(tok);
+    if (emote) {
+      return (
+        <span key={i} className={`emote ${tok}`} title={tok}>
+          {tok}
+        </span>
+      );
+    }
+
+    const urlParts = splitUrlToken(tok);
+    if (urlParts) {
+      return (
+        <Fragment key={i}>
+          {urlParts.prefix}
+          {renderFlaggedLink(i, urlParts.url, urlParts.url, linkFlag)}
+          {urlParts.suffix}
+        </Fragment>
+      );
+    }
+
+    const shorthand = DGG_SHORTHAND_RE.exec(tok);
+    if (shorthand) {
+      const [, prefix, platform, slug, suffix] = shorthand;
+      const { href, colorClass } = resolveDggShorthand(platform, slug);
+      return (
+        <Fragment key={i}>
+          {prefix}
+          {renderFlaggedLink(i, href, `#${platform}/${slug}`, linkFlag, `${colorClass} font-medium`)}
+          {suffix}
+        </Fragment>
+      );
+    }
+
+    const mentionMatch = MENTION_TOKEN_RE.exec(tok);
+    if (mentionMatch) {
+      const [, prefix, name, suffix] = mentionMatch;
+      const lower = name.toLowerCase();
+      const hasAt = prefix.includes('@');
+      const canonical = knownNicks.get(lower);
+
+      const hlIdx = highlightedLower.indexOf(lower);
+      if (hasAt || hlIdx >= 0 || (name.length >= 3 && canonical !== undefined)) {
+        const targetNick = canonical ?? name;
+        const mentionClass =
+          hlIdx === 0
+            ? 'text-sky-700 dark:text-sky-300 font-semibold underline decoration-sky-500/70 dark:decoration-sky-400/70'
+            : hlIdx > 0
+              ? 'text-amber-700 dark:text-amber-300 font-semibold underline decoration-amber-500/70 dark:decoration-amber-400/70'
+              : 'hover:underline hover:text-sky-600 dark:hover:text-sky-300';
+        return (
+          <Fragment key={i}>
+            {prefix}
+            <button
+              type="button"
+              onClick={() => onMentionClick(authorNick, targetNick)}
+              className={`inline p-0 m-0 bg-transparent border-0 font-inherit cursor-pointer ${mentionClass}`}
+              title={`Highlight conversation between ${authorNick} and ${targetNick}`}
+            >
+              {name}
+            </button>
+            {suffix}
+          </Fragment>
+        );
+      }
+    }
+
+    return <Fragment key={i}>{tok}</Fragment>;
+  });
 }
 
 function MessageText({
@@ -1171,69 +1602,63 @@ function MessageText({
   highlightedLower,
   onMentionClick,
 }: MessageTextProps) {
-  const tokens = text.split(/(\s+)/);
+  const linkFlag: LinkFlag = /\bnsfl\b/i.test(text)
+    ? 'nsfl'
+    : /\bnsfw\b/i.test(text)
+      ? 'nsfw'
+      : /\bspoilers?\b/i.test(text)
+        ? 'spoiler'
+        : null;
+
+  if (!text.includes('||')) {
+    return (
+      <>
+        {renderMessageTokens(
+          text,
+          linkFlag,
+          authorNick,
+          assets,
+          knownNicks,
+          highlightedLower,
+          onMentionClick
+        )}
+      </>
+    );
+  }
+
+  const parts = text.split(/(\|\|.+?\|\|)/g);
   return (
     <>
-      {tokens.map((tok, i) => {
-        if (!tok || /^\s+$/.test(tok)) return <Fragment key={i}>{tok}</Fragment>;
-
-        const emote = assets?.emotes.get(tok);
-        if (emote) {
+      {parts.map((part, idx) => {
+        if (part.length > 4 && part.startsWith('||') && part.endsWith('||')) {
+          const inner = part.slice(2, -2);
           return (
-            <span key={i} className={`emote ${tok}`} title={tok}>
-              {tok}
-            </span>
+            <SpoilerSegment key={idx}>
+              {renderMessageTokens(
+                inner,
+                linkFlag,
+                authorNick,
+                assets,
+                knownNicks,
+                highlightedLower,
+                onMentionClick
+              )}
+            </SpoilerSegment>
           );
         }
-
-        if (/^https?:\/\/\S+$/i.test(tok)) {
-          return (
-            <a
-              key={i}
-              href={tok}
-              target="_blank"
-              rel="noreferrer"
-              className="text-sky-600 dark:text-sky-400 hover:underline break-all"
-            >
-              {tok}
-            </a>
-          );
-        }
-
-        const mentionMatch = MENTION_TOKEN_RE.exec(tok);
-        if (mentionMatch) {
-          const [, prefix, name, suffix] = mentionMatch;
-          const lower = name.toLowerCase();
-          const hasAt = prefix.includes('@');
-          const canonical = knownNicks.get(lower);
-
-          const hlIdx = highlightedLower.indexOf(lower);
-          if (hasAt || hlIdx >= 0 || (name.length >= 3 && canonical !== undefined)) {
-            const targetNick = canonical ?? name;
-            const mentionClass =
-              hlIdx === 0
-                ? 'text-sky-700 dark:text-sky-300 font-semibold underline decoration-sky-500/70 dark:decoration-sky-400/70'
-                : hlIdx > 0
-                  ? 'text-amber-700 dark:text-amber-300 font-semibold underline decoration-amber-500/70 dark:decoration-amber-400/70'
-                  : 'hover:underline hover:text-sky-600 dark:hover:text-sky-300';
-            return (
-              <Fragment key={i}>
-                {prefix}
-                <button
-                  type="button"
-                  onClick={() => onMentionClick(authorNick, targetNick)}
-                  className={`inline p-0 m-0 bg-transparent border-0 font-inherit cursor-pointer ${mentionClass}`}
-                  title={`Highlight conversation between ${authorNick} and ${targetNick}`}
-                >
-                  {name}
-                </button>
-                {suffix}
-              </Fragment>
-            );
-          }
-        }
-
-        return <Fragment key={i}>{tok}</Fragment>;
+        return (
+          <Fragment key={idx}>
+            {renderMessageTokens(
+              part,
+              linkFlag,
+              authorNick,
+              assets,
+              knownNicks,
+              highlightedLower,
+              onMentionClick
+            )}
+          </Fragment>
+        );
       })}
     </>
   );

@@ -20,18 +20,19 @@ OmniVODs relies on and wouldn't exist without these projects:
 
 ## Features
 
-- **Unified VOD Library**: Indexes OmniBased YouTube VODs (via public RSS), Kick VODs (with native HLS playback & quality/speed controls), and **Last Week on Destiny (LWOD)** chapter timestamps.
-- **Automatic LWOD Discovery**: Automatically resolves the current week's LWOD Google Sheet tab from the LWOD Google Drive archive on periodic sync, and searches older weeks on demand when opening a VOD without chapters.
-- **Direct LWOD Deep Links**: Opens the exact monthly sheet, weekly tab, and row for each VOD.
+- **Unified VOD Library & Full Archive Backfill**: Indexes the full `@OmniBased` YouTube VOD archive (via InnerTube pagination + public RSS), Kick VODs (with native HLS playback & quality/speed controls), and multi-year **Last Week on Destiny (LWOD)** chapter timestamps (including non-YouTube mirror links).
+- **Advanced Search & Filters**: Full-text search across VOD titles and LWOD chapters backed by PostgreSQL `pg_trgm` GIN indexes, with inline query syntax (`AND`, `OR`, `-negation`/`NOT`, `"exact phrases"`, `date:`, `after:`/`before:`, `cat:`, `in:title`/`in:chapters`, `has:chat`/`has:chapters`), an interactive syntax cheat sheet (`?`), collapsible Filters panel, result term highlighting, and chapter hover tooltips.
+- **Automatic LWOD Discovery & Deep Links**: Automatically resolves the current week's LWOD Google Sheet tab from the LWOD Google Drive archive on periodic sync, searches older weeks on demand, and links directly to the exact monthly sheet, weekly tab, and row for each VOD.
 - **Custom VOD URLs**: Paste any YouTube or Kick VOD link to watch with synchronized DGG chat replay.
 - **Synchronized DGG Chat Replay**:
-  - Official DGG emotes (animated sprites & CSS variants), flairs, combo collapsing, and greentext.
+  - Official DGG emotes (animated sprites & CSS variants), flairs, combo collapsing, greentext, `/me` actions, `||spoiler||` tags, `#platform/slug` shorthand links, and DGG-style `NSFW` / `NSFL` / `SPOILER` link highlights & underlines.
   - Click any chatter's name to highlight all their messages; click a mentioned name inside a message to highlight both participants and follow conversations.
-  - **Sync by chat message**: Search for a message seen on screen to snap chat sync to that exact moment (+ configurable delay).
-  - Live delay nudge controls, toggleable timestamps, and configurable visible line count.
-  - Plug-and-play `chat.Provider` backend (backed by [polecat.me](https://polecat.me) with 1-hour PostgreSQL caching).
-- **Kick & YouTube Players**: Native `hls.js` Kick player with chapter-segmented seekbar, hover thumbnail previews, and quality/speed controls, alongside embedded YouTube playback with quick source switching when both exist.
+  - Chat settings for **Highlight Destiny**, **Hide NSFW / Hide NSFL messages**, **Ignore users** (comma-separated) with **Harsh ignore** (also hides mentions), toggleable timestamps, and configurable visible line count.
+  - **Sync by chat message**: Search for a message seen on screen to snap chat sync to that exact moment (+ configurable delay), plus live delay nudge controls.
+  - Plug-and-play `chat.Provider` backend (backed by [polecat.me](https://polecat.me) with 1-hour PostgreSQL caching and automatic 367-day retention pruning).
+- **YouTube & Kick Players**: Embedded YouTube player with YouTube storyboard seekbar thumbnail previews, chapter-segmented seekbar, and browser speed-controller extension support, alongside a native `hls.js` Kick player with hover previews and quality/speed controls, plus mobile landscape theater layout.
 - **Watch Progress & Cross-Device Sync**: Guests automatically save watch progress and chat delay overrides in browser `localStorage`; signing in with **Destiny.gg**, **Discord**, or **Google** OAuth syncs progress and personal chat overrides across devices in PostgreSQL.
+- **Admin Dashboard & Persistent Analytics**: Admin-only Stats modal with persistent all-time unique visitors/watchers, 30-day interactive usage graphs, all-time & 7-day top VODs, per-VOD view counts, PostgreSQL storage metrics, and async full archive backfill controls.
 - **Light & Dark Mode**: Persistent theme toggle with automatic system preference detection.
 - **Stateless Container**: All state lives in PostgreSQL; runs as non-root (`UID 1000`) with a built-in `/api/health` check. Pre-built multi-arch (`linux/amd64`, `linux/arm64`) images are published to `ghcr.io/qwal-1/omnivods`.
 
@@ -60,6 +61,7 @@ To run a pre-built image instead of building locally, replace `build: .` in [doc
 | `KICK_CHANNEL` | `destiny` | Kick channel slug for VOD metadata & HLS playback |
 | `CHAT_PROVIDER` | `polecat` | Chat log provider implementation |
 | `POLECAT_BASE_URL` | `https://polecat.me/api` | Base URL for the Polecat daylogs API |
+| `CHAT_RETENTION_DAYS` | `367` | Days to retain cached DGG chat logs in PostgreSQL before automatic pruning (`0` disables) |
 | `SYNC_INTERVAL` | `30m` | Background sync interval (`0` disables periodic sync) |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public origin used for OAuth redirect URIs and `Secure` cookie defaults |
 | `SESSION_SECRET` | *(required if OAuth enabled)* | Secret key (>= 16 chars) for signing ephemeral OAuth state cookies |
@@ -69,7 +71,7 @@ To run a pre-built image instead of building locally, replace `build: .` in [doc
 | `DGG_CLIENT_ID` / `DGG_CLIENT_SECRET` | *(empty)* | Enable Destiny.gg OAuth (`{PUBLIC_BASE_URL}/api/auth/callback/dgg`) |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | *(empty)* | Enable Discord OAuth (`{PUBLIC_BASE_URL}/api/auth/callback/discord`) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(empty)* | Enable Google OAuth (`{PUBLIC_BASE_URL}/api/auth/callback/google`) |
-| `ADMIN_IDENTITIES` | *(empty)* | Comma-separated admin identities (e.g., `dgg:12345,discord:987654321`) for manual Sync and global chat sync overrides |
+| `ADMIN_IDENTITIES` | *(empty)* | Comma-separated admin identities (e.g., `dgg:12345,discord:987654321`) for manual Sync, Full Archive Backfill, and Admin Stats |
 | `ADMIN_SECRET` | *(empty)* | Optional Bearer token for headless `POST /api/sync` automation |
 | `SITE_CONTACT` | *(empty)* | Optional footer contact text shown next to the GitHub link (e.g., `Maintained by Qwal in DGG`) |
 | `SITE_CONTACT_URL` | *(empty)* | Optional URL (`https://` or `mailto:`) making `SITE_CONTACT` clickable |
@@ -78,7 +80,7 @@ To run a pre-built image instead of building locally, replace `build: .` in [doc
 
 - **Guests** can watch VODs, use chapters/chat, and keep watch progress + chat delay adjustments locally in `localStorage` without an account.
 - **OAuth Login**: Configure any combination of `DGG_*`, `DISCORD_*`, and `GOOGLE_*` credentials along with `PUBLIC_BASE_URL` and `SESSION_SECRET`. On login, existing guest `localStorage` progress is automatically merged into the user's account.
-- **Admin Controls**: `POST /api/sync` and global chat sync overrides (`scope: "global"`) require an identity listed in `ADMIN_IDENTITIES` (or `Authorization: Bearer <ADMIN_SECRET>` for `POST /api/sync`).
+- **Admin Controls**: `POST /api/sync`, `GET /api/sync/status`, and `GET /api/admin/stats` require an identity listed in `ADMIN_IDENTITIES` (or `Authorization: Bearer <ADMIN_SECRET>` for `POST /api/sync`).
 - **Hardening**: Built-in per-IP tiered rate limiting, short-TTL Kick playback/manifest caching, gzip compression, security headers, request body limits, and server timeouts. Set `TRUST_PROXY_HEADERS=true` when running behind Nginx, Caddy, Cloudflare, or a Kubernetes Gateway/Ingress.
 
 ## Development
