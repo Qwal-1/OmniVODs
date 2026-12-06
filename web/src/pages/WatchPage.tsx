@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ExternalLink, FileSpreadsheet, ListVideo, MessageSquare } from 'lucide-react';
+import { ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, Settings } from 'lucide-react';
 import { api, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -47,12 +47,14 @@ export function WatchPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [playerDurationSec, setPlayerDurationSec] = useState(0);
   const [rightTab, setRightTab] = useState<'chat' | 'chapters'>('chat');
+  const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(readStoredChapterBarPos);
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
   const [ytStoryboard, setYtStoryboard] = useState<StoryboardSpec | undefined>(undefined);
 
   const playerRef = useRef<PlayerHandle | null>(null);
+  const chatSettingsBtnRef = useRef<HTMLButtonElement | null>(null);
   const durationRef = useRef<number>(0);
   const lastSavedSecRef = useRef<number>(0);
   const lastSaveTimeRef = useRef<number>(0);
@@ -397,7 +399,7 @@ export function WatchPage() {
   return (
     <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] overflow-hidden">
       {/* Compact Top Bar */}
-      <header className="h-11 shrink-0 bg-white dark:bg-[#111216] border-b border-zinc-200 dark:border-zinc-800/90 px-3 flex items-center justify-between gap-3">
+      <header className="h-11 max-lg:landscape:h-9 shrink-0 bg-white dark:bg-[#111216] border-b border-zinc-200 dark:border-zinc-800/90 px-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             to="/"
@@ -559,10 +561,10 @@ export function WatchPage() {
       </header>
 
       {/* Main Theater Split */}
-      <div className="flex-1 flex flex-col lg:flex-row min-h-0">
+      <div className="flex-1 flex flex-col max-lg:landscape:flex-row lg:flex-row min-h-0">
         {/* Left: Player + Active Chapter Bar */}
-        <div className="flex-1 max-lg:portrait:flex-none flex flex-col min-w-0 bg-black">
-          <div className="flex-1 min-h-[240px] max-lg:portrait:flex-none max-lg:portrait:min-h-0 max-lg:portrait:w-full relative">
+        <div className="flex-1 max-lg:portrait:flex-none flex flex-col min-w-0 min-h-0 bg-black">
+          <div className="flex-1 min-h-[240px] max-lg:min-h-0 max-lg:portrait:flex-none max-lg:portrait:w-full relative">
             {vod.source === 'twitch' ? (
               <TwitchPlayer
                 ref={playerRef}
@@ -633,7 +635,7 @@ export function WatchPage() {
         </div>
 
         {/* Right: DGG Chat Replay + Chapters Tabs */}
-        <aside className="w-full lg:w-[370px] xl:w-[400px] h-[45vh] lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800/90 flex flex-col min-h-0 bg-zinc-50 dark:bg-[#0e0f12]">
+        <aside className="w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] lg:w-[370px] xl:w-[400px] h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 max-lg:landscape:border-l lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800/90 flex flex-col min-h-0 bg-zinc-50 dark:bg-[#0e0f12]">
           {!isCustomVod && chapterBarPos === 'sidebar' && (
             <ActiveChapterBar
               chapters={vod.chapters}
@@ -645,10 +647,10 @@ export function WatchPage() {
             />
           )}
           {!isCustomVod && (
-            <div className="flex border-b border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#13151a] shrink-0 text-xs font-medium">
+            <div className="flex items-stretch border-b border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#13151a] shrink-0 text-xs font-medium">
               <button
                 onClick={() => setRightTab('chat')}
-                className={`flex-1 py-2.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                className={`flex-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                   rightTab === 'chat'
                     ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
                     : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
@@ -658,8 +660,11 @@ export function WatchPage() {
                 DGG Chat
               </button>
               <button
-                onClick={() => setRightTab('chapters')}
-                className={`flex-1 py-2.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                onClick={() => {
+                  setRightTab('chapters');
+                  setChatSettingsOpen(false);
+                }}
+                className={`flex-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                   rightTab === 'chapters'
                     ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
                     : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
@@ -667,6 +672,27 @@ export function WatchPage() {
               >
                 <ListVideo className="w-3.5 h-3.5" />
                 Chapters ({vod.chapters.length})
+              </button>
+              <button
+                ref={chatSettingsBtnRef}
+                type="button"
+                onClick={() => {
+                  if (rightTab !== 'chat') {
+                    setRightTab('chat');
+                    setChatSettingsOpen(true);
+                  } else {
+                    setChatSettingsOpen((v) => !v);
+                  }
+                }}
+                className={`px-2.5 inline-flex items-center justify-center border-l border-zinc-200 dark:border-zinc-800/80 transition-colors cursor-pointer shrink-0 ${
+                  chatSettingsOpen && rightTab === 'chat'
+                    ? 'bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-white'
+                    : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+                title="Chat settings"
+                aria-label="Chat settings"
+              >
+                <Settings className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
@@ -682,6 +708,10 @@ export function WatchPage() {
                 currentTimeSec={currentTimeSec}
                 isPlaying={isPlaying}
                 isAdmin={Boolean(user?.isAdmin) && !isCustomVod}
+                settingsOpen={chatSettingsOpen}
+                onSettingsOpenChange={setChatSettingsOpen}
+                externalSettingsBtnRef={chatSettingsBtnRef}
+                hideInternalSettingsButton={!isCustomVod}
                 onSeekToTime={handleSeek}
                 onSaveSync={handleSaveSync}
               />

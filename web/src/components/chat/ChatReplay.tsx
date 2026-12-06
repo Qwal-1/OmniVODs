@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AlertTriangle, ArrowDown, Check, Clock, Crosshair, Loader2, RotateCcw, Save, Search, Settings, X } from 'lucide-react';
 import { api, type ChatMessage } from '../../api/client';
 import { formatClock, formatClockUTC } from '../../lib/format';
@@ -116,6 +116,10 @@ interface ChatReplayProps {
   currentTimeSec: number;
   isPlaying?: boolean;
   isAdmin?: boolean;
+  settingsOpen?: boolean;
+  onSettingsOpenChange?: (open: boolean) => void;
+  externalSettingsBtnRef?: RefObject<HTMLButtonElement | null>;
+  hideInternalSettingsButton?: boolean;
   onSeekToTime?: (vodSec: number) => void;
   onSaveSync: (payload: {
     manualOffsetSec?: number;
@@ -142,6 +146,10 @@ export function ChatReplay({
   currentTimeSec,
   isPlaying = false,
   isAdmin = false,
+  settingsOpen,
+  onSettingsOpenChange,
+  externalSettingsBtnRef,
+  hideInternalSettingsButton = false,
   onSeekToTime,
   onSaveSync,
 }: ChatReplayProps) {
@@ -150,7 +158,19 @@ export function ChatReplay({
   const [savingOffset, setSavingOffset] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
   const [saveGlobally, setSaveGlobally] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const [internalShowSettings, setInternalShowSettings] = useState(false);
+  const showSettings = settingsOpen !== undefined ? settingsOpen : internalShowSettings;
+  const setShowSettings = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(showSettings) : next;
+      if (onSettingsOpenChange) {
+        onSettingsOpenChange(resolved);
+      } else {
+        setInternalShowSettings(resolved);
+      }
+    },
+    [showSettings, onSettingsOpenChange]
+  );
   const [showManualInput, setShowManualInput] = useState(false);
   const [manualIsoInput, setManualIsoInput] = useState('');
 
@@ -231,12 +251,10 @@ export function ChatReplay({
     const onPointerDown = (e: MouseEvent) => {
       if (!showSettings) return;
       const target = e.target as Node;
-      if (
-        settingsMenuRef.current &&
-        !settingsMenuRef.current.contains(target) &&
-        settingsBtnRef.current &&
-        !settingsBtnRef.current.contains(target)
-      ) {
+      const inMenu = settingsMenuRef.current?.contains(target) ?? false;
+      const inInternalBtn = settingsBtnRef.current?.contains(target) ?? false;
+      const inExternalBtn = externalSettingsBtnRef?.current?.contains(target) ?? false;
+      if (!inMenu && !inInternalBtn && !inExternalBtn) {
         setShowSettings(false);
       }
     };
@@ -543,85 +561,91 @@ export function ChatReplay({
 
   const totalOffset = manualOffsetSec + offsetDelta;
   const hasHighlight = highlightedLower.length > 0;
+  const hasStatusBanner = hasHighlight || effectiveStartMs === undefined || totalOffset !== 0;
+  const showTopBar = hasStatusBanner || !hideInternalSettingsButton;
 
   return (
-    <div className="relative flex flex-col h-full bg-zinc-50 dark:bg-[#0e0f12] text-[13px] leading-[1.38]">
-      {/* Slim Chat Top Bar */}
-      <div className="h-8 px-2.5 bg-white dark:bg-[#14161b] border-b border-zinc-200 dark:border-zinc-800/90 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
-          {hasHighlight ? (
-            <>
-              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">Highlight:</span>
-              {highlightedUsers.map((u, idx) => (
-                <span
-                  key={u.toLowerCase()}
-                  className={`px-1.5 py-0.5 rounded text-[11px] font-medium truncate max-w-[110px] ${
-                    idx === 0
-                      ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30'
-                      : 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30'
-                  }`}
+    <div className="relative flex flex-col h-full bg-zinc-50 dark:bg-[#0e0f12] text-[13px] leading-[1.38] max-lg:landscape:text-[12px] max-lg:landscape:leading-[1.3]">
+      {/* Slim Chat Status / Settings Bar (hidden when empty & cog lives in tab bar) */}
+      {showTopBar && (
+        <div className="h-8 max-lg:landscape:h-6 px-2.5 max-lg:landscape:px-2 bg-white dark:bg-[#14161b] border-b border-zinc-200 dark:border-zinc-800/90 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+            {hasHighlight ? (
+              <>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">Highlight:</span>
+                {highlightedUsers.map((u, idx) => (
+                  <span
+                    key={u.toLowerCase()}
+                    className={`px-1.5 py-0.5 rounded text-[11px] font-medium truncate max-w-[110px] ${
+                      idx === 0
+                        ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30'
+                        : 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                    }`}
+                  >
+                    {u}
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setHighlightedUsers([])}
+                  className="p-0.5 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                  title="Clear highlight (Esc)"
                 >
-                  {u}
-                </span>
-              ))}
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : effectiveStartMs === undefined ? (
               <button
                 type="button"
-                onClick={() => setHighlightedUsers([])}
-                className="p-0.5 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 cursor-pointer shrink-0"
-                title="Clear highlight (Esc)"
+                onClick={() => {
+                  setShowSettings(true);
+                  setShowManualInput(true);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] text-amber-600 hover:text-amber-700 dark:text-amber-300 dark:hover:text-amber-200 cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <Clock className="w-3 h-3" />
+                No start time — click to configure
               </button>
-            </>
-          ) : effectiveStartMs === undefined ? (
+            ) : totalOffset !== 0 ? (
+              <button
+                type="button"
+                onClick={() => setShowSettings((s) => !s)}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                title="Chat delay offset active — click to adjust"
+              >
+                Delay {totalOffset > 0 ? `+${totalOffset}s` : `${totalOffset}s`}
+                {offsetDelta !== 0 && <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />}
+              </button>
+            ) : null}
+          </div>
+
+          {!hideInternalSettingsButton && (
             <button
-              type="button"
-              onClick={() => {
-                setShowSettings(true);
-                setShowManualInput(true);
-              }}
-              className="inline-flex items-center gap-1 text-[11px] text-amber-600 hover:text-amber-700 dark:text-amber-300 dark:hover:text-amber-200 cursor-pointer"
-            >
-              <Clock className="w-3 h-3" />
-              No start time — click to configure
-            </button>
-          ) : totalOffset !== 0 ? (
-            <button
+              ref={settingsBtnRef}
               type="button"
               onClick={() => setShowSettings((s) => !s)}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 cursor-pointer"
-              title="Chat delay offset active — click to adjust"
+              className={`relative p-1 rounded transition-colors cursor-pointer shrink-0 ${
+                showSettings
+                  ? 'bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-white'
+                  : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800'
+              }`}
+              title="Chat settings"
+              aria-label="Chat settings"
             >
-              Delay {totalOffset > 0 ? `+${totalOffset}s` : `${totalOffset}s`}
-              {offsetDelta !== 0 && <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />}
+              <Settings className="w-3.5 h-3.5" />
+              {offsetDelta !== 0 && !showSettings && (
+                <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
+              )}
             </button>
-          ) : null}
-        </div>
-
-        <button
-          ref={settingsBtnRef}
-          type="button"
-          onClick={() => setShowSettings((s) => !s)}
-          className={`relative p-1 rounded transition-colors cursor-pointer shrink-0 ${
-            showSettings
-              ? 'bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-white'
-              : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800'
-          }`}
-          title="Chat settings"
-          aria-label="Chat settings"
-        >
-          <Settings className="w-3.5 h-3.5" />
-          {offsetDelta !== 0 && !showSettings && (
-            <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
           )}
-        </button>
-      </div>
+        </div>
+      )}
 
       {/* Chat Settings Popover Menu */}
       {showSettings && (
         <div
           ref={settingsMenuRef}
-          className="absolute right-2 top-9 z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-3rem)] overflow-y-auto dgg-scroll rounded-lg bg-white dark:bg-[#171a21] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs"
+          className={`absolute right-2 ${showTopBar ? 'top-9' : 'top-2'} z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto dgg-scroll rounded-lg bg-white dark:bg-[#171a21] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs`}
         >
           <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">Chat Settings</span>
