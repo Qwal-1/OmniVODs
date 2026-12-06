@@ -254,7 +254,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
         start: Math.floor(initialTimeSec),
         origin: window.location.origin,
         controls: 0,
-        disablekb: 1,
+        disablekb: 0,
         fs: 0,
         iv_load_policy: 3,
         cc_load_policy: 0,
@@ -269,6 +269,11 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
             const iframe = iframeHostRef.current?.querySelector('iframe');
             if (iframe) {
               iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+              // Focus the YouTube iframe on desktop when nothing else is focused so browser
+              // extensions running inside the iframe (e.g. Video Speed Controller) receive hotkeys.
+              if (!isCoarsePointer && (!document.activeElement || document.activeElement === document.body)) {
+                iframe.focus({ preventScroll: true });
+              }
             }
             const dur = e.target.getDuration?.() ?? 0;
             if (dur > 0) {
@@ -351,6 +356,18 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
         const frac = playerRef.current.getVideoLoadedFraction?.();
         if (typeof frac === 'number' && !Number.isNaN(frac)) {
           setBufferedPct(Math.min(100, Math.max(0, frac * 100)));
+        }
+        const m = playerRef.current.isMuted?.();
+        if (typeof m === 'boolean') {
+          setMuted(m);
+        }
+        const vol = playerRef.current.getVolume?.();
+        if (typeof vol === 'number' && !Number.isNaN(vol)) {
+          setVolume(vol);
+        }
+        const r = playerRef.current.getPlaybackRate?.();
+        if (typeof r === 'number' && !Number.isNaN(r) && r > 0) {
+          setRate(r);
         }
         if (isLive) {
           const dur = playerRef.current.getDuration?.();
@@ -662,7 +679,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       <div className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black overflow-hidden">
         <div
           ref={iframeHostRef}
-          className="w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full pointer-events-none"
+          className="w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full"
         />
 
         {/* Click / Double-click surface over iframe */}
@@ -687,6 +704,9 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
             } else {
               togglePlay();
               bumpControlsVisibility();
+              // Keep keyboard focus on the YouTube iframe so in-iframe extensions
+              // (like Video Speed Controller) receive hotkeys while our overlay handles clicks.
+              iframeHostRef.current?.querySelector('iframe')?.focus({ preventScroll: true });
             }
           }}
           onDoubleClick={(e) => {

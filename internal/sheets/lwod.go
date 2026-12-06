@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,81 @@ type DriveEntry struct {
 type SheetTab struct {
 	Name string
 	GID  string
+}
+
+type ArchiveTab struct {
+	Year      string
+	MonthName string
+	SheetID   string
+	TabName   string
+	GID       string
+}
+
+var yearFolderRe = regexp.MustCompile(`^\d{4}$`)
+
+// ListAllArchiveTabs walks the LWOD Google Drive archive (YYYY -> monthly spreadsheets -> weekly tabs)
+// and returns all non-landing tabs ordered newest-first.
+func (r *LWODResolver) ListAllArchiveTabs(ctx context.Context) ([]ArchiveTab, error) {
+	rootEntries, err := r.listDriveFolder(ctx, r.rootFolderID)
+	if err != nil {
+		return nil, err
+	}
+
+	var yearFolders []DriveEntry
+	for _, e := range rootEntries {
+		name := strings.TrimSpace(e.Name)
+		if strings.Contains(e.MimeType, "folder") && yearFolderRe.MatchString(name) {
+			yearFolders = append(yearFolders, DriveEntry{ID: e.ID, Name: name, MimeType: e.MimeType})
+		}
+	}
+	sort.Slice(yearFolders, func(i, j int) bool {
+		return yearFolders[i].Name > yearFolders[j].Name
+	})
+
+	var tabs []ArchiveTab
+	for _, yf := range yearFolders {
+		if ctx.Err() != nil {
+			return tabs, ctx.Err()
+		}
+		monthEntries, err := r.listDriveFolder(ctx, yf.ID)
+		if err != nil {
+			continue
+		}
+		var monthSheets []DriveEntry
+		for _, me := range monthEntries {
+			if strings.Contains(me.MimeType, "spreadsheet") {
+				monthSheets = append(monthSheets, me)
+			}
+		}
+		sort.Slice(monthSheets, func(i, j int) bool {
+			return monthSheets[i].Name > monthSheets[j].Name
+		})
+
+		for _, ms := range monthSheets {
+			if ctx.Err() != nil {
+				return tabs, ctx.Err()
+			}
+			sheetTabs, err := r.listSheetTabs(ctx, ms.ID)
+			if err != nil {
+				continue
+			}
+			// Reverse tab order so later weeks in the month are processed first.
+			for i := len(sheetTabs) - 1; i >= 0; i-- {
+				st := sheetTabs[i]
+				if strings.Contains(strings.ToLower(st.Name), "landing") {
+					continue
+				}
+				tabs = append(tabs, ArchiveTab{
+					Year:      yf.Name,
+					MonthName: ms.Name,
+					SheetID:   ms.ID,
+					TabName:   st.Name,
+					GID:       st.GID,
+				})
+			}
+		}
+	}
+	return tabs, nil
 }
 
 type LWODResolver struct {

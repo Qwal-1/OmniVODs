@@ -149,6 +149,7 @@ func NewRouter(
 
 		// Admin-only endpoints
 		api.With(s.requireAdminMiddleware).Post("/sync", s.handleTriggerSync)
+		api.With(s.requireAdminMiddleware).Get("/sync/status", s.handleSyncStatus)
 		api.With(s.requireAdminMiddleware).Get("/admin/stats", s.handleAdminStats)
 	})
 
@@ -859,8 +860,31 @@ func (s *Server) handleTriggerSync(w http.ResponseWriter, r *http.Request) {
 		if err := s.assets.Refresh(r.Context()); err != nil {
 			warnings = append(warnings, err.Error())
 		}
+	case "backfill_omnibased", "backfill_lwod", "backfill_all":
+		if s.syncer == nil {
+			writeErr(w, http.StatusServiceUnavailable, "syncer not configured")
+			return
+		}
+		st, err := s.syncer.StartBackfill(target)
+		if errors.Is(err, sync.ErrBackfillRunning) {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error":    err.Error(),
+				"target":   target,
+				"backfill": st,
+			})
+			return
+		}
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"target":   target,
+			"backfill": st,
+		})
+		return
 	default:
-		writeErr(w, http.StatusBadRequest, "invalid sync target: use all, sheets, youtube, kick, or assets")
+		writeErr(w, http.StatusBadRequest, "invalid sync target: use all, sheets, youtube, kick, assets, backfill_omnibased, backfill_lwod, or backfill_all")
 		return
 	}
 
@@ -869,6 +893,14 @@ func (s *Server) handleTriggerSync(w http.ResponseWriter, r *http.Request) {
 		resp["warning"] = strings.Join(warnings, "; ")
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleSyncStatus(w http.ResponseWriter, r *http.Request) {
+	if s.syncer == nil {
+		writeErr(w, http.StatusServiceUnavailable, "syncer not configured")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.syncer.BackfillStatus())
 }
 
 func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {

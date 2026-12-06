@@ -22,7 +22,8 @@ type ParsedVOD struct {
 
 var (
 	startTimeRe = regexp.MustCompile(`(?i)(\d{1,2}):(\d{2})\s*h`)
-	tParamRe    = regexp.MustCompile(`[?&]t=(\d+)`)
+	tParamRe    = regexp.MustCompile(`[?&]t=(\d+)(?:[^0-9hms]|$)`)
+	tParamHMSRe = regexp.MustCompile(`(?i)[?&]t=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?`)
 	hmsRe       = regexp.MustCompile(`^(\d{1,2}):(\d{2})(?::(\d{2}))?$`)
 	ytIDRe      = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 )
@@ -89,6 +90,16 @@ func ParseCSV(r io.Reader) ([]ParsedVOD, error) {
 		current = nil
 	}
 
+	// Default column indices match the 2025-2026 LWOD layout; dynamically updated when a header row is seen.
+	dateIdx := 1
+	tsIdx := 2
+	lenIdx := 3
+	gameIdx := -1
+	subjIdx := 4
+	topicIdx := 5
+	linkIdx := 6
+	tIdx := 7
+
 	rowNum := 0
 	for {
 		rec, err := cr.Read()
@@ -101,53 +112,97 @@ func ParseCSV(r io.Reader) ([]ParsedVOD, error) {
 		rowNum++
 
 		col := func(i int) string {
-			if i >= len(rec) {
+			if i < 0 || i >= len(rec) {
 				return ""
 			}
 			return strings.TrimSpace(strings.ReplaceAll(rec[i], "\u00a0", " "))
 		}
 
-		dateCol := col(1)
-		tsCol := col(2)
-		lenCol := col(3)
-		subjCol := col(4)
-		topicCol := col(5)
-		linkCol := col(6)
-		tCol := col(7)
-
-		// Skip table header row
-		if strings.EqualFold(dateCol, "Date") && strings.EqualFold(tsCol, "Timestamp") {
+		// Detect table header row and adapt column indices for 2020-2026 LWOD layouts.
+		if isHeaderRow(rec) {
+			dIdx, tStartIdx, lIdx, gIdx, sIdx, topIdx, lnkIdx, tParamIdx := detectHeaderColumns(rec)
+			if dIdx >= 0 {
+				dateIdx = dIdx
+			}
+			if tStartIdx >= 0 {
+				tsIdx = tStartIdx
+			}
+			if lIdx >= 0 {
+				lenIdx = lIdx
+			}
+			gameIdx = gIdx
+			subjIdx = sIdx
+			if topIdx >= 0 {
+				topicIdx = topIdx
+			}
+			if lnkIdx >= 0 {
+				linkIdx = lnkIdx
+			}
+			tIdx = tParamIdx
 			continue
 		}
 
-		// Case 1: VOD header row — has a bare YouTube link in col 6 (no timestamp/length/subject/topic/date and no ?t=<sec>)
+		dateCol := col(dateIdx)
+		tsCol := col(tsIdx)
+		lenCol := col(lenIdx)
+		subjCol := col(subjIdx)
+		if subjCol == "" && gameIdx >= 0 {
+			subjCol = col(gameIdx)
+		}
+		topicCol := col(topicIdx)
+		linkCol := col(linkIdx)
+		tCol := col(tIdx)
+
+		// Case 1: VOD header row — has a bare VOD link in linkCol (no timestamp/length/subject/topic/date and no ?t=<sec>)
 		if dateCol == "" && tsCol == "" && lenCol == "" && subjCol == "" && topicCol == "" && linkCol != "" {
 			_, hasLinkT := parseTParam(linkCol)
 			_, hasColT := parseTParam(tCol)
 			lowerLink := strings.ToLower(linkCol)
-			if !hasLinkT && !hasColT && (strings.Contains(lowerLink, "youtu.be/") || strings.Contains(lowerLink, "youtube.com/")) {
-				flush()
-				if ytID := ExtractYouTubeID(linkCol); ytID != "" {
+			if !hasLinkT && !hasColT {
+				if strings.Contains(lowerLink, "youtu.be/") || strings.Contains(lowerLink, "youtube.com/") {
+					flush()
+					if ytID := ExtractYouTubeID(linkCol); ytID != "" {
+						current = &ParsedVOD{
+							VOD: db.VOD{
+								ID:           "yt:" + ytID,
+								Source:       "youtube",
+								ExternalID:   ytID,
+								ThumbnailURL: fmt.Sprintf("https://i.ytimg.com/vi/%s/hqdefault.jpg", ytID),
+								SheetRow:     rowNum,
+							},
+						}
+					}
+					continue
+				}
+				if strings.Contains(lowerLink, "odysee.com/") ||
+					strings.Contains(lowerLink, "rumble.com/") ||
+					strings.Contains(lowerLink, "kick.com/") ||
+					strings.Contains(lowerLink, "twitch.tv/") {
+					flush()
 					current = &ParsedVOD{
 						VOD: db.VOD{
-							ID:           "yt:" + ytID,
-							Source:       "youtube",
-							ExternalID:   ytID,
-							ThumbnailURL: fmt.Sprintf("https://i.ytimg.com/vi/%s/hqdefault.jpg", ytID),
-							SheetRow:     rowNum,
+							ID:         "lwod:" + linkCol,
+							Source:     "lwod_mirror",
+							ExternalID: linkCol,
+							SheetRow:   rowNum,
 						},
 					}
+					continue
 				}
-				continue
 			}
 		}
 
-		// Case 2: Stream metadata row — has Date in col 1, Title in col 2, optional "Start time: HH:MMh Miami Steve" in col 6
+		// Case 2: Stream metadata row — has Date in dateCol, Title in tsCol, optional "Start time: HH:MMh Miami Steve" in linkCol
 		if dateCol != "" && !strings.EqualFold(dateCol, "Date") {
 			isoDate, parsedTime := parseSheetDate(dateCol)
 			if isoDate != "" {
+				// If the previous VOD already has a date or chapters (e.g. 2022 sheets without bare-link separator rows),
+				// flush it before starting this new stream.
+				if current != nil && (current.VOD.Date != "" || len(current.Chapters) > 0) {
+					flush()
+				}
 				if current == nil {
-					// Occasionally a metadata row might appear before a link row; we'll attach when chapters have links.
+					// Occasionally a metadata row appears before a link row (or link only appears on chapter rows).
 					current = &ParsedVOD{
 						VOD: db.VOD{Source: "youtube", SheetRow: rowNum},
 					}
@@ -306,15 +361,63 @@ func parseTimestampSec(s string) (int, bool) {
 }
 
 func parseTParam(s string) (int, bool) {
-	m := tParamRe.FindStringSubmatch(s)
-	if len(m) != 2 {
-		return 0, false
+	if m := tParamRe.FindStringSubmatch(s); len(m) == 2 {
+		if v, err := strconv.Atoi(m[1]); err == nil {
+			return v, true
+		}
 	}
-	v, err := strconv.Atoi(m[1])
-	if err != nil {
-		return 0, false
+	if m := tParamHMSRe.FindStringSubmatch(s); len(m) == 4 && (m[1] != "" || m[2] != "" || m[3] != "") {
+		h, _ := strconv.Atoi(m[1])
+		mn, _ := strconv.Atoi(m[2])
+		sec, _ := strconv.Atoi(m[3])
+		return h*3600 + mn*60 + sec, true
 	}
-	return v, true
+	return 0, false
+}
+
+func isHeaderRow(rec []string) bool {
+	hasDate := false
+	hasTS := false
+	for _, cell := range rec {
+		c := strings.ToLower(strings.TrimSpace(strings.ReplaceAll(cell, "\u00a0", " ")))
+		if c == "date" {
+			hasDate = true
+		}
+		if c == "timestamp" || c == "start time" {
+			hasTS = true
+		}
+	}
+	return hasDate && hasTS
+}
+
+func detectHeaderColumns(rec []string) (dateIdx, tsIdx, lenIdx, gameIdx, subjIdx, topicIdx, linkIdx, tIdx int) {
+	dateIdx, tsIdx, lenIdx, gameIdx, subjIdx, topicIdx, linkIdx, tIdx = -1, -1, -1, -1, -1, -1, -1, -1
+	for i, cell := range rec {
+		c := strings.ToLower(strings.TrimSpace(strings.ReplaceAll(cell, "\u00a0", " ")))
+		switch {
+		case c == "date":
+			dateIdx = i
+		case c == "timestamp" || c == "start time":
+			tsIdx = i
+		case c == "length" || c == "duration":
+			lenIdx = i
+		case c == "game":
+			gameIdx = i
+		case c == "subject":
+			subjIdx = i
+		case c == "topic":
+			topicIdx = i
+		case c == "?t=" || c == "t=":
+			tIdx = i
+		case strings.Contains(c, "youtube"):
+			linkIdx = i
+		case linkIdx == -1 && (c == "link to vod" || strings.Contains(c, "vod")):
+			if !strings.Contains(c, "twitch") {
+				linkIdx = i
+			}
+		}
+	}
+	return
 }
 
 var tbdTitleRe = regexp.MustCompile(`(?i)^tbd\d*$`)

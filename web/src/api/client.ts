@@ -104,6 +104,32 @@ export interface AdminStatsResponse {
   generatedAt: string;
 }
 
+export interface BackfillStatus {
+  running: boolean;
+  target?: string;
+  phase?: string;
+  progress: number;
+  total: number;
+  youtubeVods: number;
+  sheetsVods: number;
+  matched: number;
+  skipped: number;
+  errors: number;
+  startedAt?: string;
+  finishedAt?: string;
+  lastError?: string;
+}
+
+export type SyncTarget =
+  | 'all'
+  | 'sheets'
+  | 'youtube'
+  | 'kick'
+  | 'assets'
+  | 'backfill_omnibased'
+  | 'backfill_lwod'
+  | 'backfill_all';
+
 export interface ChatMessage {
   id: number;
   timestamp: number;
@@ -242,12 +268,17 @@ export const api = {
     }>(`/api/kick/${encodeURIComponent(uuid)}/playback`);
   },
 
-  triggerSync(target: 'all' | 'sheets' | 'youtube' | 'kick' | 'assets' = 'all') {
+  triggerSync(target: SyncTarget = 'all') {
     return fetchJSON<{
       target: string;
-      stats: { sheetsVods: number; youtubeVods: number; kickVods: number; matched: number };
+      stats?: { sheetsVods: number; youtubeVods: number; kickVods: number; matched: number };
+      backfill?: BackfillStatus;
       warning?: string;
     }>(`/api/sync?target=${encodeURIComponent(target)}`, { method: 'POST' });
+  },
+
+  getSyncStatus() {
+    return fetchJSON<BackfillStatus>('/api/sync/status', { cache: 'no-store' });
   },
 
   getAdminStats() {

@@ -214,6 +214,27 @@ func (m *syncMemStore) FindYouTubeVODsByDate(ctx context.Context, date string) (
 	}
 	return out, nil
 }
+func (m *syncMemStore) ListAllYouTubeVODs(ctx context.Context) ([]db.VOD, error) {
+	var out []db.VOD
+	for _, v := range m.vods {
+		if v.Source == "youtube" && v.Date != "" {
+			v.ChapterCount = len(m.chapters[v.ID])
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+func (m *syncMemStore) DeleteUndatedYouTubeVODs(ctx context.Context) (int64, error) {
+	var n int64
+	for id, v := range m.vods {
+		if v.Source == "youtube" && v.Date == "" {
+			delete(m.vods, id)
+			delete(m.chapters, id)
+			n++
+		}
+	}
+	return n, nil
+}
 func (m *syncMemStore) MergeVODInto(ctx context.Context, fromID, targetID string) error {
 	if fromID == targetID {
 		return nil
@@ -472,5 +493,157 @@ func TestUnavailableNonRSSYouTubeVODSkippedAndPruned(t *testing.T) {
 	}
 	if _, exists := store.vods["yt:RssVideo123"]; !exists {
 		t.Errorf("expected OmniBased RSS VOD yt:RssVideo123 to be preserved")
+	}
+}
+
+func TestFindCanonicalOmniBasedByEmbeddedIDAndDuration(t *testing.T) {
+	ctx := context.Background()
+	store := newSyncMemStore()
+	syncer := &Syncer{store: store}
+
+	// 1. OmniBased archive with original livestream ID embedded in its title.
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID:             "yt:9GFbNdnaYe8",
+		Source:         "youtube",
+		ExternalID:     "9GFbNdnaYe8",
+		Title:          "Chillin' and Catchin' Up on Politics HxajXFcwUfY",
+		Date:           "2026-02-15",
+		DurationSec:    21000,
+		FromYouTubeRSS: true,
+	}, nil)
+
+	got := syncer.findCanonicalOmniBased(ctx, db.VOD{
+		ID:         "yt:HxajXFcwUfY",
+		Source:     "youtube",
+		ExternalID: "HxajXFcwUfY",
+		Title:      "Completely different title",
+		Date:       "2026-02-15",
+	})
+	if got == nil || got.ID != "yt:9GFbNdnaYe8" {
+		t.Fatalf("expected embedded-ID match yt:9GFbNdnaYe8, got %+v", got)
+	}
+
+	// 2. OmniBased archive matched by same date + close duration when title differs.
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID:             "yt:OmniDurMatch",
+		Source:         "youtube",
+		ExternalID:     "OmniDurMatch",
+		Title:          "I'm just a memer boi",
+		Date:           "2025-05-10",
+		DurationSec:    18000,
+		FromYouTubeRSS: true,
+	}, nil)
+
+	gotDur := syncer.findCanonicalOmniBased(ctx, db.VOD{
+		ID:          "yt:OrigLive123",
+		Source:      "youtube",
+		ExternalID:  "OrigLive123",
+		Title:       "Chillin'",
+		Date:        "2025-05-10",
+		DurationSec: 17500,
+	})
+	if gotDur == nil || gotDur.ID != "yt:OmniDurMatch" {
+		t.Fatalf("expected duration match yt:OmniDurMatch, got %+v", gotDur)
+	}
+}
+
+func TestDeduplicateAndCleanVODs(t *testing.T) {
+	ctx := context.Background()
+	store := newSyncMemStore()
+	syncer := &Syncer{store: store}
+
+	// Undated VOD -> should be deleted.
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:Undated1", Source: "youtube", ExternalID: "Undated1", Title: "2018 Dec 28 Destiny old", Date: "", DurationSec: 7200, FromYouTubeRSS: true,
+	}, nil)
+
+	// Duplicate same-date upload: one has chapters, one has 0 chapters -> keep the one with chapters.
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:DupWithChapters", Source: "youtube", ExternalID: "DupWithChapters", Title: "Chud and Oreo drama", Date: "2026-02-21", DurationSec: 31383, FromYouTubeRSS: true,
+	}, []db.Chapter{{VODID: "yt:DupWithChapters", StartSec: 0, Topic: "Intro"}})
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:DupNoChapters", Source: "youtube", ExternalID: "DupNoChapters", Title: "Chud and Oreo drama ｜ HUSaL1i", Date: "2026-02-21", DurationSec: 31383, FromYouTubeRSS: true,
+	}, nil)
+
+	// Genuine Part 1 & Part 2 with identical duration -> must NOT be merged.
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:Part1", Source: "youtube", ExternalID: "Part1", Title: "Trial (Part 1)", Date: "2026-08-30", DurationSec: 24145, FromYouTubeRSS: true,
+	}, []db.Chapter{{VODID: "yt:Part1", StartSec: 0, Topic: "P1"}})
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:Part2", Source: "youtube", ExternalID: "Part2", Title: "Trial (Part 2)", Date: "2026-08-30", DurationSec: 24146, FromYouTubeRSS: true,
+	}, nil)
+
+	undated, dups, err := syncer.DeduplicateAndCleanVODs(ctx)
+	if err != nil {
+		t.Fatalf("DeduplicateAndCleanVODs error: %v", err)
+	}
+	if undated != 1 || dups != 1 {
+		t.Fatalf("got undated=%d dups=%d, want 1 and 1", undated, dups)
+	}
+	if _, ok := store.vods["yt:Undated1"]; ok {
+		t.Errorf("undated VOD should have been removed")
+	}
+	if _, ok := store.vods["yt:DupNoChapters"]; ok {
+		t.Errorf("duplicate without chapters should have been removed")
+	}
+	if _, ok := store.vods["yt:DupWithChapters"]; !ok {
+		t.Errorf("winner with chapters should be preserved")
+	}
+	if _, ok := store.vods["yt:Part1"]; !ok {
+		t.Errorf("Part 1 should be preserved")
+	}
+	if _, ok := store.vods["yt:Part2"]; !ok {
+		t.Errorf("Part 2 should be preserved")
+	}
+}
+
+func TestFindCanonicalOmniBasedDistinguishesSameTitlePartsByDuration(t *testing.T) {
+	ctx := context.Background()
+	store := newSyncMemStore()
+	syncer := &Syncer{store: store}
+
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID:             "yt:TC9aCZr1yXI",
+		Source:         "youtube",
+		ExternalID:     "TC9aCZr1yXI",
+		Title:          "Chillin' today | Break for 5 PM meeting, then back afterwards (part 1)",
+		Date:           "2025-12-10",
+		DurationSec:    4160,
+		FromYouTubeRSS: true,
+	}, nil)
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID:             "yt:6kfnXnnzF0w",
+		Source:         "youtube",
+		ExternalID:     "6kfnXnnzF0w",
+		Title:          "Chillin' today | Break for 5 PM meeting, then back afterwards (part 2)",
+		Date:           "2025-12-10",
+		DurationSec:    8173,
+		FromYouTubeRSS: true,
+	}, nil)
+
+	lwodPart1 := db.VOD{
+		ID:          "yt:W-pKj4kdCys",
+		Source:      "youtube",
+		ExternalID:  "W-pKj4kdCys",
+		Title:       "Chillin' today | Break for 5 PM meeting, then back afterwards",
+		Date:        "2025-12-10",
+		DurationSec: 4160,
+	}
+	lwodPart2 := db.VOD{
+		ID:          "yt:t3651rx-D6c",
+		Source:      "youtube",
+		ExternalID:  "t3651rx-D6c",
+		Title:       "Chillin' today | Break for 5 PM meeting, then back afterwards",
+		Date:        "2025-12-10",
+		DurationSec: 8172,
+	}
+
+	got1 := syncer.findCanonicalOmniBased(ctx, lwodPart1)
+	if got1 == nil || got1.ID != "yt:TC9aCZr1yXI" {
+		t.Fatalf("part 1 matched %+v, want yt:TC9aCZr1yXI", got1)
+	}
+	got2 := syncer.findCanonicalOmniBased(ctx, lwodPart2)
+	if got2 == nil || got2.ID != "yt:6kfnXnnzF0w" {
+		t.Fatalf("part 2 matched %+v, want yt:6kfnXnnzF0w", got2)
 	}
 }

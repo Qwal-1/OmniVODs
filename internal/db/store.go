@@ -30,6 +30,8 @@ type Store interface {
 	UpdateVODKickMatch(ctx context.Context, vodID string, kickUUID string, kickStartMs int64, kickTitle string) error
 	FindYouTubeVODsByKickID(ctx context.Context, kickUUID string) ([]VOD, error)
 	FindYouTubeVODsByDate(ctx context.Context, date string) ([]VOD, error)
+	ListAllYouTubeVODs(ctx context.Context) ([]VOD, error)
+	DeleteUndatedYouTubeVODs(ctx context.Context) (int64, error)
 	MergeVODInto(ctx context.Context, fromID string, targetID string) error
 	DeleteVOD(ctx context.Context, id string) error
 
@@ -283,6 +285,29 @@ func (s *PostgresStore) FindYouTubeVODsByDate(ctx context.Context, date string) 
 		WHERE v.source = 'youtube' AND v.date = $1
 		ORDER BY v.from_youtube_rss DESC, v.created_at ASC
 	`, date)
+}
+
+func (s *PostgresStore) ListAllYouTubeVODs(ctx context.Context) ([]VOD, error) {
+	return s.queryYouTubeVODs(ctx, `
+		SELECT
+			v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
+			v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
+			v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
+			v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
+			(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
+			v.created_at, v.updated_at
+		FROM vods v
+		WHERE v.source = 'youtube' AND v.date <> $1
+		ORDER BY v.date DESC, v.created_at ASC
+	`, "")
+}
+
+func (s *PostgresStore) DeleteUndatedYouTubeVODs(ctx context.Context) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM vods WHERE source = 'youtube' AND date = ''`)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 func (s *PostgresStore) queryYouTubeVODs(ctx context.Context, query string, arg any) ([]VOD, error) {

@@ -90,3 +90,57 @@ func TestParseCSVIgnoresUnfilledTemplateRows(t *testing.T) {
 		t.Fatalf("expected 2 real chapters (ignoring unfilled template rows), got %d: %+v", len(v.Chapters), v.Chapters)
 	}
 }
+
+func TestParseCSVLegacy2022And2024Layouts(t *testing.T) {
+	csv2022 := `,Date,Start Time,End Time,Duration,Game,Subject,Topic,Link to YouTube VoD,Link to Twitch VoD
+,,,,,,,,,
+,03/01/22,Debating Mark Collett,,,,,,,
+,,0:00:00,0:05:39,0:05:39,Just Chatting,,Intro talk,https://youtu.be/cjHuKHSC4ZU?t=0h0m0s,
+,,1:35:43,1:48:33,0:12:50,Just Chatting,,Talking about vaccines,https://youtu.be/cjHuKHSC4ZU?t=1h35m31s,
+,04/01/22,Second Day Stream,,,,,,,
+,,0:00:00,0:20:00,0:20:00,League,Gaming,Playing League,https://youtu.be/9OIIe2GyHCk?t=0,
+`
+	vods, err := ParseCSV(strings.NewReader(csv2022))
+	if err != nil {
+		t.Fatalf("ParseCSV 2022 error: %v", err)
+	}
+	if len(vods) != 2 {
+		t.Fatalf("expected 2 vods from 2022 layout, got %d", len(vods))
+	}
+	if vods[0].VOD.ID != "yt:cjHuKHSC4ZU" || vods[0].VOD.Date != "2022-01-03" || vods[0].VOD.Title != "Debating Mark Collett" {
+		t.Errorf("unexpected 2022 vod[0]: %+v", vods[0].VOD)
+	}
+	if len(vods[0].Chapters) != 2 || vods[0].Chapters[0].Subject != "Just Chatting" || vods[0].Chapters[1].StartSec != 3600+35*60+43 {
+		t.Errorf("unexpected 2022 chapters[0]: %+v", vods[0].Chapters)
+	}
+	if vods[1].VOD.ID != "yt:9OIIe2GyHCk" || vods[1].VOD.Date != "2022-01-04" || vods[1].Chapters[0].Subject != "Gaming" {
+		t.Errorf("unexpected 2022 vod[1]: %+v", vods[1])
+	}
+
+	csv2024 := `,Date,Start Time,End Time,Duration,Game,Subject,Topic,Link to VOD,?t=
+,,,,,,,,https://youtu.be/9OIIe2GyHCk,?t=
+,01/01/24,Reading through the Trump Indictments,,,,,,,
+,,00:02:04,00:04:37,00:02:33,Life,Chatting,New years joke,https://youtu.be/9OIIe2GyHCk?t=124,?t=124
+`
+	vods24, err := ParseCSV(strings.NewReader(csv2024))
+	if err != nil {
+		t.Fatalf("ParseCSV 2024 error: %v", err)
+	}
+	if len(vods24) != 1 || vods24[0].VOD.ID != "yt:9OIIe2GyHCk" || vods24[0].VOD.Date != "2024-01-01" || len(vods24[0].Chapters) != 1 {
+		t.Fatalf("unexpected 2024 vods: %+v", vods24)
+	}
+
+	csvOdysee := `,Date,Timestamp,Length,Subject,Topic,Link to VOD,?t=
+,,,,,,https://odysee.com/@odysteve:7/106953613-r-kick399:2,?t=
+,01/05/26,[YT] [SPOTIFY] deposition review @ 1400 EST | Streamin' and chillin',,,,Start time: 13:26h Miami Steve,
+,,00:00:00,03 min,AFK,Intro screen,https://odysee.com/@odysteve:7/106953613-r-kick399:2?t=0,?t=0
+,,01:00:00,N/A,Chatting,END,https://odysee.com/@odysteve:7/106953613-r-kick399:2?t=3600,?t=3600
+`
+	vodsOd, err := ParseCSV(strings.NewReader(csvOdysee))
+	if err != nil {
+		t.Fatalf("ParseCSV odysee error: %v", err)
+	}
+	if len(vodsOd) != 1 || vodsOd[0].VOD.Source != "lwod_mirror" || vodsOd[0].VOD.Date != "2026-05-01" || vodsOd[0].VOD.DurationSec != 3600 || len(vodsOd[0].Chapters) != 1 {
+		t.Fatalf("unexpected odysee vods: %+v", vodsOd)
+	}
+}

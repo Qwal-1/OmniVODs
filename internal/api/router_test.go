@@ -71,6 +71,12 @@ func (m *memStore) FindYouTubeVODsByKickID(ctx context.Context, kickUUID string)
 func (m *memStore) FindYouTubeVODsByDate(ctx context.Context, date string) ([]db.VOD, error) {
 	return nil, nil
 }
+func (m *memStore) ListAllYouTubeVODs(ctx context.Context) ([]db.VOD, error) {
+	return nil, nil
+}
+func (m *memStore) DeleteUndatedYouTubeVODs(ctx context.Context) (int64, error) {
+	return 0, nil
+}
 func (m *memStore) MergeVODInto(ctx context.Context, fromID, targetID string) error {
 	return nil
 }

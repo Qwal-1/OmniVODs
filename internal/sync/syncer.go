@@ -27,6 +27,8 @@ type Syncer struct {
 	lastRun               time.Time
 	lookupLocksMu         sync.Mutex
 	lookupLocks           map[string]*sync.Mutex
+	backfillMu            sync.Mutex
+	backfillStatus        BackfillStatus
 }
 
 func NewSyncer(store db.Store, cfg config.Config) *Syncer {
@@ -323,6 +325,10 @@ func (s *Syncer) lookupLock(vodID string) *sync.Mutex {
 // LWOD chapters and sheet metadata are redirected onto it (and any superseded live-stream
 // row is merged and removed).
 func (s *Syncer) upsertSheetVOD(ctx context.Context, item sheets.ParsedVOD, allKick []db.KickVOD) (string, bool, error) {
+	return s.upsertSheetVODWithCache(ctx, item, allKick, nil)
+}
+
+func (s *Syncer) upsertSheetVODWithCache(ctx context.Context, item sheets.ParsedVOD, allKick []db.KickVOD, availCache map[string]bool) (string, bool, error) {
 	matched := false
 	var kickMatch *db.KickVOD
 	if match := MatchKickVOD(item.VOD, allKick); match != nil {
@@ -339,15 +345,21 @@ func (s *Syncer) upsertSheetVOD(ctx context.Context, item sheets.ParsedVOD, allK
 	canonical := s.findCanonicalOmniBased(ctx, item.VOD)
 	if canonical != nil {
 		if canonical.ID != item.VOD.ID {
-			if err := s.store.MergeVODInto(ctx, item.VOD.ID, canonical.ID); err != nil {
-				slog.Warn("merge live vod before lwod redirect failed", "from", item.VOD.ID, "to", canonical.ID, "err", err)
+			if item.VOD.Source != "lwod_mirror" {
+				if err := s.store.MergeVODInto(ctx, item.VOD.ID, canonical.ID); err != nil {
+					slog.Warn("merge live vod before lwod redirect failed", "from", item.VOD.ID, "to", canonical.ID, "err", err)
+				}
 			}
-			slog.Info("redirecting lwod chapters from live stream to omnibased upload", "live_id", item.VOD.ID, "canonical_id", canonical.ID, "chapters", len(item.Chapters))
+			slog.Info("redirecting lwod chapters to omnibased upload", "from_id", item.VOD.ID, "canonical_id", canonical.ID, "chapters", len(item.Chapters))
 			item.VOD.ID = canonical.ID
+			item.VOD.Source = canonical.Source
 			item.VOD.ExternalID = canonical.ExternalID
 			item.VOD.ThumbnailURL = canonical.ThumbnailURL
 		}
 		item.VOD.FromYouTubeRSS = true
+		if canonical.DurationSec > 0 {
+			item.VOD.DurationSec = canonical.DurationSec
+		}
 		if !isPlaceholderTitle(canonical.Title) {
 			item.VOD.Title = canonical.Title
 		} else if kickMatch != nil && kickMatch.Title != "" {
@@ -356,14 +368,33 @@ func (s *Syncer) upsertSheetVOD(ctx context.Context, item sheets.ParsedVOD, allK
 		for i := range item.Chapters {
 			item.Chapters[i].VODID = canonical.ID
 		}
+		matched = true
+	} else if item.VOD.Source == "lwod_mirror" {
+		// Non-YouTube LWOD mirror link (e.g. Odysee) with no matching OmniBased YouTube upload:
+		// do not insert an unplayable mirror row into the library.
+		return "", false, nil
 	} else if kickMatch != nil && kickMatch.Title != "" {
 		// For live / non-OmniBased streams, Kick is the most consistent and freshest title source.
 		item.VOD.Title = kickMatch.Title
 	} else if item.VOD.Source == "youtube" && !item.VOD.FromYouTubeRSS {
 		// Unmatched non-RSS YouTube VOD (no OmniBased upload and no Kick mirror):
 		// skip/delete it if YouTube reports it private/unavailable.
-		if avail, err := s.isYouTubeAvailable(ctx, item.VOD.ExternalID); err == nil && !avail {
-			slog.Info("skipping unavailable non-rss youtube vod without kick mirror", "id", item.VOD.ID, "date", item.VOD.Date)
+		avail := true
+		var err error
+		if availCache != nil {
+			if cached, ok := availCache[item.VOD.ExternalID]; ok {
+				avail = cached
+			} else {
+				avail, err = s.isYouTubeAvailable(ctx, item.VOD.ExternalID)
+				if err == nil {
+					availCache[item.VOD.ExternalID] = avail
+				}
+			}
+		} else {
+			avail, err = s.isYouTubeAvailable(ctx, item.VOD.ExternalID)
+		}
+		if err == nil && !avail {
+			slog.Debug("skipping unavailable non-rss youtube vod without kick mirror", "id", item.VOD.ID, "date", item.VOD.Date)
 			_ = s.store.DeleteVOD(ctx, item.VOD.ID)
 			return "", false, nil
 		}
@@ -405,8 +436,9 @@ func (s *Syncer) pruneUnavailableYouTubeVODs(ctx context.Context) {
 	}
 }
 
-// findCanonicalOmniBased returns the canonical OmniBased YouTube RSS VOD corresponding
-// to a parsed LWOD VOD, matching first by Kick VOD ID and falling back to date + title.
+// findCanonicalOmniBased returns the canonical OmniBased YouTube upload corresponding
+// to a parsed LWOD VOD, matching by Kick VOD ID, exact ID, original YT ID in title,
+// date + title similarity, or date + duration similarity.
 func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) *db.VOD {
 	if v.KickVODID != "" {
 		if list, err := s.store.FindYouTubeVODsByKickID(ctx, v.KickVODID); err == nil {
@@ -419,27 +451,79 @@ func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) *db.VOD {
 	}
 	if v.Date != "" {
 		if list, err := s.store.FindYouTubeVODsByDate(ctx, v.Date); err == nil {
-			// Exact ID match first (LWOD already points to the OmniBased video ID).
+			// 1. Exact ID match (LWOD already points to the OmniBased video ID).
 			for i := range list {
 				if list[i].FromYouTubeRSS && list[i].ID == v.ID {
 					return &list[i]
 				}
 			}
-			// Fallback: same date + strong title similarity when Kick wasn't linked on one side.
-			if !isPlaceholderTitle(v.Title) {
-				vNorm := normalizeTitle(v.Title)
+			// 2. Original YouTube livestream ID embedded in OmniBased's title (e.g. "... HxajXFcwUfY").
+			if len(v.ExternalID) == 11 {
 				for i := range list {
 					c := &list[i]
-					if !c.FromYouTubeRSS || isPlaceholderTitle(c.Title) {
+					if !c.FromYouTubeRSS {
 						continue
 					}
 					if v.KickVODID != "" && c.KickVODID != "" && v.KickVODID != c.KickVODID {
 						continue
 					}
-					if titleSimilarity(vNorm, normalizeTitle(c.Title)) >= 0.75 {
+					if strings.Contains(c.Title, v.ExternalID) {
 						return c
 					}
 				}
+			}
+			// 3. Same date + title/duration scoring.
+			// When both have durations, weight title + duration equally so multi-part streams on the same day
+			// with identical LWOD titles ("... (part 1)" vs "... (part 2)") match their own part by duration.
+			vNorm := ""
+			if !isPlaceholderTitle(v.Title) {
+				vNorm = normalizeTitle(v.Title)
+			}
+			var bestCand *db.VOD
+			bestScore := 0.0
+			for i := range list {
+				c := &list[i]
+				if !c.FromYouTubeRSS {
+					continue
+				}
+				if v.KickVODID != "" && c.KickVODID != "" && v.KickVODID != c.KickVODID {
+					continue
+				}
+				hasDur := v.DurationSec >= 300 && c.DurationSec >= 300
+				durRatio := 0.0
+				if hasDur {
+					minD := math.Min(float64(v.DurationSec), float64(c.DurationSec))
+					maxD := math.Max(float64(v.DurationSec), float64(c.DurationSec))
+					durRatio = minD / maxD
+				}
+				titleSim := 0.0
+				if vNorm != "" && !isPlaceholderTitle(c.Title) {
+					titleSim = titleSimilarity(vNorm, normalizeTitle(c.Title))
+				}
+
+				score := 0.0
+				if titleSim >= 0.65 && hasDur {
+					// Reject gross duration mismatch (e.g. 2m crash vs 5h stream) when durations are known.
+					if durRatio < 0.65 {
+						continue
+					}
+					score = titleSim*0.45 + durRatio*0.55
+				} else if titleSim >= 0.70 && !hasDur {
+					score = titleSim * 0.80
+				} else if hasDur && durRatio >= 0.90 {
+					// Fallback: very close duration match on the same date even when titles differ.
+					score = durRatio * 0.75
+				} else {
+					continue
+				}
+
+				if score > bestScore {
+					bestScore = score
+					bestCand = c
+				}
+			}
+			if bestCand != nil {
+				return bestCand
 			}
 		}
 	}

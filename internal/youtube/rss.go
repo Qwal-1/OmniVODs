@@ -21,7 +21,10 @@ type atomFeed struct {
 	} `xml:"entry"`
 }
 
-var omniTitleRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})\s+(?:(?i)destiny\s+)?(.+)$`)
+// omniTitleRe matches @OmniBased Destiny uploads: "YYYY-MM-DD destiny <title>".
+// Requiring "destiny" filters out non-Destiny streamers uploaded to @OmniBased (e.g. dariusirl, connorpoints, hasanabi)
+// and undated/legacy uploads.
+var omniTitleRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})\s+(?i)destiny(?:\s+(.*))?$`)
 
 func FetchChannelRSS(ctx context.Context, client *http.Client, channelID string) ([]db.VOD, error) {
 	if client == nil {
@@ -55,26 +58,11 @@ func FetchChannelRSS(ctx context.Context, client *http.Client, channelID string)
 		if vid == "" {
 			continue
 		}
-		rawTitle := strings.TrimSpace(e.Title)
-		date := ""
-		title := rawTitle
-
-		if m := omniTitleRe.FindStringSubmatch(rawTitle); len(m) == 3 {
-			date = m[1]
-			title = strings.TrimSpace(m[2])
-		} else if t, err := time.Parse(time.RFC3339, strings.TrimSpace(e.Published)); err == nil {
-			date = t.UTC().Format("2006-01-02")
+		vod, ok := buildOmniVOD(vid, e.Title, 0)
+		if !ok {
+			continue
 		}
-
-		out = append(out, db.VOD{
-			ID:             "yt:" + vid,
-			Source:         "youtube",
-			ExternalID:     vid,
-			Title:          title,
-			Date:           date,
-			ThumbnailURL:   fmt.Sprintf("https://i.ytimg.com/vi/%s/hqdefault.jpg", vid),
-			FromYouTubeRSS: true,
-		})
+		out = append(out, vod)
 	}
 	return out, nil
 }

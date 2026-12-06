@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, Check, Clock, Crosshair, Loader2, RotateCcw, Save, Search, Settings, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, Check, Clock, Crosshair, Loader2, RotateCcw, Save, Search, Settings, X } from 'lucide-react';
 import { api, type ChatMessage } from '../../api/client';
 import { formatClock, formatClockUTC } from '../../lib/format';
 import { loadDggAssets, resolveUserFlairs, type DggAssetMaps } from './dggAssets';
@@ -12,6 +12,24 @@ const LINE_PRESETS = [50, 100, 180, 300, 500];
 
 const LS_SHOW_TIMESTAMPS = 'omnivods:chat-show-timestamps';
 const LS_MAX_LINES = 'omnivods:chat-max-lines';
+
+// Polecat's DGG chat log archive begins on 2025-12-05 (and retains roughly 1 year of logs).
+const POLECAT_EARLIEST_MS = Date.UTC(2025, 11, 5);
+const POLECAT_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
+
+function isOutsideChatRetention(vodDate?: string, effectiveStartMs?: number): boolean {
+  const cutoffMs = Math.max(POLECAT_EARLIEST_MS, Date.now() - POLECAT_RETENTION_MS);
+  if (effectiveStartMs !== undefined) {
+    return effectiveStartMs < cutoffMs;
+  }
+  if (vodDate) {
+    const parsed = Date.parse(`${vodDate}T23:59:59Z`);
+    if (!Number.isNaN(parsed)) {
+      return parsed < cutoffMs;
+    }
+  }
+  return false;
+}
 
 const MENTION_TOKEN_RE = /^([@(]*)([A-Za-z0-9_]{2,24})([,.:;!?)]*)$/;
 
@@ -241,6 +259,10 @@ export function ChatReplay({
   const effectiveStartMs = chatStartMs !== undefined ? chatStartMs + offsetDelta * 1000 : undefined;
   const playheadMs =
     effectiveStartMs !== undefined ? effectiveStartMs + Math.floor(currentTimeSec * 1000) : undefined;
+  const olderThanChatRetention = useMemo(
+    () => isOutsideChatRetention(vodDate, effectiveStartMs),
+    [vodDate, effectiveStartMs]
+  );
 
   // Sub-second smooth playhead interpolation so messages & combos arrive one-by-one between player ticks
   const [smoothPlayheadMs, setSmoothPlayheadMs] = useState<number | undefined>(playheadMs);
@@ -920,8 +942,20 @@ export function ChatReplay({
         className="relative flex-1 overflow-y-auto dgg-scroll px-2.5 py-2 space-y-1 break-words"
       >
         {effectiveStartMs === undefined ? (
-          <div className="h-full flex flex-col items-center justify-center text-center text-zinc-500 p-4">
-            <p className="mb-2">No stream start time is known for this VOD yet.</p>
+          <div className="h-full flex flex-col items-center justify-center text-center text-zinc-500 p-4 gap-3">
+            {olderThanChatRetention ? (
+              <div className="max-w-xs rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-amber-800 dark:text-amber-300 text-xs space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  Chat replay unavailable
+                </div>
+                <p className="text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-200/80">
+                  DGG chat logs from Polecat are only available for roughly the past year (since Dec 5, 2025), so older VODs don&apos;t have chat replay.
+                </p>
+              </div>
+            ) : (
+              <p>No stream start time is known for this VOD yet.</p>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -938,12 +972,22 @@ export function ChatReplay({
             Chat load error: {error}
           </div>
         ) : visibleItems.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-zinc-500 text-xs gap-2">
+          <div className="h-full flex flex-col items-center justify-center text-center text-zinc-500 text-xs gap-2 p-4">
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin text-sky-500 dark:text-sky-400" />
                 <span>Loading DGG chat logs...</span>
               </>
+            ) : olderThanChatRetention ? (
+              <div className="max-w-xs rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-amber-800 dark:text-amber-300 text-xs space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  Chat replay unavailable
+                </div>
+                <p className="text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-200/80">
+                  DGG chat logs from Polecat are only available for roughly the past year (since Dec 5, 2025), so chat logs for this VOD are no longer available unless previously cached.
+                </p>
+              </div>
             ) : (
               <span>No chat messages at this timestamp yet.</span>
             )}

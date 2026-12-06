@@ -119,6 +119,17 @@ CREATE TABLE IF NOT EXISTS user_vod_progress (
 
 CREATE INDEX IF NOT EXISTS idx_user_vod_progress_recent ON user_vod_progress(user_id, last_watched_at DESC);
 
+-- Best-effort pg_trgm GIN indexes to accelerate ILIKE '%...%' searches across VOD titles & chapters.
+DO $$
+BEGIN
+    CREATE EXTENSION IF NOT EXISTS pg_trgm;
+    CREATE INDEX IF NOT EXISTS idx_vods_title_trgm ON vods USING gin (title gin_trgm_ops);
+    CREATE INDEX IF NOT EXISTS idx_chapters_topic_trgm ON chapters USING gin (topic gin_trgm_ops);
+    CREATE INDEX IF NOT EXISTS idx_chapters_subject_trgm ON chapters USING gin (subject gin_trgm_ops);
+EXCEPTION WHEN insufficient_privilege OR undefined_file THEN
+    RAISE NOTICE 'Skipping pg_trgm search indexes: %', SQLERRM;
+END $$;
+
 CREATE TABLE IF NOT EXISTS user_vod_sync (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     vod_id TEXT NOT NULL REFERENCES vods(id) ON DELETE CASCADE,

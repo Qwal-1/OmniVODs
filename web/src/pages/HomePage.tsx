@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { BarChart3, ChevronDown, Clock, ExternalLink, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv, X } from 'lucide-react';
-import { api, type VODDetail, type VODListItem } from '../api/client';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, FileSpreadsheet, ListVideo, Play, RefreshCw, Search, Smile, Tv, X } from 'lucide-react';
+import { api, type BackfillStatus, type SyncTarget, type VODDetail, type VODListItem } from '../api/client';
 import { AdminStatsModal } from '../components/AdminStatsModal';
 import { AuthMenu } from '../components/AuthMenu';
 import { GitHubLogo, KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -11,21 +11,43 @@ import { useAuth } from '../context/AuthContext';
 import { formatHMS, subjectColor } from '../lib/format';
 import { localStore } from '../lib/localStore';
 
+const PAGE_SIZE = 30;
+
+function getPaginationPages(current: number, totalPages: number): (number | 'ellipsis')[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages: (number | 'ellipsis')[] = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(totalPages - 1, current + 1);
+  if (start > 2) pages.push('ellipsis');
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (end < totalPages - 1) pages.push('ellipsis');
+  pages.push(totalPages);
+  return pages;
+}
+
 export function HomePage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, progressVersion, siteContact, siteContactUrl } = useAuth();
   const safeContactUrl = /^(https?:\/\/|mailto:)/i.test(siteContactUrl) ? siteContactUrl : '';
   const repoUrl = import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs';
   const [items, setItems] = useState<VODListItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
+  const [page, setPage] = useState(() => {
+    const raw = Number.parseInt(searchParams.get('page') ?? '1', 10);
+    return Number.isFinite(raw) && raw >= 1 ? raw : 1;
+  });
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const requestIdRef = useRef(0);
   const [syncingTarget, setSyncingTarget] = useState<string | null>(null);
   const [syncMenuOpen, setSyncMenuOpen] = useState(false);
   const syncMenuRef = useRef<HTMLDivElement | null>(null);
   const [syncToast, setSyncToast] = useState<string | null>(null);
+  const [backfill, setBackfill] = useState<BackfillStatus | null>(null);
+  const prevBackfillRunningRef = useRef(false);
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -48,51 +70,148 @@ export function HomePage() {
     };
   }, [syncMenuOpen]);
 
-  const loadVODs = async (q = query, offset = 0, append = false) => {
+  const loadVODs = async (q = query, targetPage = page) => {
     const reqId = ++requestIdRef.current;
-    if (append) {
-      setLoadingMore(true);
-    } else {
-      setLoadingMore(false);
-      setLoading(true);
-    }
+    setLoading(true);
     try {
-      const res = await api.listVODs({ q, limit: 60, offset });
+      const offset = (targetPage - 1) * PAGE_SIZE;
+      const res = await api.listVODs({ q, limit: PAGE_SIZE, offset });
       if (reqId !== requestIdRef.current) return;
       const nextItems = user ? res.items : localStore.applyGuestProgressToList(res.items);
-      if (append) {
-        setItems((prev) => {
-          const seen = new Set(prev.map((v) => v.id));
-          return [...prev, ...nextItems.filter((v) => !seen.has(v.id))];
-        });
-      } else {
-        setItems(nextItems);
-      }
+      setItems(nextItems);
       setTotal(res.total);
     } finally {
       if (reqId === requestIdRef.current) {
-        if (append) {
-          setLoadingMore(false);
-        } else {
-          setLoading(false);
-        }
+        setLoading(false);
       }
     }
   };
 
   useEffect(() => {
+    const next = new URLSearchParams();
+    if (query.trim()) next.set('q', query.trim());
+    if (page > 1) next.set('page', String(page));
+    setSearchParams(next, { replace: true });
+  }, [query, page, setSearchParams]);
+
+  useEffect(() => {
     const t = window.setTimeout(() => {
-      void loadVODs(query);
+      void loadVODs(query, page);
     }, 200);
     return () => window.clearTimeout(t);
-  }, [query, user?.id, progressVersion]);
+  }, [query, page, user?.id, progressVersion]);
 
-  const handleSync = async (target: 'all' | 'sheets' | 'youtube' | 'kick' | 'assets' = 'all') => {
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  useEffect(() => {
+    if (!loading && page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [loading, page, totalPages]);
+
+  const goToPage = (nextPage: number) => {
+    const clamped = Math.min(totalPages, Math.max(1, nextPage));
+    if (clamped === page) return;
+    setPage(clamped);
+    if (window.scrollY > 120) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const renderPagination = (className: string) =>
+    totalPages > 1 ? (
+      <nav aria-label="VOD pagination" className={className}>
+        <button
+          type="button"
+          onClick={() => goToPage(page - 1)}
+          disabled={page <= 1 || loading}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200 font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+        >
+          <ChevronLeft className="w-3.5 h-3.5" />
+          Prev
+        </button>
+
+        {getPaginationPages(page, totalPages).map((entry, idx) =>
+          entry === 'ellipsis' ? (
+            <span key={`e-${idx}`} className="px-2 py-1.5 text-zinc-400 dark:text-zinc-500 select-none">
+              …
+            </span>
+          ) : (
+            <button
+              key={entry}
+              type="button"
+              onClick={() => goToPage(entry)}
+              disabled={loading}
+              aria-current={entry === page ? 'page' : undefined}
+              className={`min-w-8 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${
+                entry === page
+                  ? 'bg-sky-600 border-sky-600 text-white'
+                  : 'bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border-zinc-300 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200'
+              }`}
+            >
+              {entry}
+            </button>
+          )
+        )}
+
+        <button
+          type="button"
+          onClick={() => goToPage(page + 1)}
+          disabled={page >= totalPages || loading}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200 font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+        >
+          Next
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </nav>
+    ) : null;
+
+  // Check if a background backfill is already running when an admin visits, and poll while active.
+  useEffect(() => {
+    if (!user?.isAdmin) return;
+    let cancelled = false;
+    api.getSyncStatus().then((st) => {
+      if (!cancelled && st.running) {
+        prevBackfillRunningRef.current = true;
+        setBackfill(st);
+      }
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.isAdmin]);
+
+  useEffect(() => {
+    if (!user?.isAdmin || !backfill?.running) return;
+    const id = window.setInterval(() => {
+      api.getSyncStatus().then((st) => {
+        setBackfill(st);
+        if (prevBackfillRunningRef.current && !st.running) {
+          prevBackfillRunningRef.current = false;
+          void loadVODs(query, page);
+          const parts: string[] = [];
+          if (st.youtubeVods > 0) parts.push(`${st.youtubeVods} OmniBased`);
+          if (st.sheetsVods > 0) parts.push(`${st.sheetsVods} LWOD`);
+          if (st.matched > 0) parts.push(`${st.matched} matched`);
+          setSyncToast(`Backfill complete: ${parts.join(', ') || 'done'}`);
+          window.setTimeout(() => setSyncToast(null), 6000);
+        }
+      }).catch(() => {});
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [user?.isAdmin, backfill?.running, query]);
+
+  const handleSync = async (target: SyncTarget = 'all') => {
     setSyncMenuOpen(false);
     setSyncingTarget(target);
     setSyncToast(null);
     try {
       const res = await api.triggerSync(target);
+      if (res.backfill) {
+        prevBackfillRunningRef.current = res.backfill.running;
+        setBackfill(res.backfill);
+        return;
+      }
       if (target === 'all' || target === 'assets') {
         resetDggAssetsCache();
       }
@@ -101,13 +220,13 @@ export function HomePage() {
       }
       if (target === 'assets') {
         setSyncToast('DGG emotes & flairs refreshed');
-      } else if (target === 'sheets') {
+      } else if (target === 'sheets' && res.stats) {
         setSyncToast(`Synced ${res.stats.sheetsVods} sheet VODs`);
-      } else if (target === 'youtube') {
+      } else if (target === 'youtube' && res.stats) {
         setSyncToast(`Synced ${res.stats.youtubeVods} YouTube VODs`);
-      } else if (target === 'kick') {
+      } else if (target === 'kick' && res.stats) {
         setSyncToast(`Synced ${res.stats.kickVods} Kick VODs`);
-      } else {
+      } else if (res.stats) {
         setSyncToast(
           `Synced ${res.stats.youtubeVods} YouTube, ${res.stats.kickVods} Kick, ${res.stats.sheetsVods} sheet VODs`
         );
@@ -124,7 +243,10 @@ export function HomePage() {
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <Link
             to="/"
-            onClick={() => setQuery('')}
+            onClick={() => {
+              setQuery('');
+              setPage(1);
+            }}
             className="flex items-center gap-2.5 group"
           >
             <OmniVodsLogo className="w-8 h-8 shrink-0 transition-transform duration-200 group-hover:scale-105" />
@@ -144,7 +266,10 @@ export function HomePage() {
               ref={searchInputRef}
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search VOD titles, topics, guests, chapters..."
               className="w-full bg-zinc-100 dark:bg-[#181a20] border border-zinc-300 dark:border-zinc-800 rounded-lg pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
             />
@@ -153,6 +278,7 @@ export function HomePage() {
                 type="button"
                 onClick={() => {
                   setQuery('');
+                  setPage(1);
                   searchInputRef.current?.focus();
                 }}
                 aria-label="Clear search"
@@ -240,6 +366,34 @@ export function HomePage() {
                       <Smile className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
                       Sync DGG Emotes &amp; Flairs
                     </button>
+                    <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+                    <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                      Full Archive Backfill
+                    </div>
+                    <button
+                      disabled={backfill?.running}
+                      onClick={() => handleSync('backfill_all')}
+                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                    >
+                      <Database className="w-3.5 h-3.5 text-violet-500 dark:text-violet-400 shrink-0" />
+                      Backfill All (OmniBased + LWOD)
+                    </button>
+                    <button
+                      disabled={backfill?.running}
+                      onClick={() => handleSync('backfill_omnibased')}
+                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                    >
+                      <YouTubeLogo className="w-4 h-3 shrink-0" />
+                      Backfill OmniBased (All Uploads)
+                    </button>
+                    <button
+                      disabled={backfill?.running}
+                      onClick={() => handleSync('backfill_lwod')}
+                      className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      Backfill LWOD (All Chapters)
+                    </button>
                   </div>
                 )}
               </div>
@@ -252,9 +406,39 @@ export function HomePage() {
       </header>
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-6">
-        <div className="flex items-center justify-end gap-3 mb-4 text-xs">
-          {syncToast && <span className="text-emerald-600 dark:text-emerald-400 font-medium">{syncToast}</span>}
-          <span className="text-zinc-500">{total} VODs indexed</span>
+        {user?.isAdmin && backfill?.running && (
+          <div className="mb-4 rounded-xl bg-sky-500/10 border border-sky-500/30 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-sky-800 dark:text-sky-200 font-medium">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-sky-400 shrink-0" />
+              <span>
+                {backfill.phase === 'fetching_omnibased' && `Fetching @OmniBased uploads (${backfill.progress} found)...`}
+                {backfill.phase === 'saving_omnibased' && `Indexing @OmniBased VODs (${backfill.progress}/${backfill.total})...`}
+                {backfill.phase === 'discovering_lwod' && 'Discovering LWOD archive sheets...'}
+                {backfill.phase === 'importing_lwod' && `Importing LWOD archive (${backfill.progress}/${backfill.total} tabs)...`}
+                {(!backfill.phase || backfill.phase === 'starting') && 'Starting backfill...'}
+              </span>
+            </div>
+            <div className="flex items-center gap-3 text-[11px] text-sky-700 dark:text-sky-300">
+              {backfill.youtubeVods > 0 && <span>{backfill.youtubeVods} OmniBased</span>}
+              {backfill.sheetsVods > 0 && <span>{backfill.sheetsVods} LWOD</span>}
+              {backfill.matched > 0 && <span>{backfill.matched} matched</span>}
+              {backfill.skipped > 0 && <span>{backfill.skipped} skipped</span>}
+            </div>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-zinc-500">
+            {total > 0 ? (
+              <span>
+                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total.toLocaleString()} VODs
+                {totalPages > 1 ? ` · Page ${page} of ${totalPages}` : ''}
+              </span>
+            ) : (
+              <span>0 VODs indexed</span>
+            )}
+            {syncToast && <span className="text-emerald-600 dark:text-emerald-400 font-medium">{syncToast}</span>}
+          </div>
+          {renderPagination('flex flex-wrap items-center gap-1.5 text-xs')}
         </div>
 
         {loading && items.length === 0 ? (
@@ -359,20 +543,7 @@ export function HomePage() {
           </div>
         )}
 
-        {!loading && items.length > 0 && items.length < total && (
-          <div className="mt-6 flex justify-center">
-            <button
-              type="button"
-              onClick={() => void loadVODs(query, items.length, true)}
-              disabled={loadingMore}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700/80 text-xs font-medium text-zinc-800 dark:text-zinc-200 shadow-sm dark:shadow-none disabled:opacity-60 cursor-pointer transition-colors"
-            >
-              {loadingMore
-                ? 'Loading...'
-                : `Load more VODs (${items.length} of ${total})`}
-            </button>
-          </div>
-        )}
+        {renderPagination('mt-6 flex flex-wrap items-center justify-center gap-1.5 text-xs')}
       </main>
 
       <footer className="max-w-7xl w-full mx-auto px-4 py-4 border-t border-zinc-200 dark:border-zinc-800/60 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-500">
