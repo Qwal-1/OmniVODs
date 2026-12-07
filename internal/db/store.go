@@ -726,6 +726,13 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 	var hasPersonalSync bool
 	var err error
 
+	lookupVal := id
+	whereClause := "WHERE v.id = $1"
+	if kickUUID, ok := strings.CutPrefix(id, "kick:"); ok && kickUUID != "" {
+		lookupVal = kickUUID
+		whereClause = "WHERE v.kick_vod_id = $1 ORDER BY CASE WHEN v.source = 'youtube' THEN 0 ELSE 1 END LIMIT 1"
+	}
+
 	if userID != "" {
 		err = s.pool.QueryRow(ctx, `
 			SELECT
@@ -742,8 +749,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 			FROM vods v
 			LEFT JOIN user_vod_progress p ON p.vod_id = v.id AND p.user_id = $2
 			LEFT JOIN user_vod_sync us ON us.vod_id = v.id AND us.user_id = $2
-			WHERE v.id = $1
-		`, id, userID).Scan(
+			`+whereClause, lookupVal, userID).Scan(
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
 			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec, &hasPersonalSync,
@@ -761,8 +767,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
 				v.created_at, v.updated_at
 			FROM vods v
-			WHERE v.id = $1
-		`, id).Scan(
+			`+whereClause, lookupVal).Scan(
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
 			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec,
@@ -783,7 +788,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 		FROM chapters
 		WHERE vod_id = $1
 		ORDER BY position ASC
-	`, id)
+	`, v.ID)
 	if err != nil {
 		return nil, err
 	}

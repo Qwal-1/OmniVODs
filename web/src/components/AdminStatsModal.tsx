@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, BarChart3, Clock, Database, Eye, Flame, RefreshCw, TrendingUp, Users, X } from 'lucide-react';
 import { api, type AdminStatsResponse } from '../api/client';
+import { buildVodPathFromId } from '../lib/customVodUrl';
 
 function formatUptime(sec: number): string {
   if (sec < 60) return `${sec}s`;
@@ -166,6 +167,24 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
                   <StatCard label="Unique (1h)" value={formatNum(data.live.unique1h)} />
                   <StatCard label="Unique (24h)" value={formatNum(data.live.unique24h)} />
                 </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <StatCard
+                    label="Peak Viewers (24h)"
+                    value={formatNum(data.db.allTimeTraffic.peakWatching24h)}
+                    sub={`${formatNum(data.db.allTimeTraffic.peakActive24h)} peak active`}
+                  />
+                  <StatCard
+                    label="Peak Viewers (7d)"
+                    value={formatNum(data.db.allTimeTraffic.peakWatching7d)}
+                    sub={`${formatNum(data.db.allTimeTraffic.peakActive7d)} peak active`}
+                  />
+                  <StatCard
+                    label="Peak Viewers (All-Time)"
+                    value={formatNum(data.db.allTimeTraffic.peakWatchingAllTime)}
+                    sub={`${formatNum(data.db.allTimeTraffic.peakActiveAllTime)} peak active`}
+                    accent="text-amber-600 dark:text-amber-400"
+                  />
+                </div>
               </section>
 
               {/* All-Time Persistent Traffic */}
@@ -287,7 +306,7 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
                       {data.live.watchingNowVods.map((v) => (
                         <Link
                           key={v.vodId}
-                          to={`/watch/${encodeURIComponent(v.vodId)}`}
+                          to={buildVodPathFromId(v.vodId)}
                           onClick={onClose}
                           className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors"
                         >
@@ -350,7 +369,7 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
                       {(topTab === 'alltime' ? data.db.topVodsAllTime : data.db.topVods7d).map((v) => (
                         <Link
                           key={v.vodId}
-                          to={`/watch/${encodeURIComponent(v.vodId)}`}
+                          to={buildVodPathFromId(v.vodId)}
                           onClick={onClose}
                           className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors"
                         >

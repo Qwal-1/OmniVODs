@@ -1,7 +1,22 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Check, Gauge, Headphones, Maximize, Pause, Play, Subtitles, Volume2, VolumeX, X } from 'lucide-react';
+import {
+  Check,
+  ExternalLink,
+  Gauge,
+  Headphones,
+  Lock,
+  Maximize,
+  Pause,
+  Play,
+  RotateCcw,
+  Subtitles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import type { Chapter, StoryboardSpec } from '../../api/client';
 import { formatHMS } from '../../lib/format';
+import { KickLogo } from '../BrandLogos';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { SeekbarTooltip } from './SeekbarTooltip';
@@ -189,6 +204,10 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   const [rate, setRate] = useState(1);
   const [speedOptions, setSpeedOptions] = useState<number[]>(DEFAULT_SPEED_OPTIONS);
   const [openMenu, setOpenMenu] = useState<'speed' | 'subtitles' | 'audio-info' | null>(null);
+  const [embedError, setEmbedError] = useState<number | null>(null);
+  const embedErrorRef = useRef<number | null>(null);
+  const lastValidTimeRef = useRef<number>(initialTimeSec);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [bgTipVisible, setBgTipVisible] = useState(false);
   const playingRef = useRef(false);
   playingRef.current = playing;
@@ -307,6 +326,9 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   useEffect(() => {
     let cancelled = false;
     let pollTimer: number | null = null;
+    embedErrorRef.current = null;
+    setEmbedError(null);
+    lastValidTimeRef.current = initialTimeSec;
 
     loadYouTubeAPI().then(() => {
       if (cancelled || !iframeHostRef.current || !window.YT?.Player) return;
@@ -374,7 +396,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
             }
           },
           onStateChange: (e) => {
-            if (cancelled) return;
+            if (cancelled || embedErrorRef.current !== null) return;
             const isPlaying = e.data === 1;
             setPlaying(isPlaying);
             if (isPlaying && !selectedCaptionRef.current) {
@@ -382,8 +404,12 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
               e.target.unloadModule?.('captions');
             }
             const cur = e.target.getCurrentTime?.() ?? 0;
-            setCurrentTime(cur);
-            timeCbRef.current(cur, isPlaying);
+            // Avoid clobbering tracked progress with 0 if YouTube resets time right before an error
+            if (!(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
+              lastValidTimeRef.current = cur;
+              setCurrentTime(cur);
+              timeCbRef.current(cur, isPlaying);
+            }
             const dur = e.target.getDuration?.() ?? 0;
             if (dur > 0) {
               setDuration(dur);
@@ -407,6 +433,9 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
           },
           onError: (e) => {
             console.warn('[YouTubePlayer] embed error code:', e.data, 'origin:', window.location.origin);
+            embedErrorRef.current = e.data;
+            setEmbedError(e.data);
+            setPlaying(false);
           },
         },
       });
@@ -414,15 +443,18 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       playerRef.current = player;
 
       pollTimer = window.setInterval(() => {
-        if (!playerRef.current) return;
+        if (!playerRef.current || embedErrorRef.current !== null) return;
         const cur = playerRef.current.getCurrentTime?.();
         const state = playerRef.current.getPlayerState?.();
         const isPlaying = state === 1;
         if (typeof cur === 'number' && !Number.isNaN(cur)) {
-          if (!draggingRef.current) {
-            setCurrentTime(cur);
+          if (!(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
+            lastValidTimeRef.current = cur;
+            if (!draggingRef.current) {
+              setCurrentTime(cur);
+            }
+            timeCbRef.current(cur, isPlaying);
           }
-          timeCbRef.current(cur, isPlaying);
         }
         const frac = playerRef.current.getVideoLoadedFraction?.();
         if (typeof frac === 'number' && !Number.isNaN(frac)) {
@@ -455,7 +487,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
-  }, [externalId, initialTimeSec, isLive]);
+  }, [externalId, initialTimeSec, isLive, retryNonce]);
 
   const bumpControlsVisibility = useCallback(() => {
     setControlsVisible(true);
@@ -827,8 +859,71 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
           </div>
         )}
 
+        {/* Friendly overlay when YouTube live VOD goes private or embed errors */}
+        {embedError !== null && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-zinc-950/95 px-5 py-4 text-center"
+          >
+            <div className="max-w-md flex flex-col items-center gap-2.5">
+              <div className="w-11 h-11 rounded-full bg-zinc-800/90 border border-zinc-700/80 text-zinc-300 flex items-center justify-center shadow-lg">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm sm:text-base font-semibold text-white">
+                  {embedError === 100 || embedError === 101 || embedError === 150 || embedError === 5
+                    ? 'This YouTube VOD is private or unavailable'
+                    : `YouTube playback unavailable (error ${embedError})`}
+                </h3>
+                <p className="text-xs leading-relaxed text-zinc-400">
+                  Live YouTube VODs are usually privated after the stream ends. Once the archive is
+                  uploaded to <span className="text-zinc-200 font-medium">@OmniBased</span>, it will
+                  appear here automatically.
+                </p>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                {onSwitchToKick && (
+                  <button
+                    type="button"
+                    onClick={onSwitchToKick}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#53FC18] hover:bg-[#49e214] text-black font-semibold text-xs px-3.5 py-2 shadow-lg cursor-pointer transition-colors"
+                  >
+                    <KickLogo className="w-3.5 h-3.5" />
+                    {lastValidTimeRef.current >= 5
+                      ? `Continue with Kick player (${formatHMS(lastValidTimeRef.current)})`
+                      : 'Continue with Kick player'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    embedErrorRef.current = null;
+                    setEmbedError(null);
+                    setRetryNonce((n) => n + 1);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-xs font-medium px-3 py-2 cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Retry
+                </button>
+                <a
+                  href={`https://youtu.be/${encodeURIComponent(externalId)}${
+                    lastValidTimeRef.current >= 5 ? `?t=${Math.floor(lastValidTimeRef.current)}` : ''
+                  }`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 text-xs px-2.5 py-2 transition-colors"
+                >
+                  YouTube
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
-        {(touchOverlayVisible || !playing) && (
+        {embedError === null && (touchOverlayVisible || !playing) && (
           <div
             onClick={(e) => {
               e.stopPropagation();

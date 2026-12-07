@@ -11,6 +11,8 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/watch/custom/:source/:externalId" element={<WatchPage />} />
+            <Route path="/watch/:source/:externalId" element={<WatchPage />} />
             <Route path="/watch/:id" element={<WatchPage />} />
           </Routes>
         </BrowserRouter>

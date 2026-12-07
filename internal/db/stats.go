@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -41,6 +42,12 @@ type AllTimeTrafficStats struct {
 	ChatRequests          int64 `json:"chatRequests"`
 	KickRequests          int64 `json:"kickRequests"`
 	SearchRequests        int64 `json:"searchRequests"`
+	PeakWatching24h       int   `json:"peakWatching24h"`
+	PeakWatching7d        int   `json:"peakWatching7d"`
+	PeakWatchingAllTime   int   `json:"peakWatchingAllTime"`
+	PeakActive24h         int   `json:"peakActive24h"`
+	PeakActive7d          int   `json:"peakActive7d"`
+	PeakActiveAllTime     int   `json:"peakActiveAllTime"`
 }
 
 type TrafficDelta struct {
@@ -52,6 +59,8 @@ type TrafficDelta struct {
 	ChatRequests   int64
 	KickRequests   int64
 	SearchRequests int64
+	PeakActive     int
+	PeakWatching   int
 	VODViewCounts  map[string]int
 	VisitorHashes  map[int64]bool // ip_hash -> watched
 }
@@ -116,7 +125,8 @@ func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) e
 	}
 	hasDaily := d.UniqueVisitors > 0 || d.UniqueWatchers > 0 || d.VODViews > 0 ||
 		d.TotalRequests > 0 || d.ChatRequests > 0 || d.KickRequests > 0 || d.SearchRequests > 0
-	if !hasDaily && len(d.VODViewCounts) == 0 && len(d.VisitorHashes) == 0 {
+	hasPeak := d.PeakActive > 0 || d.PeakWatching > 0
+	if !hasDaily && !hasPeak && len(d.VODViewCounts) == 0 && len(d.VisitorHashes) == 0 {
 		return nil
 	}
 
@@ -147,6 +157,18 @@ func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) e
 		}
 	}
 
+	if hasPeak {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO concurrent_peaks (hour_ts, peak_active, peak_watching)
+			VALUES (date_trunc('hour', NOW()), $1, $2)
+			ON CONFLICT (hour_ts) DO UPDATE SET
+				peak_active   = GREATEST(concurrent_peaks.peak_active, EXCLUDED.peak_active),
+				peak_watching = GREATEST(concurrent_peaks.peak_watching, EXCLUDED.peak_watching)
+		`, d.PeakActive, d.PeakWatching); err != nil {
+			return err
+		}
+	}
+
 	if len(d.VisitorHashes) > 0 {
 		hashes := make([]int64, 0, len(d.VisitorHashes))
 		watchedFlags := make([]bool, 0, len(d.VisitorHashes))
@@ -171,6 +193,21 @@ func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) e
 			continue
 		}
 		// Only record views for VODs that exist in the library (FK constraint).
+		if kickUUID, ok := strings.CutPrefix(vodID, "kick:"); ok && kickUUID != "" {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO vod_stats (vod_id, views, last_viewed_at)
+				SELECT id, $2, NOW() FROM vods
+				WHERE kick_vod_id = $1
+				ORDER BY CASE WHEN source = 'youtube' THEN 0 ELSE 1 END
+				LIMIT 1
+				ON CONFLICT (vod_id) DO UPDATE SET
+					views = vod_stats.views + EXCLUDED.views,
+					last_viewed_at = NOW()
+			`, kickUUID, cnt); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO vod_stats (vod_id, views, last_viewed_at)
 			SELECT id, $2, NOW() FROM vods WHERE id = $1
@@ -264,7 +301,13 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 			(SELECT COALESCE(SUM(total_requests), 0) FROM daily_stats),
 			(SELECT COALESCE(SUM(chat_requests), 0) FROM daily_stats),
 			(SELECT COALESCE(SUM(kick_requests), 0) FROM daily_stats),
-			(SELECT COALESCE(SUM(search_requests), 0) FROM daily_stats)
+			(SELECT COALESCE(SUM(search_requests), 0) FROM daily_stats),
+			(SELECT COALESCE(MAX(peak_watching), 0) FROM concurrent_peaks WHERE hour_ts >= NOW() - INTERVAL '24 hours'),
+			(SELECT COALESCE(MAX(peak_watching), 0) FROM concurrent_peaks WHERE hour_ts >= NOW() - INTERVAL '7 days'),
+			(SELECT COALESCE(MAX(peak_watching), 0) FROM concurrent_peaks),
+			(SELECT COALESCE(MAX(peak_active), 0) FROM concurrent_peaks WHERE hour_ts >= NOW() - INTERVAL '24 hours'),
+			(SELECT COALESCE(MAX(peak_active), 0) FROM concurrent_peaks WHERE hour_ts >= NOW() - INTERVAL '7 days'),
+			(SELECT COALESCE(MAX(peak_active), 0) FROM concurrent_peaks)
 	`).Scan(
 		&out.AllTimeTraffic.DaysTracked,
 		&out.AllTimeTraffic.UniqueVisitorsAllTime,
@@ -279,6 +322,12 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 		&out.AllTimeTraffic.ChatRequests,
 		&out.AllTimeTraffic.KickRequests,
 		&out.AllTimeTraffic.SearchRequests,
+		&out.AllTimeTraffic.PeakWatching24h,
+		&out.AllTimeTraffic.PeakWatching7d,
+		&out.AllTimeTraffic.PeakWatchingAllTime,
+		&out.AllTimeTraffic.PeakActive24h,
+		&out.AllTimeTraffic.PeakActive7d,
+		&out.AllTimeTraffic.PeakActiveAllTime,
 	); err != nil {
 		return out, err
 	}

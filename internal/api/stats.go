@@ -59,11 +59,13 @@ type TrafficTracker struct {
 	pendingWatchers   int
 	pendingVODViews   int
 	pendingRequests   int64
-	pendingChatReqs   int64
-	pendingKickReqs   int64
-	pendingSearchReqs int64
-	pendingByVOD      map[string]int
-	pendingHashes     map[int64]bool
+	pendingChatReqs     int64
+	pendingKickReqs     int64
+	pendingSearchReqs   int64
+	pendingPeakActive   int
+	pendingPeakWatching int
+	pendingByVOD        map[string]int
+	pendingHashes       map[int64]bool
 }
 
 func NewTrafficTracker() *TrafficTracker {
@@ -133,9 +135,30 @@ func (t *TrafficTracker) takeDelta() db.TrafficDelta {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	now := time.Now().UTC()
+	cutoff5m := now.Add(-5 * time.Minute)
+	var curActive5m, curWatching5m int
+	for _, ts := range t.seenAll {
+		if !ts.Before(cutoff5m) {
+			curActive5m++
+		}
+	}
+	for _, ts := range t.seenWatching {
+		if !ts.Before(cutoff5m) {
+			curWatching5m++
+		}
+	}
+	if curActive5m > t.pendingPeakActive {
+		t.pendingPeakActive = curActive5m
+	}
+	if curWatching5m > t.pendingPeakWatching {
+		t.pendingPeakWatching = curWatching5m
+	}
+
 	hasData := t.pendingVisitors > 0 || t.pendingWatchers > 0 || t.pendingVODViews > 0 ||
 		t.pendingRequests > 0 || t.pendingChatReqs > 0 || t.pendingKickReqs > 0 ||
-		t.pendingSearchReqs > 0 || len(t.pendingByVOD) > 0 || len(t.pendingHashes) > 0
+		t.pendingSearchReqs > 0 || t.pendingPeakActive > 0 || t.pendingPeakWatching > 0 ||
+		len(t.pendingByVOD) > 0 || len(t.pendingHashes) > 0
 	if !hasData {
 		return db.TrafficDelta{}
 	}
@@ -149,6 +172,8 @@ func (t *TrafficTracker) takeDelta() db.TrafficDelta {
 		ChatRequests:   t.pendingChatReqs,
 		KickRequests:   t.pendingKickReqs,
 		SearchRequests: t.pendingSearchReqs,
+		PeakActive:     t.pendingPeakActive,
+		PeakWatching:   t.pendingPeakWatching,
 		VODViewCounts:  t.pendingByVOD,
 		VisitorHashes:  t.pendingHashes,
 	}
@@ -160,6 +185,8 @@ func (t *TrafficTracker) takeDelta() db.TrafficDelta {
 	t.pendingChatReqs = 0
 	t.pendingKickReqs = 0
 	t.pendingSearchReqs = 0
+	t.pendingPeakActive = 0
+	t.pendingPeakWatching = 0
 	t.pendingByVOD = map[string]int{}
 	t.pendingHashes = map[int64]bool{}
 	return d
@@ -177,6 +204,12 @@ func (t *TrafficTracker) restoreDelta(d db.TrafficDelta) {
 		t.pendingChatReqs += d.ChatRequests
 		t.pendingKickReqs += d.KickRequests
 		t.pendingSearchReqs += d.SearchRequests
+		if d.PeakActive > t.pendingPeakActive {
+			t.pendingPeakActive = d.PeakActive
+		}
+		if d.PeakWatching > t.pendingPeakWatching {
+			t.pendingPeakWatching = d.PeakWatching
+		}
 		for k, v := range d.VODViewCounts {
 			t.pendingByVOD[k] += v
 		}
@@ -368,6 +401,12 @@ func (t *TrafficTracker) Snapshot() LiveTrafficStats {
 		if !ts.Before(cutoff5m) {
 			watching5m++
 		}
+	}
+	if active5m > t.pendingPeakActive {
+		t.pendingPeakActive = active5m
+	}
+	if watching5m > t.pendingPeakWatching {
+		t.pendingPeakWatching = watching5m
 	}
 
 	liveVods := make([]LiveVODStat, 0, len(t.vodViewers))

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { Bug, Check, ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, Settings, Share2 } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Bug, Check, Clock, ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, Settings, Share2 } from 'lucide-react';
 import { api, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
-import { ActiveChapterBar, ChapterList } from '../components/chapters/ChapterPanel';
+import { ActiveChapterBar, ChapterList, detectIncompleteLwod } from '../components/chapters/ChapterPanel';
 import { ChatReplay } from '../components/chat/ChatReplay';
 import { KickHlsPlayer } from '../components/player/KickHlsPlayer';
 import { RumblePlayer } from '../components/player/RumblePlayer';
@@ -15,6 +15,11 @@ import { YouTubePlayer } from '../components/player/YouTubePlayer';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { useMediaSession } from '../hooks/useMediaSession';
+import {
+  buildVodPath,
+  resolveCustomUrlFromRoute,
+  resolveLibraryVodFromRoute,
+} from '../lib/customVodUrl';
 import { formatHMS } from '../lib/format';
 import { localStore } from '../lib/localStore';
 
@@ -29,18 +34,36 @@ function readStoredChapterBarPos(): 'video' | 'sidebar' {
 }
 
 export function WatchPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id, source: routeSource, externalId: routeExternalId } = useParams<{
+    id?: string;
+    source?: string;
+    externalId?: string;
+  }>();
   const { user, progressVersion, updatePreferences } = useAuth();
   const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const hasExplicitTime = searchParams.has('t');
   const querySec = Number(searchParams.get('t') || '0') || 0;
-  const preferKick = searchParams.get('player') === 'kick';
+  const isCustomRoute = location.pathname.startsWith('/watch/custom');
   const customUrl = searchParams.get('url');
   const customStartMsRaw = searchParams.get('startMs');
-  const isCustomVod = id === 'custom' && Boolean(customUrl);
+  const resolvedCustomUrl = isCustomRoute
+    ? resolveCustomUrlFromRoute(routeSource, routeExternalId, customUrl)
+    : null;
+  const isCustomVod = Boolean(isCustomRoute && resolvedCustomUrl);
+  const libraryRoute = !isCustomRoute
+    ? resolveLibraryVodFromRoute(routeSource, routeExternalId)
+    : null;
+  const apiVodId = libraryRoute ? libraryRoute.apiId : id;
+  const preferKick = libraryRoute
+    ? libraryRoute.routePreferKick
+    : searchParams.get('player') === 'kick';
+  const isLegacyRoute = Boolean(!isCustomRoute && !libraryRoute && id && id !== 'custom');
 
   const [vod, setVod] = useState<VODDetail | null>(null);
+  const vodRef = useRef<VODDetail | null>(null);
+  vodRef.current = vod;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [startSec, setStartSec] = useState(querySec);
@@ -65,7 +88,20 @@ export function WatchPage() {
   const dirtyProgressRef = useRef<boolean>(false);
 
   useEffect(() => {
-    if (!id) return;
+    if (!apiVodId && !isCustomVod) return;
+
+    // When switching between YouTube <-> Kick on the same canonical VOD, keep existing state & chat intact.
+    const existing = vodRef.current;
+    if (!isCustomVod && existing && apiVodId) {
+      const sameCanonical =
+        existing.id === apiVodId ||
+        (apiVodId.startsWith('kick:') &&
+          (existing.kickVodId === apiVodId.slice(5) || existing.linkedKick?.uuid === apiVodId.slice(5)));
+      if (sameCanonical) {
+        return;
+      }
+    }
+
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -88,9 +124,21 @@ export function WatchPage() {
       latestSecRef.current = resumeAt;
       lastSavedSecRef.current = resumeAt;
       dirtyProgressRef.current = false;
+
+      // Silently upgrade legacy /watch/yt%3A<id> or ?player=kick URLs to /watch/youtube/<id> or /watch/kick/<uuid>
+      if (isLegacyRoute) {
+        const cleanPath = buildVodPath(detail, preferKick);
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('player');
+        const qs = nextParams.toString();
+        const target = qs ? `${cleanPath}?${qs}` : cleanPath;
+        if (target !== `${location.pathname}${location.search}`) {
+          navigate(target, { replace: true });
+        }
+      }
     };
 
-    if (isCustomVod && customUrl) {
+    if (isCustomVod && resolvedCustomUrl) {
       const preloaded = (location.state as { customVod?: VODDetail } | null)?.customVod;
       if (preloaded) {
         applyDetail(preloaded);
@@ -100,7 +148,7 @@ export function WatchPage() {
       const parsedStartMs = customStartMsRaw ? Number(customStartMsRaw) : undefined;
       api
         .resolveCustomVOD({
-          url: customUrl,
+          url: resolvedCustomUrl,
           startMs: parsedStartMs && Number.isFinite(parsedStartMs) ? parsedStartMs : undefined,
         })
         .then(applyDetail)
@@ -115,8 +163,10 @@ export function WatchPage() {
       };
     }
 
+    if (!apiVodId) return;
+
     api
-      .getVOD(id)
+      .getVOD(apiVodId)
       .then(applyDetail)
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load VOD');
@@ -128,7 +178,7 @@ export function WatchPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, isCustomVod, customUrl, customStartMsRaw, location.state, hasExplicitTime, querySec, user?.id, progressVersion]);
+  }, [apiVodId, isCustomVod, resolvedCustomUrl, customStartMsRaw, location.state, hasExplicitTime, querySec, user?.id, progressVersion]);
 
   // Update browser tab title to match the current VOD
   useEffect(() => {
@@ -180,7 +230,8 @@ export function WatchPage() {
                 (c, i) =>
                   c.startSec !== nextCh[i].startSec ||
                   c.topic !== nextCh[i].topic ||
-                  c.subject !== nextCh[i].subject
+                  c.subject !== nextCh[i].subject ||
+                  c.lengthLabel !== nextCh[i].lengthLabel
               );
             const metaChanged =
               prev.title !== fresh.title ||
@@ -497,11 +548,28 @@ export function WatchPage() {
     };
   }, [vod?.source, vod?.externalId]);
 
+  const switchPlayer = useCallback(
+    (toKick: boolean) => {
+      if (!vod) return;
+      setStartSec(latestSecRef.current);
+      const nextPath = buildVodPath(vod, toKick);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('player');
+      const qs = nextParams.toString();
+      navigate(qs ? `${nextPath}?${qs}` : nextPath, { replace: true });
+    },
+    [vod, searchParams, navigate]
+  );
+
   const handleEnterPictureInPicture = useCallback(() => {
     playerRef.current?.enterPictureInPicture?.();
   }, []);
 
   const effectiveDurationSec = playerDurationSec || vod?.durationSec || kickThumbDurationSec || 0;
+  const incompleteLwod =
+    !isCustomVod && vod
+      ? detectIncompleteLwod(vod.chapters, effectiveDurationSec, Boolean(vod.isLive))
+      : null;
 
   useMediaSession({
     title: vod?.title,
@@ -698,21 +766,7 @@ export function WatchPage() {
           )}
           {vod.source === 'youtube' && vod.linkedKick && (
             <button
-              onClick={() => {
-                setStartSec(latestSecRef.current);
-                setSearchParams(
-                  (prev) => {
-                    const next = new URLSearchParams(prev);
-                    if (preferKick) {
-                      next.delete('player');
-                    } else {
-                      next.set('player', 'kick');
-                    }
-                    return next;
-                  },
-                  { replace: true }
-                );
-              }}
+              onClick={() => switchPlayer(!preferKick)}
               className="inline-flex items-center gap-1 sm:gap-1.5 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs cursor-pointer"
               title="Toggle between OmniBased YouTube and matched Kick VOD"
             >
@@ -773,19 +827,7 @@ export function WatchPage() {
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
                 onSwitchToKick={
-                  vod.source === 'youtube' && vod.linkedKick
-                    ? () => {
-                        setStartSec(latestSecRef.current);
-                        setSearchParams(
-                          (prev) => {
-                            const next = new URLSearchParams(prev);
-                            next.set('player', 'kick');
-                            return next;
-                          },
-                          { replace: true }
-                        );
-                      }
-                    : undefined
+                  vod.source === 'youtube' && vod.linkedKick ? () => switchPlayer(true) : undefined
                 }
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
@@ -824,7 +866,9 @@ export function WatchPage() {
             <ActiveChapterBar
               chapters={vod.chapters}
               currentTimeSec={currentTimeSec}
-              durationSec={vod.durationSec || kickThumbDurationSec || 0}
+              durationSec={effectiveDurationSec}
+              incompleteLwod={incompleteLwod}
+              isLive={Boolean(vod.isLive)}
               onTogglePosition={toggleChapterBarPos}
               onSeek={handleSeek}
             />
@@ -837,7 +881,9 @@ export function WatchPage() {
             <ActiveChapterBar
               chapters={vod.chapters}
               currentTimeSec={currentTimeSec}
-              durationSec={vod.durationSec || kickThumbDurationSec || 0}
+              durationSec={effectiveDurationSec}
+              incompleteLwod={incompleteLwod}
+              isLive={Boolean(vod.isLive)}
               compact
               onTogglePosition={toggleChapterBarPos}
               onSeek={handleSeek}
@@ -869,6 +915,18 @@ export function WatchPage() {
               >
                 <ListVideo className="w-3.5 h-3.5" />
                 Chapters ({vod.chapters.length})
+                {incompleteLwod && (
+                  <span
+                    className="inline-flex text-zinc-400 dark:text-zinc-500"
+                    title={
+                      vod.isLive
+                        ? 'LWOD in progress — chapters auto-refresh every 5 min'
+                        : `LWOD chapters currently end at ${formatHMS(incompleteLwod.coveredUntilSec)}`
+                    }
+                  >
+                    <Clock className="w-3 h-3" />
+                  </span>
+                )}
               </button>
               <button
                 ref={chatSettingsBtnRef}
@@ -919,6 +977,9 @@ export function WatchPage() {
                 <ChapterList
                   chapters={vod.chapters}
                   currentTimeSec={currentTimeSec}
+                  incompleteLwod={incompleteLwod}
+                  isLive={Boolean(vod.isLive)}
+                  lwodUrl={vod.sheetUrl}
                   isOpen={rightTab === 'chapters'}
                   onSeek={(sec) => {
                     handleSeek(sec);

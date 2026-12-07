@@ -1,7 +1,77 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Crosshair, ListVideo, PanelBottom, PanelRight, Search } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Crosshair,
+  ExternalLink,
+  ListVideo,
+  PanelBottom,
+  PanelRight,
+  Search,
+} from 'lucide-react';
 import type { Chapter } from '../../api/client';
 import { formatHMS, subjectColor } from '../../lib/format';
+
+export interface IncompleteLwodInfo {
+  coveredUntilSec: number;
+  missingSec: number;
+}
+
+function parseLengthLabelSec(label?: string): number | null {
+  if (!label) return null;
+  const s = label.trim().toLowerCase();
+  if (!s || s === 'n/a' || s.startsWith('-')) return null;
+  const hms = s.match(/^(\d+):(\d{2})(?::(\d{2}))?$/);
+  if (hms) {
+    if (hms[3] !== undefined) {
+      return Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3]);
+    }
+    return Number(hms[1]) * 60 + Number(hms[2]);
+  }
+  const hrMin = s.match(/(?:(\d+)\s*h(?:ours?|rs?)?)?\s*(?:(\d+)\s*m(?:in(?:s|utes?)?)?)?/);
+  if (hrMin && (hrMin[1] || hrMin[2])) {
+    return Number(hrMin[1] || 0) * 3600 + Number(hrMin[2] || 0) * 60;
+  }
+  return null;
+}
+
+export function formatApproxDuration(sec: number): string {
+  const totalMin = Math.max(1, Math.round(sec / 60));
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+}
+
+export function detectIncompleteLwod(
+  chapters: Chapter[],
+  durationSec: number,
+  isLive = false
+): IncompleteLwodInfo | null {
+  if (chapters.length === 0 || durationSec <= 0) return null;
+  const last = chapters[chapters.length - 1];
+  const parsedLen = parseLengthLabelSec(last.lengthLabel);
+  const coveredUntilSec = last.startSec + (parsedLen ?? 0);
+  const missingSec = Math.max(0, Math.round(durationSec - coveredUntilSec));
+
+  const upperTopic = (last.topic || '').trim().toUpperCase();
+  if (upperTopic.startsWith('END') || upperTopic.includes('SWITCH TO PART')) {
+    return null;
+  }
+
+  // Allow up to 10 minutes of rounding / outro buffer before flagging as incomplete
+  if (missingSec >= 600) {
+    return { coveredUntilSec, missingSec };
+  }
+
+  if (isLive) {
+    return { coveredUntilSec, missingSec };
+  }
+
+  return null;
+}
 
 export function findActiveChapterIndex(chapters: Chapter[], currentTimeSec: number): number {
   let active = -1;
@@ -19,6 +89,8 @@ interface ActiveChapterBarProps {
   chapters: Chapter[];
   currentTimeSec: number;
   durationSec?: number;
+  incompleteLwod?: IncompleteLwodInfo | null;
+  isLive?: boolean;
   compact?: boolean;
   onTogglePosition?: () => void;
   onSeek: (sec: number) => void;
@@ -28,6 +100,8 @@ export function ActiveChapterBar({
   chapters,
   currentTimeSec,
   durationSec = 0,
+  incompleteLwod = null,
+  isLive = false,
   compact = false,
   onTogglePosition,
   onSeek,
@@ -42,11 +116,17 @@ export function ActiveChapterBar({
   const prev = activeIdx > 0 ? chapters[activeIdx - 1] : null;
   const next = activeIdx + 1 < chapters.length ? chapters[activeIdx + 1] : null;
 
+  const pastLoggedRange = Boolean(
+    incompleteLwod && !next && currentTimeSec > incompleteLwod.coveredUntilSec + 60
+  );
+
   const chapterEndSec = next
     ? next.startSec
-    : durationSec > current.startSec
-      ? durationSec
-      : null;
+    : pastLoggedRange
+      ? null
+      : durationSec > current.startSec
+        ? durationSec
+        : null;
   const remainingSec =
     chapterEndSec !== null ? Math.max(0, Math.ceil(chapterEndSec - currentTimeSec)) : null;
 
@@ -76,6 +156,19 @@ export function ActiveChapterBar({
                 title="Time remaining in current chapter"
               >
                 · {formatHMS(remainingSec)} left
+              </span>
+            )}
+            {pastLoggedRange && incompleteLwod && (
+              <span
+                className="inline-flex items-center gap-1 px-1.5 py-0 rounded border border-zinc-300 dark:border-zinc-700/80 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-600 dark:text-zinc-400 text-[10px] font-medium shrink-0 max-lg:landscape:hidden"
+                title={
+                  isLive
+                    ? 'LWOD in progress — chapters auto-refresh every 5 min'
+                    : `LWOD chapters currently end at ${formatHMS(incompleteLwod.coveredUntilSec)}`
+                }
+              >
+                <Clock className="w-2.5 h-2.5" />
+                {isLive ? 'In progress' : 'Unlogged'}
               </span>
             )}
             <span
@@ -155,6 +248,19 @@ export function ActiveChapterBar({
               · {formatHMS(remainingSec)} left
             </span>
           )}
+          {pastLoggedRange && incompleteLwod && (
+            <span
+              className="inline-flex items-center gap-1 px-1.5 py-0 sm:py-0.5 rounded border border-zinc-300 dark:border-zinc-700/80 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-600 dark:text-zinc-400 text-[10px] font-medium shrink-0"
+              title={
+                isLive
+                  ? 'LWOD in progress — chapters auto-refresh every 5 min'
+                  : `LWOD chapters currently end at ${formatHMS(incompleteLwod.coveredUntilSec)}`
+              }
+            >
+              <Clock className="w-3 h-3" />
+              {isLive ? 'LWOD in progress' : 'Unlogged'}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -205,11 +311,22 @@ export function ActiveChapterBar({
 interface ChapterListProps {
   chapters: Chapter[];
   currentTimeSec: number;
+  incompleteLwod?: IncompleteLwodInfo | null;
+  isLive?: boolean;
+  lwodUrl?: string;
   isOpen?: boolean;
   onSeek: (sec: number) => void;
 }
 
-export function ChapterList({ chapters, currentTimeSec, isOpen = true, onSeek }: ChapterListProps) {
+export function ChapterList({
+  chapters,
+  currentTimeSec,
+  incompleteLwod = null,
+  isLive = false,
+  lwodUrl,
+  isOpen = true,
+  onSeek,
+}: ChapterListProps) {
   const [filter, setFilter] = useState('');
   const [selectedSubject, setSelectedSubject] = useState<string>('ALL');
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
@@ -370,6 +487,43 @@ export function ChapterList({ chapters, currentTimeSec, isOpen = true, onSeek }:
             </button>
           );
         })}
+
+        {incompleteLwod && !filter.trim() && selectedSubject === 'ALL' && (
+          <div className="px-3 py-2.5 max-lg:landscape:px-2 max-lg:landscape:py-1.5 flex items-start gap-2.5 max-lg:landscape:gap-2 bg-zinc-100/60 dark:bg-zinc-900/40 text-zinc-500 dark:text-zinc-400">
+            <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500 shrink-0 mt-0.5">
+              {formatHMS(incompleteLwod.coveredUntilSec)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0 rounded border border-dashed border-zinc-300 dark:border-zinc-700 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <Clock className="w-2.5 h-2.5" />
+                  {isLive ? 'In progress' : 'Unlogged'}
+                </span>
+                {incompleteLwod.missingSec > 0 && (
+                  <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                    {formatApproxDuration(incompleteLwod.missingSec)}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs leading-snug italic text-zinc-500 dark:text-zinc-400">
+                {isLive
+                  ? 'LWOD in progress — chapters auto-refresh every 5 min.'
+                  : 'Remaining portion of this VOD has not been logged on LWOD yet.'}
+                {lwodUrl && (
+                  <a
+                    href={lwodUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="not-italic inline-flex items-center gap-0.5 ml-1.5 underline underline-offset-2 text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+                  >
+                    LWOD sheet
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

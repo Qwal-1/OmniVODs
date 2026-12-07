@@ -9,6 +9,7 @@ import { resetDggAssetsCache } from '../components/chat/dggAssets';
 import { SearchSyntaxModal } from '../components/SearchSyntaxModal';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
+import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS, subjectColor } from '../lib/format';
 import { localStore } from '../lib/localStore';
 
@@ -1041,7 +1042,7 @@ export function HomePage() {
 
                 <div className="p-3.5 flex-1 flex flex-col">
                   <Link
-                    to={`/watch/${encodeURIComponent(vod.id)}`}
+                    to={buildVodPath(vod)}
                     className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 line-clamp-2 mb-1.5"
                   >
                     <HighlightText text={vod.title} terms={highlightTerms} />
@@ -1102,7 +1103,7 @@ export function HomePage() {
                       {vod.matchedChapters.map((ch) => (
                         <div key={ch.id} className="relative group/ch">
                           <button
-                            onClick={() => navigate(`/watch/${encodeURIComponent(vod.id)}?t=${ch.startSec}`)}
+                            onClick={() => navigate(`${buildVodPath(vod)}?t=${ch.startSec}`)}
                             title={ch.topic}
                             className="w-full text-left flex items-center gap-1.5 text-[11px] hover:bg-zinc-100 dark:hover:bg-zinc-800/70 rounded px-1.5 py-1 cursor-pointer"
                           >
@@ -1200,9 +1201,7 @@ export function HomePage() {
           onClose={() => setShowCustomModal(false)}
           onResolved={(vod, rawUrl, startMs) => {
             setShowCustomModal(false);
-            const sp = new URLSearchParams({ url: rawUrl });
-            if (startMs) sp.set('startMs', String(startMs));
-            navigate(`/watch/custom?${sp.toString()}`, { state: { customVod: vod } });
+            navigate(buildCustomVodPath(vod, rawUrl, startMs), { state: { customVod: vod } });
           }}
         />
       )}
@@ -1214,7 +1213,8 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
   const [hovered, setHovered] = useState<'youtube' | 'kick' | null>(null);
   const [topLayer, setTopLayer] = useState<'youtube' | 'kick'>('kick');
   const hasSplit = vod.source === 'youtube' && Boolean(vod.linkedKick);
-  const watchBase = `/watch/${encodeURIComponent(vod.id)}`;
+  const watchBase = buildVodPath(vod);
+  const kickWatchPath = buildVodPath(vod, true);
 
   const progressBar =
     vod.watchedSec > 0 ? (
@@ -1379,7 +1379,7 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
 
       {/* Bottom-Right Triangle: Kick */}
       <Link
-        to={`${watchBase}?player=kick`}
+        to={kickWatchPath}
         style={{ clipPath: kickClip }}
         className={`absolute inset-0 block transition-[clip-path] duration-[450ms] ease-out ${
           topLayer === 'kick' ? 'z-20' : 'z-10'

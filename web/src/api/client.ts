@@ -129,6 +129,12 @@ export interface AdminStatsResponse {
       chatRequests: number;
       kickRequests: number;
       searchRequests: number;
+      peakWatching24h: number;
+      peakWatching7d: number;
+      peakWatchingAllTime: number;
+      peakActive24h: number;
+      peakActive7d: number;
+      peakActiveAllTime: number;
     };
     dailyStats: {
       day: string;

@@ -133,6 +133,12 @@ CREATE TABLE IF NOT EXISTS daily_stats (
     search_requests BIGINT NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS concurrent_peaks (
+    hour_ts TIMESTAMPTZ PRIMARY KEY,
+    peak_active INTEGER NOT NULL DEFAULT 0,
+    peak_watching INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS vod_stats (
     vod_id TEXT PRIMARY KEY REFERENCES vods(id) ON DELETE CASCADE,
     views BIGINT NOT NULL DEFAULT 0,
