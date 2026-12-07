@@ -36,6 +36,10 @@ function sanitizePreferences(raw: unknown): UserPreferences {
   if (rec.chatSide === 'left' || rec.chatSide === 'right') {
     out.chatSide = rec.chatSide;
   }
+  if (typeof rec.chatWidth === 'number' && Number.isFinite(rec.chatWidth)) {
+    const n = Math.round(rec.chatWidth);
+    out.chatWidth = n <= 0 ? 0 : Math.min(1600, Math.max(180, n));
+  }
   return out;
 }
 

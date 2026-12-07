@@ -290,6 +290,21 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 			clean["chatSide"] = str
 		}
 	}
+	if v, ok := raw["chatWidth"]; ok {
+		if f, ok := v.(float64); ok {
+			n := int(f)
+			if n <= 0 {
+				clean["chatWidth"] = 0
+			} else {
+				if n < 180 {
+					n = 180
+				} else if n > 1600 {
+					n = 1600
+				}
+				clean["chatWidth"] = n
+			}
+		}
+	}
 	if len(clean) == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{"preferences": user.Preferences})
 		return
@@ -489,8 +504,10 @@ func (s *Server) handleGetVOD(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// If this VOD doesn't have chapters yet, search the LWOD archive for its specific week on demand.
-	if len(detail.Chapters) == 0 && s.syncer != nil && detail.Date != "" {
+	// Only perform on-demand LWOD archive lookups when explicitly requested (?refresh=1)
+	// so the initial page load returns immediately from Postgres and mounts the video player.
+	wantRefresh := r.URL.Query().Get("refresh") == "1" || r.URL.Query().Get("refresh") == "true"
+	if wantRefresh && len(detail.Chapters) == 0 && s.syncer != nil && detail.Date != "" {
 		if s.syncer.LookupChaptersForVOD(r.Context(), detail) {
 			if refreshed, err := s.store.GetVODDetail(r.Context(), id, userID); err == nil {
 				detail = refreshed

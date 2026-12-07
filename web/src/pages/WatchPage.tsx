@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, Settings, Share2 } from 'lucide-react';
+import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FileSpreadsheet, ListVideo, Loader2, MessageSquare, Settings, Share2 } from 'lucide-react';
 import { api, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -23,6 +23,15 @@ import {
 import { formatHMS } from '../lib/format';
 import { localStore } from '../lib/localStore';
 
+const MIN_CHAT_WIDTH = 180;
+const MAX_CHAT_WIDTH = 1600;
+const MIN_PLAYER_WIDTH = 160;
+
+function resolvePrefChatWidth(val?: number): number | null {
+  if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return null;
+  return Math.min(MAX_CHAT_WIDTH, Math.max(MIN_CHAT_WIDTH, Math.round(val)));
+}
+
 export function WatchPage() {
   const { id, source: routeSource, externalId: routeExternalId } = useParams<{
     id?: string;
@@ -30,6 +39,8 @@ export function WatchPage() {
     externalId?: string;
   }>();
   const { user, preferences, defaults, progressVersion, updatePreferences } = useAuth();
+  const userRef = useRef(user);
+  userRef.current = user;
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -70,9 +81,15 @@ export function WatchPage() {
   const [chatSide, setChatSide] = useState<'left' | 'right'>(
     () => (preferences.chatSide === 'left' ? 'left' : 'right')
   );
+  const [chatWidth, setChatWidth] = useState<number | null>(() => resolvePrefChatWidth(preferences.chatWidth));
+  const [isResizingChat, setIsResizingChat] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
   const [ytStoryboard, setYtStoryboard] = useState<StoryboardSpec | undefined>(undefined);
+  const [syncingChapters, setSyncingChapters] = useState(false);
+  const attemptedChapterSyncRef = useRef<Set<string>>(new Set());
 
   const playerRef = useRef<PlayerHandle | null>(null);
   const chatSettingsBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -188,6 +205,59 @@ export function WatchPage() {
       document.title = 'OmniVODs';
     };
   }, [vod?.title, vod?.date]);
+
+  // On-demand background LWOD lookup when a VOD initially has 0 chapters in Postgres,
+  // so the video player mounts immediately without waiting on Google Sheets.
+  useEffect(() => {
+    const cur = vodRef.current;
+    if (!cur?.id || isCustomVod || cur.chapters.length > 0 || !cur.date) {
+      setSyncingChapters(false);
+      return;
+    }
+    const vodId = cur.id;
+    if (attemptedChapterSyncRef.current.has(vodId)) return;
+    attemptedChapterSyncRef.current.add(vodId);
+
+    let cancelled = false;
+    setSyncingChapters(true);
+    api
+      .getVOD(vodId, { refresh: true })
+      .then((rawFresh) => {
+        if (cancelled) return;
+        const fresh = !userRef.current ? localStore.applyGuestStateToDetail(rawFresh) : rawFresh;
+        setVod((prev) => {
+          if (!prev || prev.id !== fresh.id) return prev;
+          const nextChatStart = prev.hasPersonalSync ? prev.chatStartMs : (fresh.chatStartMs ?? prev.chatStartMs);
+          const nextStartSource = prev.hasPersonalSync ? prev.startTimeSource : (fresh.startTimeSource || prev.startTimeSource);
+          return {
+            ...prev,
+            chapters: fresh.chapters,
+            chapterCount: fresh.chapterCount,
+            title: fresh.title || prev.title,
+            durationSec: fresh.durationSec || prev.durationSec,
+            sheetUrl: fresh.sheetUrl || prev.sheetUrl,
+            sheetStartMs: fresh.sheetStartMs ?? prev.sheetStartMs,
+            chatStartMs: nextChatStart,
+            startTimeSource: nextStartSource,
+            kickVodId: fresh.kickVodId || prev.kickVodId,
+            kickStartMs: fresh.kickStartMs ?? prev.kickStartMs,
+            linkedKick: fresh.linkedKick ?? prev.linkedKick,
+            isLive: fresh.isLive ?? prev.isLive,
+          };
+        });
+      })
+      .catch(() => {
+        // Ignore transient background lookup errors; playback is unaffected.
+      })
+      .finally(() => {
+        if (!cancelled) setSyncingChapters(false);
+      });
+
+    return () => {
+      cancelled = true;
+      setSyncingChapters(false);
+    };
+  }, [vod?.id, vod?.date, isCustomVod]);
 
   // Periodically refresh chapters/metadata in the background for live or recent VODs (last 48h)
   // without interrupting video playback or chat replay.
@@ -424,6 +494,10 @@ export function WatchPage() {
     setChatSide(preferences.chatSide === 'left' ? 'left' : 'right');
   }, [user?.id, preferences.chatSide]);
 
+  useEffect(() => {
+    setChatWidth(resolvePrefChatWidth(preferences.chatWidth));
+  }, [user?.id, preferences.chatWidth]);
+
   const handleShareAtTimestamp = useCallback(() => {
     const sec = Math.max(0, Math.floor(latestSecRef.current));
     const url = new URL(window.location.href);
@@ -489,6 +563,74 @@ export function WatchPage() {
       void updatePreferences({ chatSide: next });
       return next;
     });
+  }, [updatePreferences]);
+
+  useEffect(() => {
+    return () => {
+      resizeCleanupRef.current?.();
+    };
+  }, []);
+
+  const handleChatResizeStart = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      resizeCleanupRef.current?.();
+
+      const startX = e.clientX;
+      const rect = splitContainerRef.current?.getBoundingClientRect();
+      const containerLeft = rect?.left ?? 0;
+      const containerRight = rect?.right ?? window.innerWidth;
+      const containerWidth = rect?.width ?? window.innerWidth;
+      const maxWidth = Math.min(
+        MAX_CHAT_WIDTH,
+        Math.max(MIN_CHAT_WIDTH, Math.floor(containerWidth - MIN_PLAYER_WIDTH))
+      );
+
+      let dragging = false;
+      let latestWidth: number | null = null;
+
+      const onMove = (ev: PointerEvent) => {
+        if (!dragging) {
+          if (Math.abs(ev.clientX - startX) < 3) return;
+          dragging = true;
+          setIsResizingChat(true);
+        }
+        const raw = chatSide === 'left' ? ev.clientX - containerLeft : containerRight - ev.clientX;
+        const clamped = Math.round(Math.min(maxWidth, Math.max(MIN_CHAT_WIDTH, raw)));
+        latestWidth = clamped;
+        setChatWidth(clamped);
+      };
+
+      const finish = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        resizeCleanupRef.current = null;
+        if (dragging) {
+          setIsResizingChat(false);
+        }
+        if (latestWidth !== null) {
+          void updatePreferences({ chatWidth: latestWidth });
+        }
+      };
+
+      resizeCleanupRef.current = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        resizeCleanupRef.current = null;
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+    },
+    [chatSide, updatePreferences]
+  );
+
+  const handleChatResizeReset = useCallback(() => {
+    setChatWidth(null);
+    void updatePreferences({ chatWidth: 0 });
   }, [updatePreferences]);
 
   const useKickPlayer = Boolean(
@@ -798,6 +940,7 @@ export function WatchPage() {
 
       {/* Main Theater Split */}
       <div
+        ref={splitContainerRef}
         className={`flex-1 flex flex-col min-h-0 ${
           chatSide === 'left'
             ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse'
@@ -882,12 +1025,34 @@ export function WatchPage() {
           )}
         </div>
 
+        {/* Draggable resize border between player and chat (desktop) */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize chat panel"
+          title="Drag to resize chat (double-click to reset)"
+          onPointerDown={handleChatResizeStart}
+          onDoubleClick={handleChatResizeReset}
+          className={`hidden lg:flex w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-50 dark:bg-[#0e0f12] ${
+            isResizingChat ? 'bg-sky-500/15' : ''
+          }`}
+        >
+          <div
+            className={`transition-colors ${
+              isResizingChat
+                ? 'w-0.5 bg-sky-500 dark:bg-sky-400'
+                : 'w-px bg-zinc-200 dark:bg-zinc-800/90 group-hover:w-0.5 group-hover:bg-sky-500/80 dark:group-hover:bg-sky-400/80'
+            }`}
+          />
+        </div>
+
         {/* Sidebar: DGG Chat Replay + Chapters Tabs */}
         <aside
-          className={`w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] lg:w-[370px] xl:w-[400px] h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 lg:border-t-0 ${
-            chatSide === 'left'
-              ? 'max-lg:landscape:border-r lg:border-r'
-              : 'max-lg:landscape:border-l lg:border-l'
+          style={chatWidth !== null ? ({ '--chat-width': `${chatWidth}px` } as CSSProperties) : undefined}
+          className={`w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] ${
+            chatWidth !== null ? 'lg:w-[var(--chat-width)] lg:max-w-[calc(100%-160px)]' : 'lg:w-[370px] xl:w-[400px]'
+          } h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 lg:border-t-0 ${
+            chatSide === 'left' ? 'max-lg:landscape:border-r' : 'max-lg:landscape:border-l'
           } border-zinc-200 dark:border-zinc-800/90 flex flex-col min-h-0 bg-zinc-50 dark:bg-[#0e0f12]`}
         >
           {!isCustomVod && chapterBarPos === 'sidebar' && (
@@ -927,29 +1092,36 @@ export function WatchPage() {
               </button>
               <button
                 onClick={() => setRightTab('chat')}
-                className={`flex-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                className={`flex-1 min-w-0 overflow-hidden whitespace-nowrap px-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                   rightTab === 'chat'
                     ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
                     : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
-                <MessageSquare className="w-3.5 h-3.5" />
-                DGG Chat
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">DGG Chat</span>
               </button>
               <button
                 onClick={() => {
                   setRightTab('chapters');
                   setChatSettingsOpen(false);
                 }}
-                className={`flex-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                className={`flex-1 min-w-0 overflow-hidden whitespace-nowrap px-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                   rightTab === 'chapters'
                     ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
                     : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
-                <ListVideo className="w-3.5 h-3.5" />
-                Chapters ({vod.chapters.length})
-                {incompleteLwod && (
+                <ListVideo className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Chapters ({vod.chapters.length})</span>
+                {syncingChapters ? (
+                  <span
+                    className="inline-flex text-sky-500 dark:text-sky-400"
+                    title="Checking LWOD archive for chapters…"
+                  >
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  </span>
+                ) : incompleteLwod ? (
                   <span
                     className="inline-flex text-zinc-400 dark:text-zinc-500"
                     title={
@@ -960,7 +1132,7 @@ export function WatchPage() {
                   >
                     <Clock className="w-3 h-3" />
                   </span>
-                )}
+                ) : null}
               </button>
               <button
                 ref={chatSettingsBtnRef}
@@ -1030,6 +1202,7 @@ export function WatchPage() {
           </div>
         </aside>
       </div>
+      {isResizingChat && <div className="fixed inset-0 z-50 cursor-col-resize select-none" />}
     </div>
   );
 }
