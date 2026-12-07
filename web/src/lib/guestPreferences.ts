@@ -33,6 +33,9 @@ function sanitizePreferences(raw: unknown): UserPreferences {
   if (rec.chapterBarPos === 'video' || rec.chapterBarPos === 'sidebar') {
     out.chapterBarPos = rec.chapterBarPos;
   }
+  if (rec.chatSide === 'left' || rec.chatSide === 'right') {
+    out.chatSide = rec.chatSide;
+  }
   return out;
 }
 

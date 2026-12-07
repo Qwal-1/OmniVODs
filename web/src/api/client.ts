@@ -68,6 +68,7 @@ export interface UserPreferences {
   harshIgnore?: boolean;
   maxLines?: number;
   chapterBarPos?: 'video' | 'sidebar';
+  chatSide?: 'left' | 'right';
 }
 
 export interface AuthUser {

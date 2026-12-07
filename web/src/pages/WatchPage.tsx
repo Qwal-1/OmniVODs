@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Bug, Check, Clock, ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, Settings, Share2 } from 'lucide-react';
+import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FileSpreadsheet, ListVideo, MessageSquare, Settings, Share2 } from 'lucide-react';
 import { api, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -66,6 +66,9 @@ export function WatchPage() {
   const copiedTimerRef = useRef<number | null>(null);
   const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(
     () => (preferences.chapterBarPos ?? defaults.chapterBarPos) === 'video' ? 'video' : 'sidebar'
+  );
+  const [chatSide, setChatSide] = useState<'left' | 'right'>(
+    () => (preferences.chatSide === 'left' ? 'left' : 'right')
   );
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
@@ -417,6 +420,10 @@ export function WatchPage() {
     );
   }, [user?.id, preferences.chapterBarPos, defaults.chapterBarPos]);
 
+  useEffect(() => {
+    setChatSide(preferences.chatSide === 'left' ? 'left' : 'right');
+  }, [user?.id, preferences.chatSide]);
+
   const handleShareAtTimestamp = useCallback(() => {
     const sec = Math.max(0, Math.floor(latestSecRef.current));
     const url = new URL(window.location.href);
@@ -472,6 +479,14 @@ export function WatchPage() {
     setChapterBarPos((prev) => {
       const next = prev === 'video' ? 'sidebar' : 'video';
       void updatePreferences({ chapterBarPos: next });
+      return next;
+    });
+  }, [updatePreferences]);
+
+  const toggleChatSide = useCallback(() => {
+    setChatSide((prev) => {
+      const next = prev === 'left' ? 'right' : 'left';
+      void updatePreferences({ chatSide: next });
       return next;
     });
   }, [updatePreferences]);
@@ -782,7 +797,13 @@ export function WatchPage() {
       </header>
 
       {/* Main Theater Split */}
-      <div className="flex-1 flex flex-col max-lg:landscape:flex-row lg:flex-row min-h-0">
+      <div
+        className={`flex-1 flex flex-col min-h-0 ${
+          chatSide === 'left'
+            ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse'
+            : 'max-lg:landscape:flex-row lg:flex-row'
+        }`}
+      >
         {/* Left: Player + Active Chapter Bar */}
         <div className="flex-1 max-lg:portrait:flex-none flex flex-col min-w-0 min-h-0 bg-black">
           <div className="flex-1 min-h-[240px] max-lg:min-h-0 max-lg:portrait:flex-none max-lg:portrait:w-full relative">
@@ -861,8 +882,14 @@ export function WatchPage() {
           )}
         </div>
 
-        {/* Right: DGG Chat Replay + Chapters Tabs */}
-        <aside className="w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] lg:w-[370px] xl:w-[400px] h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 max-lg:landscape:border-l lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800/90 flex flex-col min-h-0 bg-zinc-50 dark:bg-[#0e0f12]">
+        {/* Sidebar: DGG Chat Replay + Chapters Tabs */}
+        <aside
+          className={`w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] lg:w-[370px] xl:w-[400px] h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 lg:border-t-0 ${
+            chatSide === 'left'
+              ? 'max-lg:landscape:border-r lg:border-r'
+              : 'max-lg:landscape:border-l lg:border-l'
+          } border-zinc-200 dark:border-zinc-800/90 flex flex-col min-h-0 bg-zinc-50 dark:bg-[#0e0f12]`}
+        >
           {!isCustomVod && chapterBarPos === 'sidebar' && (
             <ActiveChapterBar
               chapters={vod.chapters}
@@ -876,7 +903,28 @@ export function WatchPage() {
             />
           )}
           {!isCustomVod && (
-            <div className="flex items-stretch border-b border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#13151a] shrink-0 text-xs font-medium">
+            <div
+              className={`flex items-stretch ${
+                chatSide === 'left' ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse' : ''
+              } border-b border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#13151a] shrink-0 text-xs font-medium`}
+            >
+              <button
+                type="button"
+                onClick={toggleChatSide}
+                className={`hidden max-lg:landscape:inline-flex lg:inline-flex px-2 items-center justify-center ${
+                  chatSide === 'left'
+                    ? 'max-lg:landscape:border-l lg:border-l'
+                    : 'max-lg:landscape:border-r lg:border-r'
+                } border-zinc-200 dark:border-zinc-800/80 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0`}
+                title={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
+                aria-label={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
+              >
+                {chatSide === 'left' ? (
+                  <ChevronRight className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                )}
+              </button>
               <button
                 onClick={() => setRightTab('chat')}
                 className={`flex-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
@@ -925,7 +973,11 @@ export function WatchPage() {
                     setChatSettingsOpen((v) => !v);
                   }
                 }}
-                className={`px-2.5 inline-flex items-center justify-center border-l border-zinc-200 dark:border-zinc-800/80 transition-colors cursor-pointer shrink-0 ${
+                className={`px-2.5 inline-flex items-center justify-center border-l ${
+                  chatSide === 'left'
+                    ? 'max-lg:landscape:border-l-0 max-lg:landscape:border-r lg:border-l-0 lg:border-r'
+                    : ''
+                } border-zinc-200 dark:border-zinc-800/80 transition-colors cursor-pointer shrink-0 ${
                   chatSettingsOpen && rightTab === 'chat'
                     ? 'bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-white'
                     : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800'
@@ -954,6 +1006,8 @@ export function WatchPage() {
                 onSettingsOpenChange={setChatSettingsOpen}
                 externalSettingsBtnRef={chatSettingsBtnRef}
                 hideInternalSettingsButton={!isCustomVod}
+                chatSide={chatSide}
+                onToggleChatSide={toggleChatSide}
                 onSeekToTime={handleSeek}
                 onSaveSync={handleSaveSync}
               />

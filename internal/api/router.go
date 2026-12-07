@@ -285,6 +285,11 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 			clean["chapterBarPos"] = str
 		}
 	}
+	if v, ok := raw["chatSide"]; ok {
+		if str, ok := v.(string); ok && (str == "left" || str == "right") {
+			clean["chatSide"] = str
+		}
+	}
 	if len(clean) == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{"preferences": user.Preferences})
 		return

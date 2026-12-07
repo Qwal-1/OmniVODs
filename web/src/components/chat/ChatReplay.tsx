@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { AlertTriangle, ArrowDown, Check, Clock, Crosshair, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
 import { api, type ChatMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { formatClock, formatClockUTC } from '../../lib/format';
@@ -96,6 +96,8 @@ interface ChatReplayProps {
   onSettingsOpenChange?: (open: boolean) => void;
   externalSettingsBtnRef?: RefObject<HTMLButtonElement | null>;
   hideInternalSettingsButton?: boolean;
+  chatSide?: 'left' | 'right';
+  onToggleChatSide?: () => void;
   onSeekToTime?: (vodSec: number) => void;
   onSaveSync: (payload: {
     manualOffsetSec?: number;
@@ -126,6 +128,8 @@ export function ChatReplay({
   onSettingsOpenChange,
   externalSettingsBtnRef,
   hideInternalSettingsButton = false,
+  chatSide = 'right',
+  onToggleChatSide,
   onSeekToTime,
   onSaveSync,
 }: ChatReplayProps) {
@@ -723,8 +727,27 @@ export function ChatReplay({
     <div className="relative flex flex-col h-full bg-zinc-50 dark:bg-[#0e0f12] text-[13px] leading-[1.38] max-lg:landscape:text-[12px] max-lg:landscape:leading-[1.3]">
       {/* Slim Chat Status / Settings Bar (hidden when empty & cog lives in tab bar) */}
       {showTopBar && (
-        <div className="h-8 max-lg:landscape:h-6 px-2.5 max-lg:landscape:px-2 bg-white dark:bg-[#14161b] border-b border-zinc-200 dark:border-zinc-800/90 flex items-center justify-between gap-2 shrink-0">
+        <div
+          className={`h-8 max-lg:landscape:h-6 px-2.5 max-lg:landscape:px-2 bg-white dark:bg-[#14161b] border-b border-zinc-200 dark:border-zinc-800/90 flex items-center justify-between gap-2 shrink-0 ${
+            chatSide === 'left' ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse' : ''
+          }`}
+        >
           <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+            {!hideInternalSettingsButton && onToggleChatSide && (
+              <button
+                type="button"
+                onClick={onToggleChatSide}
+                className="hidden max-lg:landscape:inline-flex lg:inline-flex p-1 rounded transition-colors cursor-pointer text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 shrink-0"
+                title={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
+                aria-label={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
+              >
+                {chatSide === 'left' ? (
+                  <ChevronRight className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
             {hasHighlight ? (
               <>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">Highlight:</span>
@@ -790,7 +813,11 @@ export function ChatReplay({
       {showSettings && (
         <div
           ref={settingsMenuRef}
-          className={`absolute right-2 ${showTopBar ? 'top-9' : 'top-2'} z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto dgg-scroll rounded-lg bg-white dark:bg-[#171a21] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs`}
+          className={`absolute ${
+            chatSide === 'left'
+              ? 'right-2 max-lg:landscape:right-auto max-lg:landscape:left-2 lg:right-auto lg:left-2'
+              : 'right-2'
+          } ${showTopBar ? 'top-9' : 'top-2'} z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto dgg-scroll rounded-lg bg-white dark:bg-[#171a21] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs`}
         >
           <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">Chat Settings</span>
