@@ -33,7 +33,7 @@ func NewService(store db.Store, provider Provider) *Service {
 	}
 }
 
-func (s *Service) GetMessages(ctx context.Context, startMs, endMs int64, limit int) ([]db.ChatMessage, error) {
+func (s *Service) GetMessages(ctx context.Context, startMs, endMs int64, limit int, after db.ChatCursor) ([]db.ChatMessage, error) {
 	if endMs < startMs {
 		return []db.ChatMessage{}, nil
 	}
@@ -41,6 +41,11 @@ func (s *Service) GetMessages(ctx context.Context, startMs, endMs int64, limit i
 	const maxSpanMs = int64(60 * time.Minute / time.Millisecond)
 	if endMs-startMs > maxSpanMs {
 		endMs = startMs + maxSpanMs
+	}
+
+	// Continuations read the rows cached by the first page, including for live buckets.
+	if after.TimestampMs != 0 {
+		return s.store.GetChatMessages(ctx, startMs, endMs, limit, after)
 	}
 
 	firstBucket := (startMs / cacheBucketMs) * cacheBucketMs
@@ -52,7 +57,7 @@ func (s *Service) GetMessages(ctx context.Context, startMs, endMs int64, limit i
 		}
 	}
 
-	return s.store.GetChatMessages(ctx, startMs, endMs, limit)
+	return s.store.GetChatMessages(ctx, startMs, endMs, limit, after)
 }
 
 func (s *Service) SearchMessages(ctx context.Context, startMs, endMs int64, query, nick string, aroundMs int64, fetchMissing bool, limit int) ([]db.ChatMessage, error) {

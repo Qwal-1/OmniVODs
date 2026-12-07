@@ -333,13 +333,14 @@ export const api = {
     });
   },
 
-  getChat(startMs: number, endMs: number, limit = 5000) {
+  getChat(startMs: number, endMs: number, limit = 5000, cursor?: string) {
     const sp = new URLSearchParams({
       startMs: String(Math.floor(startMs)),
       endMs: String(Math.floor(endMs)),
       limit: String(limit),
     });
-    return fetchJSON<{ messages: ChatMessage[] }>(`/api/chat?${sp.toString()}`);
+    if (cursor) sp.set('cursor', cursor);
+    return fetchJSON<{ messages: ChatMessage[]; nextCursor?: string }>(`/api/chat?${sp.toString()}`);
   },
 
   searchChat(params: { q: string; nick?: string; aroundMs?: number; date?: string }) {

@@ -53,7 +53,7 @@ type Store interface {
 
 	HasCachedChatWindow(ctx context.Context, windowKey string) (bool, error)
 	SaveChatMessages(ctx context.Context, windowKey string, startMs, endMs int64, msgs []ChatMessage) error
-	GetChatMessages(ctx context.Context, startMs, endMs int64, limit int) ([]ChatMessage, error)
+	GetChatMessages(ctx context.Context, startMs, endMs int64, limit int, after ChatCursor) ([]ChatMessage, error)
 	SearchChatMessages(ctx context.Context, startMs, endMs int64, query, nick string, aroundMs int64, limit int) ([]ChatMessage, error)
 	PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error)
 
@@ -1191,17 +1191,15 @@ func (s *PostgresStore) SaveChatMessages(ctx context.Context, windowKey string, 
 	return tx.Commit(ctx)
 }
 
-func (s *PostgresStore) GetChatMessages(ctx context.Context, startMs, endMs int64, limit int) ([]ChatMessage, error) {
-	if limit <= 0 || limit > 10000 {
-		limit = 5000
-	}
+func (s *PostgresStore) GetChatMessages(ctx context.Context, startMs, endMs int64, limit int, after ChatCursor) ([]ChatMessage, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, timestamp_ms, nick, flairs, text
 		FROM chat_messages
 		WHERE timestamp_ms >= $1 AND timestamp_ms <= $2
+		AND (timestamp_ms, id) > ($4, $5)
 		ORDER BY timestamp_ms ASC, id ASC
 		LIMIT $3
-	`, startMs, endMs, limit)
+	`, startMs, endMs, limit, after.TimestampMs, after.ID)
 	if err != nil {
 		return nil, err
 	}

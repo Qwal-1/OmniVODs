@@ -782,7 +782,20 @@ func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {
 	}
 	limit, _ := strconv.Atoi(q.Get("limit"))
 
-	msgs, err := s.chatSvc.GetMessages(r.Context(), startMs, endMs, limit)
+	if limit <= 0 || limit > 10000 {
+		limit = 5000
+	}
+	var after db.ChatCursor
+	if raw := q.Get("cursor"); raw != "" {
+		ts, id, ok := strings.Cut(raw, ":")
+		after.TimestampMs, err1 = strconv.ParseInt(ts, 10, 64)
+		after.ID, err2 = strconv.ParseInt(id, 10, 64)
+		if !ok || err1 != nil || err2 != nil || after.TimestampMs < startMs || after.TimestampMs > endMs {
+			writeErr(w, http.StatusBadRequest, "invalid chat cursor")
+			return
+		}
+	}
+	msgs, err := s.chatSvc.GetMessages(r.Context(), startMs, endMs, limit+1, after)
 	if err != nil {
 		slog.Warn("chat fetch failed", "startMs", startMs, "endMs", endMs, "err", err)
 		writeErr(w, http.StatusBadGateway, err.Error())
@@ -791,7 +804,16 @@ func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {
 	if msgs == nil {
 		msgs = []db.ChatMessage{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"messages": msgs})
+	var next string
+	if len(msgs) > limit {
+		msgs = msgs[:limit]
+		last := msgs[limit-1]
+		next = strconv.FormatInt(last.TimestampMs, 10) + ":" + strconv.FormatInt(last.ID, 10)
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Messages   []db.ChatMessage `json:"messages"`
+		NextCursor string           `json:"nextCursor,omitempty"`
+	}{msgs, next})
 }
 
 func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {

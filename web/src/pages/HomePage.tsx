@@ -206,6 +206,7 @@ export function HomePage() {
     return Number.isFinite(raw) && raw >= 1 ? raw : 1;
   });
   const [loading, setLoading] = useState(true);
+  const [searchFailed, setSearchFailed] = useState(false);
   const requestIdRef = useRef(0);
   const [syncingTarget, setSyncingTarget] = useState<string | null>(null);
   const [syncToast, setSyncToast] = useState<string | null>(null);
@@ -267,6 +268,7 @@ export function HomePage() {
   const loadVODs = async (q = query, targetPage = page) => {
     const reqId = ++requestIdRef.current;
     setLoading(true);
+    setSearchFailed(false);
     try {
       const offset = (targetPage - 1) * PAGE_SIZE;
       const effectiveQ = buildEffectiveQuery(q, anyOfText, excludeText, searchScope);
@@ -285,6 +287,12 @@ export function HomePage() {
       const nextItems = user ? res.items : localStore.applyGuestProgressToList(res.items);
       setItems(nextItems);
       setTotal(res.total);
+    } catch {
+      if (reqId === requestIdRef.current) {
+        setItems([]);
+        setTotal(0);
+        setSearchFailed(true);
+      }
     } finally {
       if (reqId === requestIdRef.current) {
         setLoading(false);
@@ -312,16 +320,19 @@ export function HomePage() {
     const t = window.setTimeout(() => {
       void loadVODs(query, page);
     }, 200);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      requestIdRef.current++;
+    };
   }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, sortBy, page, user?.id, progressVersion]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   useEffect(() => {
-    if (!loading && page > totalPages) {
+    if (!loading && !searchFailed && page > totalPages) {
       setPage(totalPages);
     }
-  }, [loading, page, totalPages]);
+  }, [loading, searchFailed, page, totalPages]);
 
   const goToPage = (nextPage: number) => {
     const clamped = Math.min(totalPages, Math.max(1, nextPage));
@@ -1009,7 +1020,7 @@ export function HomePage() {
                 {totalPages > 1 ? ` · Page ${page} of ${totalPages}` : ''}
               </span>
             ) : (
-              <span>0 VODs indexed</span>
+              !loading && !searchFailed && <span>0 results</span>
             )}
             {syncToast && <span className="text-emerald-600 dark:text-emerald-400 font-medium">{syncToast}</span>}
           </div>
@@ -1021,6 +1032,11 @@ export function HomePage() {
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="h-64 rounded-xl bg-zinc-200/70 dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800/70 animate-pulse" />
             ))}
+          </div>
+        ) : searchFailed ? (
+          <div className="text-center py-20" role="alert">
+            <p className="mb-2">Couldn’t load the VOD library.</p>
+            <button className="text-sky-600 underline" onClick={() => void loadVODs()}>Retry search</button>
           </div>
         ) : items.length === 0 ? (
           <div className="text-center py-20 text-zinc-500">

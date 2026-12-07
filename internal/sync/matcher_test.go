@@ -352,7 +352,7 @@ func (m *syncMemStore) HasCachedChatWindow(ctx context.Context, windowKey string
 func (m *syncMemStore) SaveChatMessages(ctx context.Context, windowKey string, startMs, endMs int64, msgs []db.ChatMessage) error {
 	return nil
 }
-func (m *syncMemStore) GetChatMessages(ctx context.Context, startMs, endMs int64, limit int) ([]db.ChatMessage, error) {
+func (m *syncMemStore) GetChatMessages(ctx context.Context, startMs, endMs int64, limit int, after db.ChatCursor) ([]db.ChatMessage, error) {
 	return nil, nil
 }
 func (m *syncMemStore) SearchChatMessages(ctx context.Context, startMs, endMs int64, query, nick string, aroundMs int64, limit int) ([]db.ChatMessage, error) {

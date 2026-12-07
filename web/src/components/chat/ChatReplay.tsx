@@ -253,7 +253,8 @@ export function ChatReplay({
   // Reset local buffer when switching VODs
   useEffect(() => {
     loadedChunksRef.current.clear();
-    inflightChunksRef.current.clear();
+    inflightChunksRef.current = new Set();
+    setLoading(false);
     failedUntilRef.current.clear();
     msgMapRef.current.clear();
     sortedMsgsRef.current = [];
@@ -374,42 +375,56 @@ export function ChatReplay({
     if (retryAt && Date.now() < retryAt) {
       return;
     }
-    inflightChunksRef.current.add(chunkStartMs);
+    const inflight = inflightChunksRef.current;
+    inflight.add(chunkStartMs);
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getChat(chunkStartMs, chunkStartMs + CHUNK_MS - 1);
-      for (const m of res.messages) {
-        msgMapRef.current.set(m.id, m);
-      }
+      let cursor: string | undefined;
+      do {
+        const res = await api.getChat(chunkStartMs, chunkStartMs + CHUNK_MS - 1, 5000, cursor);
+        if (inflight !== inflightChunksRef.current) return;
+        for (const m of res.messages) {
+          msgMapRef.current.set(m.id, m);
+        }
+        cursor = res.nextCursor;
+      } while (cursor);
       sortedMsgsRef.current = buildSortedBuffer(msgMapRef.current);
       loadedChunksRef.current.add(chunkStartMs);
       failedUntilRef.current.delete(chunkStartMs);
       setBufferVersion((v) => v + 1);
     } catch (e) {
+      if (inflight !== inflightChunksRef.current) return;
       failedUntilRef.current.set(chunkStartMs, Date.now() + 30_000);
       setError(e instanceof Error ? e.message : 'Failed to load chat logs');
     } finally {
-      inflightChunksRef.current.delete(chunkStartMs);
-      if (inflightChunksRef.current.size === 0) {
+      inflight.delete(chunkStartMs);
+      if (inflight === inflightChunksRef.current && inflight.size === 0) {
         setLoading(false);
       }
     }
   }, []);
 
+  const currentChunk = playheadMs === undefined ? undefined : Math.floor(playheadMs / CHUNK_MS) * CHUNK_MS;
+  const prefetchNext = playheadMs !== undefined && currentChunk !== undefined && playheadMs - currentChunk >= CHUNK_MS / 2;
+
   // Debounced prefetch of current chunk + previous chunk (for immediate context on scrub) + next chunk
   useEffect(() => {
-    if (playheadMs === undefined) return;
-    const currentChunk = Math.floor(playheadMs / CHUNK_MS) * CHUNK_MS;
-    const timer = window.setTimeout(() => {
+    if (currentChunk === undefined) return;
+    const load = () => {
       void ensureChunkLoaded(currentChunk);
       void ensureChunkLoaded(currentChunk - CHUNK_MS);
-      if (playheadMs - currentChunk > CHUNK_MS * 0.5) {
+      if (prefetchNext) {
         void ensureChunkLoaded(currentChunk + CHUNK_MS);
       }
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [playheadMs, ensureChunkLoaded]);
+    };
+    const timer = window.setTimeout(load, 250);
+    const retry = window.setInterval(load, 30_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(retry);
+    };
+  }, [currentChunk, prefetchNext, vodId, ensureChunkLoaded]);
 
   // Index of known chatters in the loaded buffer for detecting in-message username mentions
   const knownNicks = useMemo(() => {

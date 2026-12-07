@@ -53,7 +53,7 @@ func (m *memStore) FlushTrafficDelta(ctx context.Context, delta db.TrafficDelta)
 func (m *memStore) GetOrCreateVisitorSalt(ctx context.Context) ([]byte, error) {
 	return make([]byte, 16), nil
 }
-func (m *memStore) Close()                         {}
+func (m *memStore) Close() {}
 func (m *memStore) UpsertVODWithChapters(ctx context.Context, v db.VOD, ch []db.Chapter) error {
 	m.vods[v.ID] = v
 	if len(ch) > 0 {
@@ -238,11 +238,15 @@ func (m *memStore) SaveChatMessages(ctx context.Context, key string, startMs, en
 func (m *memStore) PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error) {
 	return 0, 0, nil
 }
-func (m *memStore) GetChatMessages(ctx context.Context, startMs, endMs int64, limit int) ([]db.ChatMessage, error) {
+func (m *memStore) GetChatMessages(ctx context.Context, startMs, endMs int64, limit int, after db.ChatCursor) ([]db.ChatMessage, error) {
 	var out []db.ChatMessage
 	for _, msg := range m.msgs {
-		if msg.TimestampMs >= startMs && msg.TimestampMs <= endMs {
+		if msg.TimestampMs >= startMs && msg.TimestampMs <= endMs &&
+			(msg.TimestampMs > after.TimestampMs || (msg.TimestampMs == after.TimestampMs && msg.ID > after.ID)) {
 			out = append(out, msg)
+			if len(out) == limit {
+				break
+			}
 		}
 	}
 	return out, nil
@@ -453,5 +457,46 @@ func TestRateLimiterBlocksBurst(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("expected 429 on burst overflow, got %d", rec.Code)
+	}
+}
+
+type countingChatProvider struct{ calls int }
+
+func (p *countingChatProvider) Name() string { return "counting" }
+func (p *countingChatProvider) FetchRange(ctx context.Context, startMs, endMs int64) ([]db.ChatMessage, error) {
+	p.calls++
+	return []db.ChatMessage{{ID: 1, TimestampMs: 1000}, {ID: 2, TimestampMs: 1000}, {ID: 3, TimestampMs: 1000}}, nil
+}
+
+func TestChatContinuationReadsOnlyCachedMessages(t *testing.T) {
+	store := newMemStore()
+	provider := &countingChatProvider{}
+	server := &Server{chatSvc: chat.NewService(store, provider)}
+	read := func(cursor string) ([]db.ChatMessage, string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/chat?startMs=1000&endMs=2000&limit=2&cursor="+cursor, nil)
+		res := httptest.NewRecorder()
+		server.handleGetChat(res, req)
+		var page struct {
+			Messages   []db.ChatMessage
+			NextCursor string
+		}
+		if res.Code != http.StatusOK {
+			t.Fatalf("chat status %d: %s", res.Code, res.Body.String())
+		}
+		if err := json.NewDecoder(res.Body).Decode(&page); err != nil {
+			t.Fatal(err)
+		}
+		return page.Messages, page.NextCursor
+	}
+	first, cursor := read("")
+	if len(first) != 2 || first[0].ID != 1 || first[1].ID != 2 || cursor == "" {
+		t.Fatalf("first page %v, cursor %q", first, cursor)
+	}
+	// A continuation must not refresh upstream even without a completed-hour marker.
+	clear(store.cached)
+	last, next := read(cursor)
+	if len(last) != 1 || last[0].ID != 3 || next != "" || provider.calls != 1 {
+		t.Fatalf("last page %v, cursor %q, provider calls %d", last, next, provider.calls)
 	}
 }

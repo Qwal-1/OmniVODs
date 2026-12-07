@@ -3,17 +3,17 @@ package db
 import "time"
 
 type VOD struct {
-	ID              string    `json:"id"`
-	Source          string    `json:"source"` // "youtube" | "kick"
-	ExternalID      string    `json:"externalId"`
-	Title           string    `json:"title"`
-	Date            string    `json:"date"` // YYYY-MM-DD
-	DurationSec     int       `json:"durationSec"`
-	ThumbnailURL    string    `json:"thumbnailUrl"`
-	PlaybackURL     string    `json:"playbackUrl,omitempty"`
-	SheetStartMs    *int64    `json:"sheetStartMs,omitempty"`
-	KickStartMs     *int64    `json:"kickStartMs,omitempty"`
-	KickVODID       string    `json:"kickVodId,omitempty"`
+	ID              string     `json:"id"`
+	Source          string     `json:"source"` // "youtube" | "kick"
+	ExternalID      string     `json:"externalId"`
+	Title           string     `json:"title"`
+	Date            string     `json:"date"` // YYYY-MM-DD
+	DurationSec     int        `json:"durationSec"`
+	ThumbnailURL    string     `json:"thumbnailUrl"`
+	PlaybackURL     string     `json:"playbackUrl,omitempty"`
+	SheetStartMs    *int64     `json:"sheetStartMs,omitempty"`
+	KickStartMs     *int64     `json:"kickStartMs,omitempty"`
+	KickVODID       string     `json:"kickVodId,omitempty"`
 	ManualStartMs   *int64     `json:"manualStartMs,omitempty"`
 	ManualOffsetSec int        `json:"manualOffsetSec"`
 	WatchedSec      int        `json:"watchedSec"`
@@ -102,6 +102,11 @@ type KickVOD struct {
 	SourceURL    string    `json:"sourceUrl,omitempty"`
 	IsLive       bool      `json:"isLive,omitempty"`
 	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+type ChatCursor struct {
+	TimestampMs int64
+	ID          int64
 }
 
 type ChatMessage struct {
