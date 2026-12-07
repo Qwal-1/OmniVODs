@@ -398,7 +398,7 @@ export function WatchPage() {
             ...prev,
             manualStartMs: nextManualStart,
             manualOffsetSec: nextOffset,
-            chatStartMs: base !== undefined ? base + nextOffset * 1000 : undefined,
+            chatStartMs: base !== undefined ? base - nextOffset * 1000 : undefined,
             startTimeSource,
             hasPersonalSync: !isCustomVod,
           };

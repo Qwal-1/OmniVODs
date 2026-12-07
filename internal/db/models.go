@@ -78,7 +78,9 @@ func (v VOD) ResolvedChatStart() (*int64, string) {
 	if base == nil {
 		return nil, source
 	}
-	val := *base + int64(v.ManualOffsetSec)*1000
+	// Positive ManualOffsetSec delays chat (messages appear later in the VOD),
+	// so the effective chat timestamp at t=0 is shifted earlier by ManualOffsetSec.
+	val := *base - int64(v.ManualOffsetSec)*1000
 	return &val, source
 }
 

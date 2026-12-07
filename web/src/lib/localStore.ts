@@ -165,7 +165,7 @@ export const localStore = {
         ...next,
         manualStartMs: nextManualStart,
         manualOffsetSec: nextOffset,
-        chatStartMs: base !== undefined ? base + nextOffset * 1000 : undefined,
+        chatStartMs: base !== undefined ? base - nextOffset * 1000 : undefined,
         startTimeSource,
         hasPersonalSync: true,
       };

@@ -354,6 +354,10 @@ func TestRouterAuthIsolationAndAdminGating(t *testing.T) {
 		t.Fatalf("unexpected user A detail: offset=%d personal=%v watched=%d", detailA.ManualOffsetSec, detailA.HasPersonalSync, detailA.WatchedSec)
 	}
 
+	if detailA.ChatStartMs == nil || *detailA.ChatStartMs != startMs-15_000 {
+		t.Fatalf("positive delay must show messages later, got chat start %v", detailA.ChatStartMs)
+	}
+
 	// User B sees 0 progress and 0 offset
 	req = httptest.NewRequest(http.MethodGet, "/api/vods/yt:6EnQdrG6-So", nil)
 	req.AddCookie(userBCookie)

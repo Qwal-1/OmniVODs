@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { AlertTriangle, ArrowDown, Check, Clock, Crosshair, Loader2, RotateCcw, Save, Search, Settings, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, Check, Clock, Crosshair, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
 import { api, type ChatMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { formatClock, formatClockUTC } from '../../lib/format';
@@ -130,9 +130,13 @@ export function ChatReplay({
   onSaveSync,
 }: ChatReplayProps) {
   const [assets, setAssets] = useState<DggAssetMaps | null>(null);
-  const [offsetDelta, setOffsetDelta] = useState(0); // unsaved live nudge in seconds
+  const [pendingOffset, setPendingOffset] = useState<number | null>(null); // pending target delay in seconds before debounced auto-save
   const [savingOffset, setSavingOffset] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const onSaveSyncRef = useRef(onSaveSync);
+  onSaveSyncRef.current = onSaveSync;
+  const saveSeqRef = useRef(0);
+  const savedToastTimerRef = useRef<number | null>(null);
   const [internalShowSettings, setInternalShowSettings] = useState(false);
   const showSettings = settingsOpen !== undefined ? settingsOpen : internalShowSettings;
   const setShowSettings = useCallback(
@@ -270,7 +274,7 @@ export function ChatReplay({
     failedUntilRef.current.clear();
     msgMapRef.current.clear();
     sortedMsgsRef.current = [];
-    setOffsetDelta(0);
+    setPendingOffset(null);
     setAutoScroll(true);
     setHighlightedUsers([]);
     setSyncQuery('');
@@ -336,13 +340,15 @@ export function ChatReplay({
     hasPersonalSync || manualOffsetSec !== 0 || startTimeSource === 'manual'
       ? manualOffsetSec
       : defaultChatDelaySec;
-  const totalOffset = savedOffsetSec + offsetDelta;
+  const totalOffset = pendingOffset ?? savedOffsetSec;
+  const hasPendingOffset = pendingOffset !== null && pendingOffset !== savedOffsetSec;
   const [offsetInputText, setOffsetInputText] = useState(String(totalOffset));
   useEffect(() => {
     setOffsetInputText(String(totalOffset));
   }, [totalOffset]);
+  // Positive delay shifts chat later (subtracts from effective chatStartMs).
   const effectiveStartMs =
-    chatStartMs !== undefined ? chatStartMs + (totalOffset - manualOffsetSec) * 1000 : undefined;
+    chatStartMs !== undefined ? chatStartMs - (totalOffset - manualOffsetSec) * 1000 : undefined;
   const playheadMs =
     effectiveStartMs !== undefined ? effectiveStartMs + Math.floor(currentTimeSec * 1000) : undefined;
   const olderThanChatRetention = useMemo(
@@ -594,26 +600,67 @@ export function ChatReplay({
     lastScrollTopRef.current = el.scrollTop;
   };
 
-  const handleSaveOffset = async () => {
-    setSavingOffset(true);
-    try {
-      await onSaveSync({ manualOffsetSec: totalOffset, scope: 'user' });
-      setOffsetDelta(0);
-      setSavedToast(true);
-      window.setTimeout(() => setSavedToast(false), 1800);
-    } finally {
-      setSavingOffset(false);
+  const showSavedToast = useCallback(() => {
+    setSavedToast(true);
+    if (savedToastTimerRef.current !== null) {
+      window.clearTimeout(savedToastTimerRef.current);
     }
-  };
+    savedToastTimerRef.current = window.setTimeout(() => {
+      savedToastTimerRef.current = null;
+      setSavedToast(false);
+    }, 1500);
+  }, []);
 
-  const handleResetOffset = async () => {
-    setOffsetDelta(0);
-    if (savedOffsetSec !== defaultChatDelaySec) {
+  useEffect(() => {
+    return () => {
+      if (savedToastTimerRef.current !== null) {
+        window.clearTimeout(savedToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Auto-save chat delay changes after a short debounce so rapid nudges coalesce into one request
+  useEffect(() => {
+    if (pendingOffset === null) return;
+    if (pendingOffset === savedOffsetSec) {
+      setPendingOffset(null);
+      return;
+    }
+    const targetOffset = pendingOffset;
+    const timer = window.setTimeout(async () => {
+      const seq = ++saveSeqRef.current;
       setSavingOffset(true);
       try {
-        await onSaveSync({ manualOffsetSec: defaultChatDelaySec, scope: 'user' });
+        await onSaveSyncRef.current({ manualOffsetSec: targetOffset, scope: 'user' });
+        setPendingOffset((cur) => (cur === targetOffset ? null : cur));
+        if (seq === saveSeqRef.current) {
+          showSavedToast();
+        }
+      } catch {
+        // Keep pendingOffset so the preview remains; user can adjust to retry.
       } finally {
-        setSavingOffset(false);
+        if (seq === saveSeqRef.current) {
+          setSavingOffset(false);
+        }
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [pendingOffset, savedOffsetSec, showSavedToast]);
+
+  const handleResetOffset = async () => {
+    setPendingOffset(null);
+    if (savedOffsetSec !== defaultChatDelaySec) {
+      const seq = ++saveSeqRef.current;
+      setSavingOffset(true);
+      try {
+        await onSaveSyncRef.current({ manualOffsetSec: defaultChatDelaySec, scope: 'user' });
+        if (seq === saveSeqRef.current) {
+          showSavedToast();
+        }
+      } finally {
+        if (seq === saveSeqRef.current) {
+          setSavingOffset(false);
+        }
       }
     }
   };
@@ -624,7 +671,7 @@ export function ChatReplay({
     setSavingOffset(true);
     try {
       await onSaveSync({ manualStartMs: ms, manualOffsetSec: 0, scope: 'user' });
-      setOffsetDelta(0);
+      setPendingOffset(null);
       setShowManualInput(false);
     } finally {
       setSavingOffset(false);
@@ -654,24 +701,22 @@ export function ChatReplay({
   };
 
   const handleSyncToMessage = async (msg: ChatMessage) => {
-    // At currentTimeSec, real chat time should be msg.timestamp + syncDelaySec (so the message just appeared on screen).
-    const newStartMs = msg.timestamp - Math.floor(currentTimeSec * 1000) + syncDelaySec * 1000;
+    // Align the message with the selected video time, then apply the display delay.
+    const newStartMs = msg.timestamp - Math.floor(currentTimeSec * 1000) - syncDelaySec * 1000;
     setSavingOffset(true);
     try {
       await onSaveSync({ manualStartMs: newStartMs, manualOffsetSec: 0, scope: 'user' });
-      setOffsetDelta(0);
+      setPendingOffset(null);
       setSyncResults(null);
       setSyncQuery('');
-      setSavedToast(true);
-      window.setTimeout(() => setSavedToast(false), 1800);
+      showSavedToast();
     } finally {
       setSavingOffset(false);
     }
   };
 
   const hasHighlight = highlightedLower.length > 0;
-  const isCustomDelay = totalOffset !== defaultChatDelaySec || offsetDelta !== 0;
-  const hasStatusBanner = hasHighlight || effectiveStartMs === undefined || isCustomDelay;
+  const hasStatusBanner = hasHighlight || effectiveStartMs === undefined;
   const showTopBar = hasStatusBanner || !hideInternalSettingsButton;
 
   return (
@@ -716,16 +761,6 @@ export function ChatReplay({
                 <Clock className="w-3 h-3" />
                 No start time — click to configure
               </button>
-            ) : isCustomDelay ? (
-              <button
-                type="button"
-                onClick={() => setShowSettings((s) => !s)}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                title="Chat delay offset active — click to adjust"
-              >
-                Delay {totalOffset > 0 ? `+${totalOffset}s` : `${totalOffset}s`}
-                {offsetDelta !== 0 && <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />}
-              </button>
             ) : null}
           </div>
 
@@ -743,7 +778,7 @@ export function ChatReplay({
               aria-label="Chat settings"
             >
               <Settings className="w-3.5 h-3.5" />
-              {offsetDelta !== 0 && !showSettings && (
+              {hasPendingOffset && !showSettings && (
                 <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
               )}
             </button>
@@ -965,13 +1000,13 @@ export function ChatReplay({
                     setOffsetInputText(raw);
                     const parsed = Number.parseInt(raw, 10);
                     if (Number.isFinite(parsed)) {
-                      setOffsetDelta(parsed - savedOffsetSec);
+                      setPendingOffset(parsed);
                     }
                   }}
                   onBlur={() => setOffsetInputText(String(totalOffset))}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && offsetDelta !== 0 && !savingOffset) {
-                      void handleSaveOffset();
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
                     }
                   }}
                   aria-label="Chat delay offset in seconds"
@@ -988,7 +1023,7 @@ export function ChatReplay({
                     <button
                       key={d}
                       type="button"
-                      onClick={() => setOffsetDelta((prev) => prev + d)}
+                      onClick={() => setPendingOffset((prev) => (prev ?? savedOffsetSec) + d)}
                       className="py-1 rounded bg-zinc-100 hover:bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 font-mono text-[11px] cursor-pointer"
                     >
                       {d > 0 ? `+${d}s` : `${d}s`}
@@ -996,9 +1031,14 @@ export function ChatReplay({
                   ))}
                 </div>
 
-                {(offsetDelta !== 0 || savedOffsetSec !== defaultChatDelaySec || savedToast) && (
+                {(totalOffset !== defaultChatDelaySec || savedToast) && (
                   <div className="flex items-center justify-end gap-1.5 pt-0.5">
-                    {(offsetDelta !== 0 || savedOffsetSec !== defaultChatDelaySec) && (
+                    {savedToast && (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                        <Check className="w-3.5 h-3.5" /> Saved
+                      </span>
+                    )}
+                    {totalOffset !== defaultChatDelaySec && (
                       <button
                         type="button"
                         disabled={savingOffset}
@@ -1009,23 +1049,6 @@ export function ChatReplay({
                         <RotateCcw className="w-3 h-3" />
                         Reset
                       </button>
-                    )}
-                    {offsetDelta !== 0 && (
-                      <button
-                        type="button"
-                        disabled={savingOffset}
-                        onClick={handleSaveOffset}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] cursor-pointer"
-                        title="Save offset for this VOD"
-                      >
-                        <Save className="w-3 h-3" />
-                        Save
-                      </button>
-                    )}
-                    {savedToast && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                        <Check className="w-3.5 h-3.5" /> Saved
-                      </span>
                     )}
                   </div>
                 )}
@@ -1053,7 +1076,7 @@ export function ChatReplay({
                   value={syncDelaySec}
                   onChange={(e) => setSyncDelaySec(Number(e.target.value) || 0)}
                   className="w-11 bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-1 py-0.5 text-[11px] font-mono text-zinc-900 dark:text-zinc-100 text-center"
-                  title="Extra seconds added to account for stream/reaction delay"
+                  title="Positive delay shows the selected message later in the video"
                 />
                 <span>s</span>
               </label>
