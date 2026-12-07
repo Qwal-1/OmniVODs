@@ -1424,7 +1424,7 @@ function resolveDggShorthand(platform: string, slug: string): { href: string; co
 }
 
 function splitUrlToken(tok: string): { prefix: string; url: string; suffix: string } | null {
-  const m = /^([(\[<"']*)(https?:\/\/\S+)$/i.exec(tok);
+  const m = /^([(\[<>"'`]*)(https?:\/\/\S+)$/i.exec(tok);
   if (!m) return null;
   const prefix = m[1];
   let url = m[2];
