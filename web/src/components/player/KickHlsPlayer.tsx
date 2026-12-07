@@ -86,6 +86,31 @@ function createLivePlaylistLoader(): HlsConfig['pLoader'] {
   return LivePlaylistLoader as unknown as HlsConfig['pLoader'];
 }
 
+// In Audio-only mode, Kick's muxed MPEG-TS segments contain both H.264 video and AAC audio.
+// Chrome for Android pauses any MediaSource that has a video SourceBuffer when backgrounded
+// or locked, even on an <audio> element. Stripping the video track before BufferController
+// creates SourceBuffers ensures an audio-only MediaSource so Chrome keeps playing in the background.
+function applyAudioOnlyFilter(hls: Hls) {
+  const origTrigger = hls.trigger.bind(hls);
+  hls.trigger = ((event: string, eventObject: unknown) => {
+    if (event === Hls.Events.BUFFER_CODECS && eventObject && typeof eventObject === 'object') {
+      const data = eventObject as Record<string, unknown>;
+      if (data.audio && data.video) {
+        const audioOnlyData = { ...data };
+        delete audioOnlyData.video;
+        return origTrigger(event as never, audioOnlyData as never);
+      }
+    }
+    if (event === Hls.Events.BUFFER_APPENDING && eventObject && typeof eventObject === 'object') {
+      const seg = eventObject as { type?: string };
+      if (seg.type === 'video') {
+        return true;
+      }
+    }
+    return origTrigger(event as never, eventObject as never);
+  }) as typeof hls.trigger;
+}
+
 export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function KickHlsPlayer(
   {
     playbackUrl,
@@ -245,11 +270,15 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     };
 
     video.addEventListener('loadedmetadata', checkSupport);
+    video.addEventListener('loadeddata', checkSupport);
+    video.addEventListener('canplay', checkSupport);
     video.addEventListener('enterpictureinpicture', onEnterPip);
     video.addEventListener('leavepictureinpicture', onLeavePip);
     video.addEventListener('webkitpresentationmodechanged', onWebkitMode as EventListener);
     return () => {
       video.removeEventListener('loadedmetadata', checkSupport);
+      video.removeEventListener('loadeddata', checkSupport);
+      video.removeEventListener('canplay', checkSupport);
       video.removeEventListener('enterpictureinpicture', onEnterPip);
       video.removeEventListener('leavepictureinpicture', onLeavePip);
       video.removeEventListener('webkitpresentationmodechanged', onWebkitMode as EventListener);
@@ -282,12 +311,118 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     },
   }));
 
+  const mountHls = useCallback(
+    (
+      targetEl: HTMLMediaElement,
+      opts: {
+        startTime: number;
+        stripVideo: boolean;
+        autoPlay: boolean;
+        playbackRate?: number;
+        volume?: number;
+        muted?: boolean;
+        restoreLevel?: number;
+        restoreSubtitle?: number;
+        onDone?: () => void;
+      }
+    ) => {
+      if (!playbackUrl || !Hls.isSupported()) return;
+
+      hlsRef.current?.destroy();
+      hlsRef.current = null;
+
+      const hls = new Hls({
+        enableWorker: true,
+        ...(opts.startTime > 0 ? { startPosition: opts.startTime } : {}),
+        ...(isLive ? { pLoader: createLivePlaylistLoader() } : {}),
+      });
+      if (opts.stripVideo) {
+        applyAudioOnlyFilter(hls);
+      }
+      hlsRef.current = hls;
+      hls.loadSource(playbackUrl);
+      hls.attachMedia(targetEl);
+
+      const syncSubtitles = (tracks: { name?: string; lang?: string }[], preferredSub: number) => {
+        const parsedSubs: SubtitleTrackOption[] = tracks.map((t, idx) => ({
+          index: idx,
+          label: t.name || t.lang || `Track ${idx + 1}`,
+          lang: (t.lang || '').toLowerCase(),
+        }));
+        setSubtitleTracks(parsedSubs);
+        const subIdx = !opts.stripVideo && preferredSub >= 0 && preferredSub < parsedSubs.length ? preferredSub : -1;
+        hls.subtitleTrack = subIdx;
+        hls.subtitleDisplay = subIdx >= 0;
+        if (videoRef.current) {
+          for (let i = 0; i < videoRef.current.textTracks.length; i++) {
+            videoRef.current.textTracks[i].mode = i === subIdx ? 'showing' : 'disabled';
+          }
+        }
+      };
+
+      hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
+        const parsed: QualityLevel[] = data.levels
+          .map((lvl, idx) => ({
+            index: idx,
+            height: lvl.height || 0,
+            bitrate: lvl.bitrate || 0,
+            label: lvl.height ? `${lvl.height}p` : lvl.name || `${Math.round((lvl.bitrate || 0) / 1000)}k`,
+          }))
+          .sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
+        setLevels(parsed);
+
+        if (typeof opts.restoreLevel === 'number') {
+          hls.currentLevel = opts.restoreLevel;
+        }
+
+        if (hls.subtitleTracks.length > 0) {
+          syncSubtitles(hls.subtitleTracks, opts.restoreSubtitle ?? -1);
+        }
+
+        if (opts.startTime > 0) {
+          targetEl.currentTime = opts.startTime;
+        }
+        if (typeof opts.volume === 'number') targetEl.volume = opts.volume;
+        if (typeof opts.muted === 'boolean') targetEl.muted = opts.muted;
+        if (typeof opts.playbackRate === 'number' && opts.playbackRate > 0) {
+          targetEl.playbackRate = opts.playbackRate;
+        }
+
+        opts.onDone?.();
+        if (opts.autoPlay) {
+          void targetEl.play().catch(() => {
+            setPlaying(false);
+          });
+        }
+      });
+
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_evt, data) => {
+        syncSubtitles(data.subtitleTracks || [], opts.restoreSubtitle ?? -1);
+      });
+
+      hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
+        setActiveAutoLevel(data.level);
+      });
+
+      hls.on(Hls.Events.ERROR, (_evt, data) => {
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          hls.startLoad();
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls.recoverMediaError();
+        } else {
+          setHlsError(`Playback error: ${data.details || data.type}`);
+        }
+      });
+    },
+    [playbackUrl, isLive]
+  );
+
   useEffect(() => {
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video || !playbackUrl) return;
 
-    let hls: Hls | null = null;
     audioOnlyRef.current = false;
     switchingModeRef.current = false;
     setAudioOnly(false);
@@ -305,70 +440,10 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     setHlsError(null);
 
     if (Hls.isSupported()) {
-      hls = new Hls({
-        enableWorker: true,
-        ...(isLive
-          ? {
-              pLoader: createLivePlaylistLoader(),
-              ...(initialTimeSec > 0 ? { startPosition: initialTimeSec } : {}),
-            }
-          : {}),
-      });
-      hlsRef.current = hls;
-      hls.loadSource(playbackUrl);
-      hls.attachMedia(video);
-
-      const syncSubtitles = (tracks: { name?: string; lang?: string }[]) => {
-        const parsedSubs: SubtitleTrackOption[] = tracks.map((t, idx) => ({
-          index: idx,
-          label: t.name || t.lang || `Track ${idx + 1}`,
-          lang: (t.lang || '').toLowerCase(),
-        }));
-        setSubtitleTracks(parsedSubs);
-        // Keep subtitles off by default on load
-        if (hls) {
-          hls.subtitleTrack = -1;
-          hls.subtitleDisplay = false;
-        }
-        for (let i = 0; i < video.textTracks.length; i++) {
-          video.textTracks[i].mode = 'disabled';
-        }
-      };
-
-      hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
-        const parsed: QualityLevel[] = data.levels
-          .map((lvl, idx) => ({
-            index: idx,
-            height: lvl.height || 0,
-            bitrate: lvl.bitrate || 0,
-            label: lvl.height ? `${lvl.height}p` : lvl.name || `${Math.round((lvl.bitrate || 0) / 1000)}k`,
-          }))
-          .sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
-        setLevels(parsed);
-        if (hls && hls.subtitleTracks.length > 0) {
-          syncSubtitles(hls.subtitleTracks);
-        }
-        if (initialTimeSec > 0) video.currentTime = initialTimeSec;
-        void video.play().catch(() => undefined);
-      });
-
-      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_evt, data) => {
-        syncSubtitles(data.subtitleTracks || []);
-      });
-
-      hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
-        setActiveAutoLevel(data.level);
-      });
-
-      hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (!data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls?.startLoad();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          hls?.recoverMediaError();
-        } else {
-          setHlsError(`Playback error: ${data.details || data.type}`);
-        }
+      mountHls(video, {
+        startTime: initialTimeSec,
+        stripVideo: false,
+        autoPlay: true,
       });
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = playbackUrl;
@@ -377,7 +452,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     }
 
     return () => {
-      hls?.destroy();
+      hlsRef.current?.destroy();
       hlsRef.current = null;
       if (audio) {
         audio.pause();
@@ -385,7 +460,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
         audio.load();
       }
     };
-  }, [playbackUrl, initialTimeSec, isLive]);
+  }, [playbackUrl, initialTimeSec, isLive, mountHls]);
 
   const toggleAudioOnly = useCallback(() => {
     const nextAudioOnly = !audioOnlyRef.current;
@@ -413,35 +488,20 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     toEl.muted = curMuted;
     toEl.playbackRate = curRate;
 
-    const hls = hlsRef.current;
-    if (hls) {
-      const onAttached = () => {
-        hls.off(Hls.Events.MEDIA_ATTACHED, onAttached);
-        if (curTime > 0) {
-          toEl.currentTime = curTime;
-        }
-        toEl.volume = curVol;
-        toEl.muted = curMuted;
-        toEl.playbackRate = curRate;
-        if (!nextAudioOnly && videoRef.current) {
-          const subIdx = selectedSubtitle;
-          hls.subtitleTrack = subIdx;
-          hls.subtitleDisplay = subIdx >= 0;
-          for (let i = 0; i < videoRef.current.textTracks.length; i++) {
-            videoRef.current.textTracks[i].mode = i === subIdx ? 'showing' : 'disabled';
-          }
-        }
-        switchingModeRef.current = false;
-        if (wasPlaying) {
-          void toEl.play().catch(() => {
-            setPlaying(false);
-          });
-        }
-      };
-
-      hls.detachMedia();
-      hls.on(Hls.Events.MEDIA_ATTACHED, onAttached);
-      hls.attachMedia(toEl);
+    if (Hls.isSupported() && playbackUrl) {
+      mountHls(toEl, {
+        startTime: curTime,
+        stripVideo: nextAudioOnly,
+        autoPlay: wasPlaying,
+        playbackRate: curRate,
+        volume: curVol,
+        muted: curMuted,
+        restoreLevel: selectedLevel,
+        restoreSubtitle: selectedSubtitle,
+        onDone: () => {
+          switchingModeRef.current = false;
+        },
+      });
     } else if (playbackUrl) {
       fromEl.removeAttribute('src');
       fromEl.load();
@@ -470,7 +530,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     } else {
       switchingModeRef.current = false;
     }
-  }, [exitPip, inPip, playbackUrl, rate, selectedSubtitle]);
+  }, [exitPip, inPip, mountHls, playbackUrl, rate, selectedLevel, selectedSubtitle]);
 
   const togglePlay = useCallback(() => {
     const m = getActiveMedia();
@@ -847,26 +907,55 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
                 className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20 blur-xl scale-110"
               />
             )}
-            <div className="relative z-10 flex flex-col items-center gap-2">
-              <div className="w-12 h-12 rounded-full bg-[#53FC18]/15 border border-[#53FC18]/50 text-[#53FC18] flex items-center justify-center shadow-lg">
-                <Headphones className="w-6 h-6" />
-              </div>
-              <div className="space-y-0.5">
-                <p className="text-sm font-semibold text-white">Audio-only mode</p>
-                <p className="text-[11px] text-zinc-400">
-                  Continues playing when locked or switching apps
-                </p>
-              </div>
+            <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-8">
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  toggleAudioOnly();
+                  seekBy(-SEEK_STEP_SEC);
                 }}
-                className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1 text-xs font-medium text-zinc-100 transition-colors cursor-pointer"
+                aria-label={`Back ${SEEK_STEP_SEC} seconds`}
+                className="w-11 h-11 shrink-0 rounded-full bg-black/55 hover:bg-black/75 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
               >
-                <Video className="w-3.5 h-3.5" />
-                Switch to Video
+                <SeekBack10Icon className="w-6 h-6" />
+              </button>
+
+              <div className="flex flex-col items-center gap-2 min-w-0">
+                <div className="w-12 h-12 rounded-full bg-[#53FC18]/15 border border-[#53FC18]/50 text-[#53FC18] flex items-center justify-center shadow-lg">
+                  <Headphones className="w-6 h-6" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold text-white">Audio-only mode</p>
+                  <p className="text-[11px] text-zinc-400 lg:hidden">
+                    Continues playing when locked or switching apps
+                  </p>
+                  <p className="hidden lg:block text-[11px] text-zinc-400">
+                    Listening to audio only
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleAudioOnly();
+                  }}
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1 text-xs font-medium text-zinc-100 transition-colors cursor-pointer"
+                >
+                  <Video className="w-3.5 h-3.5" />
+                  Switch to Video
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  seekBy(SEEK_STEP_SEC);
+                }}
+                aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
+                className="w-11 h-11 shrink-0 rounded-full bg-black/55 hover:bg-black/75 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+              >
+                <SeekForward10Icon className="w-6 h-6" />
               </button>
             </div>
           </div>
@@ -1130,7 +1219,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
               title={
                 audioOnly
                   ? 'Audio-only mode active (click to switch back to video)'
-                  : 'Audio-only mode (keeps playing when locked or switching apps)'
+                  : 'Audio-only mode'
               }
               aria-label={audioOnly ? 'Switch back to video' : 'Switch to audio-only mode'}
               aria-pressed={audioOnly}
