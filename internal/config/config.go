@@ -51,6 +51,14 @@ type Config struct {
 	AdminSecret       string
 	SiteContact       string
 	SiteContactURL    string
+
+	DefaultChatDelaySec         int
+	DefaultChatMaxLines         int
+	DefaultChatShowTimestamps   bool
+	DefaultChatHighlightDestiny bool
+	DefaultChatHideNsfw         bool
+	DefaultChatHideNsfl         bool
+	DefaultChapterBarPos        string
 }
 
 func (c Config) AnyOAuthEnabled() bool {
@@ -95,6 +103,17 @@ func Load() (Config, error) {
 		}
 	}
 
+	defaultChatDelaySec := envInt("DEFAULT_CHAT_DELAY_SEC", 2, -3600, 3600)
+	defaultChatMaxLines := envInt("DEFAULT_CHAT_MAX_LINES", 180, 20, 500)
+	defaultChatShowTimestamps := envBool("DEFAULT_CHAT_SHOW_TIMESTAMPS", true)
+	defaultChatHighlightDestiny := envBool("DEFAULT_CHAT_HIGHLIGHT_DESTINY", true)
+	defaultChatHideNsfw := envBool("DEFAULT_CHAT_HIDE_NSFW", false)
+	defaultChatHideNsfl := envBool("DEFAULT_CHAT_HIDE_NSFL", false)
+	defaultChapterBarPos := "sidebar"
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("DEFAULT_CHAPTER_BAR_POS")), "video") {
+		defaultChapterBarPos = "video"
+	}
+
 	cfg := Config{
 		ListenAddr:        envOr("LISTEN_ADDR", ":8080"),
 		StaticDir:         envOr("STATIC_DIR", "./web/dist"),
@@ -123,10 +142,17 @@ func Load() (Config, error) {
 			ClientID:     strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
 			ClientSecret: strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET")),
 		},
-		AdminIdentities: adminIDs,
-		AdminSecret:     strings.TrimSpace(os.Getenv("ADMIN_SECRET")),
-		SiteContact:     strings.TrimSpace(os.Getenv("SITE_CONTACT")),
-		SiteContactURL:  strings.TrimSpace(os.Getenv("SITE_CONTACT_URL")),
+		AdminIdentities:             adminIDs,
+		AdminSecret:                 strings.TrimSpace(os.Getenv("ADMIN_SECRET")),
+		SiteContact:                 strings.TrimSpace(os.Getenv("SITE_CONTACT")),
+		SiteContactURL:              strings.TrimSpace(os.Getenv("SITE_CONTACT_URL")),
+		DefaultChatDelaySec:         defaultChatDelaySec,
+		DefaultChatMaxLines:         defaultChatMaxLines,
+		DefaultChatShowTimestamps:   defaultChatShowTimestamps,
+		DefaultChatHighlightDestiny: defaultChatHighlightDestiny,
+		DefaultChatHideNsfw:         defaultChatHideNsfw,
+		DefaultChatHideNsfl:         defaultChatHideNsfl,
+		DefaultChapterBarPos:        defaultChapterBarPos,
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -190,4 +216,34 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func envInt(key string, fallback, minVal, maxVal int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return fallback
+	}
+	if n < minVal {
+		return minVal
+	}
+	if n > maxVal {
+		return maxVal
+	}
+	return n
+}
+
+func envBool(key string, fallback bool) bool {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(raw)
+	if err != nil {
+		return fallback
+	}
+	return b
 }

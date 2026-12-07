@@ -6,8 +6,6 @@ import { formatClock, formatClockUTC } from '../../lib/format';
 import { loadDggAssets, resolveUserFlairs, type DggAssetMaps } from './dggAssets';
 
 const CHUNK_MS = 5 * 60 * 1000; // Fetch 5-minute slices
-const DEFAULT_CHAT_DELAY_SEC = 2;
-const DEFAULT_MAX_LINES = 180;
 const MIN_MAX_LINES = 20;
 const MAX_MAX_LINES = 500;
 const LINE_PRESETS = [50, 100, 180, 300, 500];
@@ -159,20 +157,30 @@ export function ChatReplay({
   const [syncResults, setSyncResults] = useState<ChatMessage[] | null>(null);
   const [syncSearchError, setSyncSearchError] = useState<string | null>(null);
 
-  const { user, preferences, updatePreferences } = useAuth();
+  const { user, preferences, defaults, updatePreferences } = useAuth();
+  const defaultChatDelaySec = defaults.chatDelaySec;
+  const defaultMaxLines = Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, defaults.chatMaxLines));
 
   // Chat display preferences (strictly separated between guest localStorage and signed-in account)
-  const [showTimestamps, setShowTimestamps] = useState<boolean>(() => preferences.showTimestamps ?? true);
-  const [highlightDestiny, setHighlightDestiny] = useState<boolean>(() => preferences.highlightDestiny ?? true);
-  const [hideNsfw, setHideNsfw] = useState<boolean>(() => preferences.hideNsfw ?? false);
-  const [hideNsfl, setHideNsfl] = useState<boolean>(() => preferences.hideNsfl ?? false);
+  const [showTimestamps, setShowTimestamps] = useState<boolean>(
+    () => preferences.showTimestamps ?? defaults.chatShowTimestamps
+  );
+  const [highlightDestiny, setHighlightDestiny] = useState<boolean>(
+    () => preferences.highlightDestiny ?? defaults.chatHighlightDestiny
+  );
+  const [hideNsfw, setHideNsfw] = useState<boolean>(
+    () => preferences.hideNsfw ?? defaults.chatHideNsfw
+  );
+  const [hideNsfl, setHideNsfl] = useState<boolean>(
+    () => preferences.hideNsfl ?? defaults.chatHideNsfl
+  );
   const [ignoredUsersInput, setIgnoredUsersInput] = useState<string>(() => preferences.ignoredUsers ?? '');
   const [harshIgnore, setHarshIgnore] = useState<boolean>(() => preferences.harshIgnore ?? false);
   const [maxLines, setMaxLines] = useState<number>(() => {
     const ml = preferences.maxLines;
     return ml !== undefined && Number.isFinite(ml)
       ? Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, ml))
-      : DEFAULT_MAX_LINES;
+      : defaultMaxLines;
   });
   const hydratedOwnerRef = useRef<string | null>(user?.id ?? 'guest');
   const [prefEditCount, setPrefEditCount] = useState(0);
@@ -198,28 +206,32 @@ export function ChatReplay({
     maxLines,
   };
 
-  // Re-hydrate chat preferences whenever auth owner changes (login, logout, or account switch)
+  // Re-hydrate chat preferences whenever auth owner or server defaults change (login, logout, account switch, /api/me load)
   useEffect(() => {
-    const ownerKey = user?.id ?? 'guest';
+    const ownerKey = `${user?.id ?? 'guest'}:${defaults.chatShowTimestamps}:${defaults.chatHighlightDestiny}:${defaults.chatHideNsfw}:${defaults.chatHideNsfl}:${defaultMaxLines}`;
     if (hydratedOwnerRef.current === ownerKey) return;
     hydratedOwnerRef.current = ownerKey;
     if (prefsSaveTimerRef.current !== null) {
       window.clearTimeout(prefsSaveTimerRef.current);
       prefsSaveTimerRef.current = null;
     }
-    setShowTimestamps(preferences.showTimestamps ?? true);
-    setHighlightDestiny(preferences.highlightDestiny ?? true);
-    setHideNsfw(preferences.hideNsfw ?? false);
-    setHideNsfl(preferences.hideNsfl ?? false);
+    setShowTimestamps(preferences.showTimestamps ?? defaults.chatShowTimestamps);
+    setHighlightDestiny(preferences.highlightDestiny ?? defaults.chatHighlightDestiny);
+    setHideNsfw(preferences.hideNsfw ?? defaults.chatHideNsfw);
+    setHideNsfl(preferences.hideNsfl ?? defaults.chatHideNsfl);
     setIgnoredUsersInput(preferences.ignoredUsers ?? '');
     setHarshIgnore(preferences.harshIgnore ?? false);
     const ml = preferences.maxLines;
     setMaxLines(
       ml !== undefined && Number.isFinite(ml)
         ? Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, ml))
-        : DEFAULT_MAX_LINES
+        : defaultMaxLines
     );
-  }, [user?.id, preferences]);
+  }, [user?.id, preferences, defaults, defaultMaxLines]);
+
+  useEffect(() => {
+    setSyncDelaySec(defaultChatDelaySec);
+  }, [defaultChatDelaySec]);
 
   const { ignoredUsersList, ignoredUsersSet } = useMemo(() => {
     const list = ignoredUsersInput
@@ -323,7 +335,7 @@ export function ChatReplay({
   const savedOffsetSec =
     hasPersonalSync || manualOffsetSec !== 0 || startTimeSource === 'manual'
       ? manualOffsetSec
-      : DEFAULT_CHAT_DELAY_SEC;
+      : defaultChatDelaySec;
   const totalOffset = savedOffsetSec + offsetDelta;
   const [offsetInputText, setOffsetInputText] = useState(String(totalOffset));
   useEffect(() => {
@@ -596,10 +608,10 @@ export function ChatReplay({
 
   const handleResetOffset = async () => {
     setOffsetDelta(0);
-    if (savedOffsetSec !== DEFAULT_CHAT_DELAY_SEC) {
+    if (savedOffsetSec !== defaultChatDelaySec) {
       setSavingOffset(true);
       try {
-        await onSaveSync({ manualOffsetSec: DEFAULT_CHAT_DELAY_SEC, scope: 'user' });
+        await onSaveSync({ manualOffsetSec: defaultChatDelaySec, scope: 'user' });
       } finally {
         setSavingOffset(false);
       }
@@ -658,7 +670,7 @@ export function ChatReplay({
   };
 
   const hasHighlight = highlightedLower.length > 0;
-  const isCustomDelay = totalOffset !== DEFAULT_CHAT_DELAY_SEC || offsetDelta !== 0;
+  const isCustomDelay = totalOffset !== defaultChatDelaySec || offsetDelta !== 0;
   const hasStatusBanner = hasHighlight || effectiveStartMs === undefined || isCustomDelay;
   const showTopBar = hasStatusBanner || !hideInternalSettingsButton;
 
@@ -984,15 +996,15 @@ export function ChatReplay({
                   ))}
                 </div>
 
-                {(offsetDelta !== 0 || savedOffsetSec !== DEFAULT_CHAT_DELAY_SEC || savedToast) && (
+                {(offsetDelta !== 0 || savedOffsetSec !== defaultChatDelaySec || savedToast) && (
                   <div className="flex items-center justify-end gap-1.5 pt-0.5">
-                    {(offsetDelta !== 0 || savedOffsetSec !== DEFAULT_CHAT_DELAY_SEC) && (
+                    {(offsetDelta !== 0 || savedOffsetSec !== defaultChatDelaySec) && (
                       <button
                         type="button"
                         disabled={savingOffset}
                         onClick={() => void handleResetOffset()}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded bg-zinc-200 hover:bg-zinc-300 text-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 text-[11px] cursor-pointer"
-                        title={`Reset chat delay to default (+${DEFAULT_CHAT_DELAY_SEC}s)`}
+                        title={`Reset chat delay to default (${defaultChatDelaySec >= 0 ? `+${defaultChatDelaySec}` : defaultChatDelaySec}s)`}
                       >
                         <RotateCcw className="w-3 h-3" />
                         Reset

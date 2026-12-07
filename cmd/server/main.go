@@ -60,6 +60,15 @@ func main() {
 		TrustProxyHeaders: cfg.TrustProxyHeaders,
 		SiteContact:       cfg.SiteContact,
 		SiteContactURL:    cfg.SiteContactURL,
+		Defaults: &api.UIDefaults{
+			ChatDelaySec:         cfg.DefaultChatDelaySec,
+			ChatMaxLines:         cfg.DefaultChatMaxLines,
+			ChatShowTimestamps:   cfg.DefaultChatShowTimestamps,
+			ChatHighlightDestiny: cfg.DefaultChatHighlightDestiny,
+			ChatHideNsfw:         cfg.DefaultChatHideNsfw,
+			ChatHideNsfl:         cfg.DefaultChatHideNsfl,
+			ChapterBarPos:        cfg.DefaultChapterBarPos,
+		},
 	})
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,

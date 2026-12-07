@@ -29,7 +29,7 @@ export function WatchPage() {
     source?: string;
     externalId?: string;
   }>();
-  const { user, preferences, progressVersion, updatePreferences } = useAuth();
+  const { user, preferences, defaults, progressVersion, updatePreferences } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -65,7 +65,7 @@ export function WatchPage() {
   const [copiedAtSec, setCopiedAtSec] = useState<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(
-    () => (preferences.chapterBarPos === 'video' ? 'video' : 'sidebar')
+    () => (preferences.chapterBarPos ?? defaults.chapterBarPos) === 'video' ? 'video' : 'sidebar'
   );
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
@@ -412,8 +412,10 @@ export function WatchPage() {
   );
 
   useEffect(() => {
-    setChapterBarPos(preferences.chapterBarPos === 'video' ? 'video' : 'sidebar');
-  }, [user?.id, preferences.chapterBarPos]);
+    setChapterBarPos(
+      (preferences.chapterBarPos ?? defaults.chapterBarPos) === 'video' ? 'video' : 'sidebar'
+    );
+  }, [user?.id, preferences.chapterBarPos, defaults.chapterBarPos]);
 
   const handleShareAtTimestamp = useCallback(() => {
     const sec = Math.max(0, Math.floor(latestSecRef.current));

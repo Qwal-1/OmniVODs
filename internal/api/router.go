@@ -27,6 +27,28 @@ import (
 	"github.com/Qwal-1/omnivods/internal/youtube"
 )
 
+type UIDefaults struct {
+	ChatDelaySec         int    `json:"chatDelaySec"`
+	ChatMaxLines         int    `json:"chatMaxLines"`
+	ChatShowTimestamps   bool   `json:"chatShowTimestamps"`
+	ChatHighlightDestiny bool   `json:"chatHighlightDestiny"`
+	ChatHideNsfw         bool   `json:"chatHideNsfw"`
+	ChatHideNsfl         bool   `json:"chatHideNsfl"`
+	ChapterBarPos        string `json:"chapterBarPos"`
+}
+
+func DefaultUIDefaults() UIDefaults {
+	return UIDefaults{
+		ChatDelaySec:         2,
+		ChatMaxLines:         180,
+		ChatShowTimestamps:   true,
+		ChatHighlightDestiny: true,
+		ChatHideNsfw:         false,
+		ChatHideNsfl:         false,
+		ChapterBarPos:        "sidebar",
+	}
+}
+
 type Server struct {
 	store             db.Store
 	chatSvc           *chat.Service
@@ -42,6 +64,7 @@ type Server struct {
 	trustProxyHeaders bool
 	siteContact       string
 	siteContactURL    string
+	defaults          UIDefaults
 }
 
 type RouterOptions struct {
@@ -52,6 +75,7 @@ type RouterOptions struct {
 	DisableRateLimit  bool
 	SiteContact       string
 	SiteContactURL    string
+	Defaults          *UIDefaults
 }
 
 func NewRouter(
@@ -70,6 +94,11 @@ func NewRouter(
 		kickCache = kick.NewCache(nil)
 	}
 
+	defaults := DefaultUIDefaults()
+	if opts.Defaults != nil {
+		defaults = *opts.Defaults
+	}
+
 	s := &Server{
 		store:             store,
 		chatSvc:           chatSvc,
@@ -85,6 +114,7 @@ func NewRouter(
 		trustProxyHeaders: opts.TrustProxyHeaders,
 		siteContact:       strings.TrimSpace(opts.SiteContact),
 		siteContactURL:    strings.TrimSpace(opts.SiteContactURL),
+		defaults:          defaults,
 	}
 	s.traffic.StartFlusher(store)
 
@@ -201,6 +231,7 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{
 		"user":      auth.UserFromContext(r.Context()),
 		"providers": s.authMgr.EnabledProviders(),
+		"defaults":  s.defaults,
 	}
 	if s.siteContact != "" {
 		resp["siteContact"] = s.siteContact

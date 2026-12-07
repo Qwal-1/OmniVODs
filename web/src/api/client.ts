@@ -79,11 +79,22 @@ export interface AuthUser {
   preferences?: UserPreferences;
 }
 
+export interface UIDefaults {
+  chatDelaySec: number;
+  chatMaxLines: number;
+  chatShowTimestamps: boolean;
+  chatHighlightDestiny: boolean;
+  chatHideNsfw: boolean;
+  chatHideNsfl: boolean;
+  chapterBarPos: 'video' | 'sidebar';
+}
+
 export interface AuthMeResponse {
   user: AuthUser | null;
   providers: string[];
   siteContact?: string;
   siteContactUrl?: string;
+  defaults?: UIDefaults;
 }
 
 export interface AdminStatsResponse {

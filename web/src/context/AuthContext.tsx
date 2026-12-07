@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, type AuthUser, type UserPreferences } from '../api/client';
+import { api, type AuthUser, type UIDefaults, type UserPreferences } from '../api/client';
 import {
   clearGuestPreferences,
   readGuestPreferences,
@@ -7,9 +7,20 @@ import {
 } from '../lib/guestPreferences';
 import { localStore } from '../lib/localStore';
 
+const FALLBACK_UI_DEFAULTS: UIDefaults = {
+  chatDelaySec: 2,
+  chatMaxLines: 180,
+  chatShowTimestamps: true,
+  chatHighlightDestiny: true,
+  chatHideNsfw: false,
+  chatHideNsfl: false,
+  chapterBarPos: 'sidebar',
+};
+
 interface AuthContextValue {
   user: AuthUser | null;
   preferences: UserPreferences;
+  defaults: UIDefaults;
   providers: string[];
   siteContact: string;
   siteContactUrl: string;
@@ -30,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userRef = useRef<AuthUser | null>(null);
   userRef.current = user;
   const [guestPrefs, setGuestPrefs] = useState<UserPreferences>(() => readGuestPreferences());
+  const [defaults, setDefaults] = useState<UIDefaults>(FALLBACK_UI_DEFAULTS);
   const [providers, setProviders] = useState<string[]>([]);
   const [siteContact, setSiteContact] = useState('');
   const [siteContactUrl, setSiteContactUrl] = useState('');
@@ -63,6 +75,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProviders(res.providers ?? []);
       setSiteContact(res.siteContact ?? '');
       setSiteContactUrl(res.siteContactUrl ?? '');
+      if (res.defaults) {
+        setDefaults({
+          ...FALLBACK_UI_DEFAULTS,
+          ...res.defaults,
+          chapterBarPos: res.defaults.chapterBarPos === 'video' ? 'video' : 'sidebar',
+        });
+      }
       if (res.user) {
         const serverPrefs = res.user.preferences ?? {};
         if (Object.keys(serverPrefs).length > 0) {
@@ -130,6 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         preferences,
+        defaults,
         providers,
         siteContact,
         siteContactUrl,
