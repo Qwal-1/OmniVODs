@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Check, Gauge, Maximize, Pause, Play, Subtitles, Volume2, VolumeX } from 'lucide-react';
+import { Check, Gauge, Headphones, Maximize, Pause, Play, Subtitles, Volume2, VolumeX, X } from 'lucide-react';
 import type { Chapter, StoryboardSpec } from '../../api/client';
 import { formatHMS } from '../../lib/format';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
@@ -57,6 +57,7 @@ interface YouTubePlayerProps extends PlayerProps {
   storyboard?: StoryboardSpec;
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
+  onSwitchToKick?: () => void;
 }
 
 interface YouTubeCaptionTrack {
@@ -69,6 +70,23 @@ interface YouTubeCaptionTrack {
 const DEFAULT_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const SEEK_STEP_SEC = 10;
 const TOUCH_OVERLAY_HIDE_MS = 3000;
+const LS_YT_BG_TIP_DISMISSED = 'omnivods:yt-bg-tip-dismissed';
+
+function isYtBgTipDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(LS_YT_BG_TIP_DISMISSED) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function dismissYtBgTipPermanently() {
+  try {
+    window.localStorage.setItem(LS_YT_BG_TIP_DISMISSED, '1');
+  } catch {
+    // ignore
+  }
+}
 
 const FALLBACK_YOUTUBE_TRACKS: YouTubeCaptionTrack[] = [
   { key: 'en', label: 'English', lang: 'en', raw: { languageCode: 'en' } },
@@ -146,6 +164,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     storyboard,
     thumbnailTemplate,
     thumbnailDurationSec,
+    onSwitchToKick,
     onTimeUpdate,
     onDuration,
   },
@@ -169,7 +188,11 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   const [duration, setDuration] = useState(0);
   const [rate, setRate] = useState(1);
   const [speedOptions, setSpeedOptions] = useState<number[]>(DEFAULT_SPEED_OPTIONS);
-  const [openMenu, setOpenMenu] = useState<'speed' | 'subtitles' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'speed' | 'subtitles' | 'audio-info' | null>(null);
+  const [bgTipVisible, setBgTipVisible] = useState(false);
+  const playingRef = useRef(false);
+  playingRef.current = playing;
+  const wasPlayingBeforeHideRef = useRef(false);
   const [captionTracks, setCaptionTracks] = useState<YouTubeCaptionTrack[]>([]);
   const [selectedCaptionKey, setSelectedCaptionKey] = useState<string>(''); // '' = Off
   const selectedCaptionRef = useRef<string>('');
@@ -212,7 +235,46 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     } else if (touchOverlayVisible) {
       showTouchOverlay(true);
     }
-  }, [playing, touchOverlayVisible, clearTouchHideTimer, showTouchOverlay]);
+    if (playing && bgTipVisible) {
+      setBgTipVisible(false);
+    }
+  }, [playing, touchOverlayVisible, bgTipVisible, clearTouchHideTimer, showTouchOverlay]);
+
+  // Mobile-only one-time reactive toast when returning to a YouTube VOD paused by backgrounding
+  useEffect(() => {
+    let checkTimer: number | null = null;
+    const onVisibilityChange = () => {
+      if (!window.matchMedia?.('(pointer: coarse)').matches) return;
+      if (document.hidden) {
+        wasPlayingBeforeHideRef.current =
+          playingRef.current || playerRef.current?.getPlayerState?.() === 1;
+        if (checkTimer !== null) {
+          window.clearTimeout(checkTimer);
+          checkTimer = null;
+        }
+      } else if (wasPlayingBeforeHideRef.current) {
+        wasPlayingBeforeHideRef.current = false;
+        if (isYtBgTipDismissed()) return;
+        checkTimer = window.setTimeout(() => {
+          checkTimer = null;
+          const state = playerRef.current?.getPlayerState?.();
+          if (state !== 1 && !playingRef.current) {
+            setBgTipVisible(true);
+          }
+        }, 350);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (checkTimer !== null) window.clearTimeout(checkTimer);
+    };
+  }, []);
+
+  const dismissBgTip = useCallback(() => {
+    dismissYtBgTipPermanently();
+    setBgTipVisible(false);
+  }, []);
 
   const focusYouTubeIframe = useCallback(() => {
     if (lastPointerTypeRef.current === 'touch') return;
@@ -726,6 +788,45 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
           className="absolute inset-0 z-10 cursor-pointer"
         />
 
+        {/* Mobile one-time toast when YouTube pauses on background/screen lock */}
+        {bgTipVisible && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-2 inset-x-2 z-30 flex items-center justify-between gap-2 rounded-lg bg-[#14161b]/95 border border-zinc-700/90 px-2.5 py-2 text-[11px] text-zinc-200 shadow-2xl backdrop-blur"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Headphones className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              <span className="leading-snug">
+                {onSwitchToKick
+                  ? 'YouTube embeds pause in the background. Switch to Kick for background play & Audio-only mode.'
+                  : 'YouTube embeds pause when locked or in the background.'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onSwitchToKick && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissBgTip();
+                    onSwitchToKick();
+                  }}
+                  className="px-2 py-1 rounded bg-[#53FC18]/20 hover:bg-[#53FC18]/30 text-[#53FC18] font-medium whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  Switch to Kick
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={dismissBgTip}
+                aria-label="Dismiss tip"
+                className="p-1 rounded hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
         {(touchOverlayVisible || !playing) && (
           <div
@@ -967,7 +1068,49 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
                 )}
               </div>
 
-              <div className="flex items-center gap-2 relative">
+              <div className="flex items-center gap-1.5 sm:gap-2 relative">
+                {/* Passive Audio-only info button (explains YouTube background-play limitation) */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setOpenMenu((m) => (m === 'audio-info' ? null : 'audio-info'))}
+                    className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors ${
+                      openMenu === 'audio-info'
+                        ? 'bg-white/20 text-zinc-200'
+                        : 'bg-white/5 hover:bg-white/15 text-zinc-500 hover:text-zinc-300'
+                    }`}
+                    title="Audio-only mode unavailable on YouTube embeds"
+                    aria-label="Audio-only playback info"
+                  >
+                    <Headphones className="w-3.5 h-3.5" />
+                  </button>
+
+                  {openMenu === 'audio-info' && (
+                    <div className="absolute right-0 bottom-9 z-40 w-56 rounded-lg bg-[#14161b]/95 border border-zinc-700/90 p-2.5 shadow-2xl backdrop-blur text-left">
+                      <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold pb-1 mb-1.5 border-b border-zinc-800">
+                        Audio-only unavailable
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-zinc-300">
+                        {onSwitchToKick
+                          ? "Audio-only mode isn't supported on YouTube embeds. Switch to the Kick player for background play & Audio-only mode."
+                          : "Audio-only mode isn't supported on YouTube embeds."}
+                      </p>
+                      {onSwitchToKick && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenu(null);
+                            onSwitchToKick();
+                          }}
+                          className="mt-2 w-full px-2.5 py-1.5 rounded bg-[#53FC18]/20 hover:bg-[#53FC18]/30 text-[#53FC18] text-xs font-medium cursor-pointer transition-colors"
+                        >
+                          Switch to Kick
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 {/* Captions / Subtitles Dropdown */}
                 <div className="relative">
                   <button

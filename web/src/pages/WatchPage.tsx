@@ -772,6 +772,21 @@ export function WatchPage() {
                 storyboard={ytStoryboard}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
+                onSwitchToKick={
+                  vod.source === 'youtube' && vod.linkedKick
+                    ? () => {
+                        setStartSec(latestSecRef.current);
+                        setSearchParams(
+                          (prev) => {
+                            const next = new URLSearchParams(prev);
+                            next.set('player', 'kick');
+                            return next;
+                          },
+                          { replace: true }
+                        );
+                      }
+                    : undefined
+                }
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
               />
