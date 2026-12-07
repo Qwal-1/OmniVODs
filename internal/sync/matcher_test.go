@@ -187,6 +187,21 @@ func (m *syncMemStore) GetKickVOD(ctx context.Context, uuid string) (*db.KickVOD
 	}
 	return nil, nil
 }
+func (m *syncMemStore) ExpireKickVOD(ctx context.Context, uuid string) (int64, int64, error) {
+	var unlinked, deleted int64
+	delete(m.kicks, uuid)
+	for id, v := range m.vods {
+		if v.Source == "kick" && (id == "kick:"+uuid || v.KickVODID == uuid) {
+			delete(m.vods, id)
+			deleted++
+		} else if v.Source != "kick" && v.KickVODID == uuid {
+			v.KickVODID = ""
+			m.vods[id] = v
+			unlinked++
+		}
+	}
+	return unlinked, deleted, nil
+}
 func (m *syncMemStore) UpdateVODKickMatch(ctx context.Context, vodID, kickUUID string, kickStartMs int64, kickTitle string) error {
 	v, ok := m.vods[vodID]
 	if !ok {
@@ -524,15 +539,15 @@ func TestFindCanonicalOmniBasedByEmbeddedIDAndDuration(t *testing.T) {
 		FromYouTubeRSS: true,
 	}, nil)
 
-	got := syncer.findCanonicalOmniBased(ctx, db.VOD{
+	got, err := syncer.findCanonicalOmniBased(ctx, db.VOD{
 		ID:         "yt:HxajXFcwUfY",
 		Source:     "youtube",
 		ExternalID: "HxajXFcwUfY",
 		Title:      "Completely different title",
 		Date:       "2026-02-15",
 	})
-	if got == nil || got.ID != "yt:9GFbNdnaYe8" {
-		t.Fatalf("expected embedded-ID match yt:9GFbNdnaYe8, got %+v", got)
+	if err != nil || got == nil || got.ID != "yt:9GFbNdnaYe8" {
+		t.Fatalf("expected embedded-ID match yt:9GFbNdnaYe8, got %+v (err=%v)", got, err)
 	}
 
 	// 2. OmniBased archive matched by same date + close duration when title differs.
@@ -546,7 +561,7 @@ func TestFindCanonicalOmniBasedByEmbeddedIDAndDuration(t *testing.T) {
 		FromYouTubeRSS: true,
 	}, nil)
 
-	gotDur := syncer.findCanonicalOmniBased(ctx, db.VOD{
+	gotDur, err := syncer.findCanonicalOmniBased(ctx, db.VOD{
 		ID:          "yt:OrigLive123",
 		Source:      "youtube",
 		ExternalID:  "OrigLive123",
@@ -554,8 +569,8 @@ func TestFindCanonicalOmniBasedByEmbeddedIDAndDuration(t *testing.T) {
 		Date:        "2025-05-10",
 		DurationSec: 17500,
 	})
-	if gotDur == nil || gotDur.ID != "yt:OmniDurMatch" {
-		t.Fatalf("expected duration match yt:OmniDurMatch, got %+v", gotDur)
+	if err != nil || gotDur == nil || gotDur.ID != "yt:OmniDurMatch" {
+		t.Fatalf("expected duration match yt:OmniDurMatch, got %+v (err=%v)", gotDur, err)
 	}
 }
 
@@ -650,12 +665,89 @@ func TestFindCanonicalOmniBasedDistinguishesSameTitlePartsByDuration(t *testing.
 		DurationSec: 8172,
 	}
 
-	got1 := syncer.findCanonicalOmniBased(ctx, lwodPart1)
-	if got1 == nil || got1.ID != "yt:TC9aCZr1yXI" {
-		t.Fatalf("part 1 matched %+v, want yt:TC9aCZr1yXI", got1)
+	got1, err := syncer.findCanonicalOmniBased(ctx, lwodPart1)
+	if err != nil || got1 == nil || got1.ID != "yt:TC9aCZr1yXI" {
+		t.Fatalf("part 1 matched %+v (err=%v), want yt:TC9aCZr1yXI", got1, err)
 	}
-	got2 := syncer.findCanonicalOmniBased(ctx, lwodPart2)
-	if got2 == nil || got2.ID != "yt:6kfnXnnzF0w" {
-		t.Fatalf("part 2 matched %+v, want yt:6kfnXnnzF0w", got2)
+	got2, err := syncer.findCanonicalOmniBased(ctx, lwodPart2)
+	if err != nil || got2 == nil || got2.ID != "yt:6kfnXnnzF0w" {
+		t.Fatalf("part 2 matched %+v (err=%v), want yt:6kfnXnnzF0w", got2, err)
+	}
+}
+
+func TestPruneExpiredKickVODs(t *testing.T) {
+	ctx := context.Background()
+	store := newSyncMemStore()
+	syncer := &Syncer{store: store}
+
+	oldStartMs := time.Now().UTC().Add(-45 * 24 * time.Hour).UnixMilli()
+	recentStartMs := time.Now().UTC().Add(-2 * 24 * time.Hour).UnixMilli()
+
+	// 1. Expired standalone Kick VOD -> should be deleted from kick_vods and vods
+	_ = store.UpsertKickVOD(ctx, db.KickVOD{UUID: "expired-standalone", StartMs: oldStartMs})
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "kick:expired-standalone", Source: "kick", ExternalID: "expired-standalone", KickVODID: "expired-standalone",
+	}, nil)
+
+	// 2. Expired Kick mirror linked to YouTube VOD -> YouTube VOD & KickStartMs preserved, KickVODID cleared
+	_ = store.UpsertKickVOD(ctx, db.KickVOD{UUID: "expired-linked", StartMs: oldStartMs})
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:LinkedYT123", Source: "youtube", ExternalID: "LinkedYT123",
+		KickVODID: "expired-linked", KickStartMs: &oldStartMs, FromYouTubeRSS: true,
+	}, nil)
+
+	// 3. Old Kick VOD with transient check error -> must NOT be deleted
+	_ = store.UpsertKickVOD(ctx, db.KickVOD{UUID: "transient-err", StartMs: oldStartMs})
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "kick:transient-err", Source: "kick", ExternalID: "transient-err", KickVODID: "transient-err",
+	}, nil)
+
+	// 4. Recent Kick VOD (<7d) not in active list -> must NOT be checked or deleted
+	_ = store.UpsertKickVOD(ctx, db.KickVOD{UUID: "recent-grace", StartMs: recentStartMs})
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "kick:recent-grace", Source: "kick", ExternalID: "recent-grace", KickVODID: "recent-grace",
+	}, nil)
+
+	syncer.checkKickAvailable = func(_ context.Context, uuid string) (bool, error) {
+		switch uuid {
+		case "expired-standalone", "expired-linked":
+			return false, nil
+		case "transient-err":
+			return true, context.DeadlineExceeded
+		case "recent-grace":
+			t.Errorf("recent Kick VOD %s should not be checked within 7d grace period", uuid)
+			return true, nil
+		default:
+			return true, nil
+		}
+	}
+
+	allKick, _ := store.ListKickVODs(ctx)
+	syncer.pruneExpiredKickVODs(ctx, map[string]struct{}{"some-active-uuid": {}}, allKick)
+
+	if _, exists := store.kicks["expired-standalone"]; exists {
+		t.Errorf("expected expired-standalone to be removed from kick_vods")
+	}
+	if _, exists := store.vods["kick:expired-standalone"]; exists {
+		t.Errorf("expected kick:expired-standalone to be removed from vods")
+	}
+	if _, exists := store.kicks["expired-linked"]; exists {
+		t.Errorf("expected expired-linked to be removed from kick_vods")
+	}
+	yt, exists := store.vods["yt:LinkedYT123"]
+	if !exists {
+		t.Fatalf("expected yt:LinkedYT123 to be preserved")
+	}
+	if yt.KickVODID != "" {
+		t.Errorf("expected yt:LinkedYT123.KickVODID to be cleared, got %q", yt.KickVODID)
+	}
+	if yt.KickStartMs == nil || *yt.KickStartMs != oldStartMs {
+		t.Errorf("expected yt:LinkedYT123.KickStartMs to be preserved for chat sync")
+	}
+	if _, exists := store.vods["kick:transient-err"]; !exists {
+		t.Errorf("expected kick:transient-err to be preserved on transient error")
+	}
+	if _, exists := store.vods["kick:recent-grace"]; !exists {
+		t.Errorf("expected kick:recent-grace to be preserved within grace window")
 	}
 }

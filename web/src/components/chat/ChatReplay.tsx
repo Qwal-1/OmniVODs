@@ -12,14 +12,6 @@ const MIN_MAX_LINES = 20;
 const MAX_MAX_LINES = 500;
 const LINE_PRESETS = [50, 100, 180, 300, 500];
 
-const LS_SHOW_TIMESTAMPS = 'omnivods:chat-show-timestamps';
-const LS_HIGHLIGHT_DESTINY = 'omnivods:chat-highlight-destiny';
-const LS_HIDE_NSFW = 'omnivods:chat-hide-nsfw';
-const LS_HIDE_NSFL = 'omnivods:chat-hide-nsfl';
-const LS_IGNORED_USERS = 'omnivods:chat-ignored-users';
-const LS_HARSH_IGNORE = 'omnivods:chat-harsh-ignore';
-const LS_MAX_LINES = 'omnivods:chat-max-lines';
-
 // Polecat's DGG chat log archive begins on 2025-12-05 (and retains ~367 days of logs).
 const POLECAT_EARLIEST_MS = Date.UTC(2025, 11, 5);
 const POLECAT_RETENTION_MS = 367 * 24 * 60 * 60 * 1000;
@@ -54,36 +46,6 @@ function messageMentionsHighlighted(
     }
   }
   return false;
-}
-
-function readStoredBool(key: string, defaultVal: boolean): boolean {
-  try {
-    const v = window.localStorage.getItem(key);
-    return v === null ? defaultVal : v === 'true';
-  } catch {
-    return defaultVal;
-  }
-}
-
-function readStoredString(key: string): string {
-  try {
-    return window.localStorage.getItem(key) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function readStoredMaxLines(): number {
-  try {
-    const raw = window.localStorage.getItem(LS_MAX_LINES);
-    const parsed = raw ? Number.parseInt(raw, 10) : NaN;
-    if (Number.isFinite(parsed)) {
-      return Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, parsed));
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return DEFAULT_MAX_LINES;
 }
 
 interface BufferedMessage extends ChatMessage {
@@ -197,36 +159,67 @@ export function ChatReplay({
   const [syncResults, setSyncResults] = useState<ChatMessage[] | null>(null);
   const [syncSearchError, setSyncSearchError] = useState<string | null>(null);
 
-  const { user, updatePreferences } = useAuth();
+  const { user, preferences, updatePreferences } = useAuth();
 
-  // Chat display preferences (persisted in localStorage and synced to user account when signed in)
-  const [showTimestamps, setShowTimestamps] = useState<boolean>(() => readStoredBool(LS_SHOW_TIMESTAMPS, true));
-  const [highlightDestiny, setHighlightDestiny] = useState<boolean>(() => readStoredBool(LS_HIGHLIGHT_DESTINY, true));
-  const [hideNsfw, setHideNsfw] = useState<boolean>(() => readStoredBool(LS_HIDE_NSFW, false));
-  const [hideNsfl, setHideNsfl] = useState<boolean>(() => readStoredBool(LS_HIDE_NSFL, false));
-  const [ignoredUsersInput, setIgnoredUsersInput] = useState<string>(() => readStoredString(LS_IGNORED_USERS));
-  const [harshIgnore, setHarshIgnore] = useState<boolean>(() => readStoredBool(LS_HARSH_IGNORE, false));
-  const [maxLines, setMaxLines] = useState<number>(readStoredMaxLines);
-  const hydratedPrefsUserRef = useRef<string | null>(null);
-  const prefsDirtyRef = useRef(false);
+  // Chat display preferences (strictly separated between guest localStorage and signed-in account)
+  const [showTimestamps, setShowTimestamps] = useState<boolean>(() => preferences.showTimestamps ?? true);
+  const [highlightDestiny, setHighlightDestiny] = useState<boolean>(() => preferences.highlightDestiny ?? true);
+  const [hideNsfw, setHideNsfw] = useState<boolean>(() => preferences.hideNsfw ?? false);
+  const [hideNsfl, setHideNsfl] = useState<boolean>(() => preferences.hideNsfl ?? false);
+  const [ignoredUsersInput, setIgnoredUsersInput] = useState<string>(() => preferences.ignoredUsers ?? '');
+  const [harshIgnore, setHarshIgnore] = useState<boolean>(() => preferences.harshIgnore ?? false);
+  const [maxLines, setMaxLines] = useState<number>(() => {
+    const ml = preferences.maxLines;
+    return ml !== undefined && Number.isFinite(ml)
+      ? Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, ml))
+      : DEFAULT_MAX_LINES;
+  });
+  const hydratedOwnerRef = useRef<string | null>(user?.id ?? 'guest');
+  const [prefEditCount, setPrefEditCount] = useState(0);
+  const prefsSaveTimerRef = useRef<number | null>(null);
+  const updatePreferencesRef = useRef(updatePreferences);
+  updatePreferencesRef.current = updatePreferences;
+  const chatPrefsSnapshotRef = useRef({
+    showTimestamps,
+    highlightDestiny,
+    hideNsfw,
+    hideNsfl,
+    ignoredUsers: ignoredUsersInput,
+    harshIgnore,
+    maxLines,
+  });
+  chatPrefsSnapshotRef.current = {
+    showTimestamps,
+    highlightDestiny,
+    hideNsfw,
+    hideNsfl,
+    ignoredUsers: ignoredUsersInput,
+    harshIgnore,
+    maxLines,
+  };
 
-  // Hydrate chat preferences from signed-in user account when auth loads
+  // Re-hydrate chat preferences whenever auth owner changes (login, logout, or account switch)
   useEffect(() => {
-    const uid = user?.id ?? null;
-    if (!uid || hydratedPrefsUserRef.current === uid) return;
-    hydratedPrefsUserRef.current = uid;
-    const p = user?.preferences;
-    if (!p || Object.keys(p).length === 0) return;
-    if (p.showTimestamps !== undefined) setShowTimestamps(p.showTimestamps);
-    if (p.highlightDestiny !== undefined) setHighlightDestiny(p.highlightDestiny);
-    if (p.hideNsfw !== undefined) setHideNsfw(p.hideNsfw);
-    if (p.hideNsfl !== undefined) setHideNsfl(p.hideNsfl);
-    if (p.ignoredUsers !== undefined) setIgnoredUsersInput(p.ignoredUsers);
-    if (p.harshIgnore !== undefined) setHarshIgnore(p.harshIgnore);
-    if (p.maxLines !== undefined && Number.isFinite(p.maxLines)) {
-      setMaxLines(Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, p.maxLines)));
+    const ownerKey = user?.id ?? 'guest';
+    if (hydratedOwnerRef.current === ownerKey) return;
+    hydratedOwnerRef.current = ownerKey;
+    if (prefsSaveTimerRef.current !== null) {
+      window.clearTimeout(prefsSaveTimerRef.current);
+      prefsSaveTimerRef.current = null;
     }
-  }, [user?.id, user?.preferences]);
+    setShowTimestamps(preferences.showTimestamps ?? true);
+    setHighlightDestiny(preferences.highlightDestiny ?? true);
+    setHideNsfw(preferences.hideNsfw ?? false);
+    setHideNsfl(preferences.hideNsfl ?? false);
+    setIgnoredUsersInput(preferences.ignoredUsers ?? '');
+    setHarshIgnore(preferences.harshIgnore ?? false);
+    const ml = preferences.maxLines;
+    setMaxLines(
+      ml !== undefined && Number.isFinite(ml)
+        ? Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, ml))
+        : DEFAULT_MAX_LINES
+    );
+  }, [user?.id, preferences]);
 
   const { ignoredUsersList, ignoredUsersSet } = useMemo(() => {
     const list = ignoredUsersInput
@@ -279,47 +272,24 @@ export function ChatReplay({
     loadDggAssets().then(setAssets);
   }, []);
 
-  // Persist display preferences to localStorage and sync to account when signed in
+  // Persist display preferences ONLY after explicit user edits (debounced 400ms).
+  // Mounting, hydrating, and account switches never increment prefEditCount.
   useEffect(() => {
-    try {
-      window.localStorage.setItem(LS_SHOW_TIMESTAMPS, String(showTimestamps));
-      window.localStorage.setItem(LS_HIGHLIGHT_DESTINY, String(highlightDestiny));
-      window.localStorage.setItem(LS_HIDE_NSFW, String(hideNsfw));
-      window.localStorage.setItem(LS_HIDE_NSFL, String(hideNsfl));
-      window.localStorage.setItem(LS_IGNORED_USERS, ignoredUsersInput);
-      window.localStorage.setItem(LS_HARSH_IGNORE, String(harshIgnore));
-      window.localStorage.setItem(LS_MAX_LINES, String(maxLines));
-    } catch {
-      // ignore
+    if (prefEditCount === 0) return;
+    if (prefsSaveTimerRef.current !== null) {
+      window.clearTimeout(prefsSaveTimerRef.current);
     }
-    if (!prefsDirtyRef.current) {
-      prefsDirtyRef.current = true;
-      return;
-    }
-    if (!user) return;
-    const timer = window.setTimeout(() => {
-      void updatePreferences({
-        showTimestamps,
-        highlightDestiny,
-        hideNsfw,
-        hideNsfl,
-        ignoredUsers: ignoredUsersInput,
-        harshIgnore,
-        maxLines,
-      });
+    prefsSaveTimerRef.current = window.setTimeout(() => {
+      prefsSaveTimerRef.current = null;
+      void updatePreferencesRef.current(chatPrefsSnapshotRef.current);
     }, 400);
-    return () => window.clearTimeout(timer);
-  }, [
-    showTimestamps,
-    highlightDestiny,
-    hideNsfw,
-    hideNsfl,
-    ignoredUsersInput,
-    harshIgnore,
-    maxLines,
-    user,
-    updatePreferences,
-  ]);
+    return () => {
+      if (prefsSaveTimerRef.current !== null) {
+        window.clearTimeout(prefsSaveTimerRef.current);
+        prefsSaveTimerRef.current = null;
+      }
+    };
+  }, [prefEditCount]);
 
   // Close settings menu on outside click, and handle Escape for menu / highlight clear
   useEffect(() => {
@@ -779,7 +749,10 @@ export function ChatReplay({
                 type="button"
                 role="switch"
                 aria-checked={showTimestamps}
-                onClick={() => setShowTimestamps((v) => !v)}
+                onClick={() => {
+                  setShowTimestamps((v) => !v);
+                  setPrefEditCount((c) => c + 1);
+                }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
                   showTimestamps ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
@@ -798,7 +771,10 @@ export function ChatReplay({
                 type="button"
                 role="switch"
                 aria-checked={highlightDestiny}
-                onClick={() => setHighlightDestiny((v) => !v)}
+                onClick={() => {
+                  setHighlightDestiny((v) => !v);
+                  setPrefEditCount((c) => c + 1);
+                }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
                   highlightDestiny ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
@@ -822,7 +798,10 @@ export function ChatReplay({
                 max={MAX_MAX_LINES}
                 step={10}
                 value={maxLines}
-                onChange={(e) => setMaxLines(Number(e.target.value))}
+                onChange={(e) => {
+                  setMaxLines(Number(e.target.value));
+                  setPrefEditCount((c) => c + 1);
+                }}
                 className="w-full accent-sky-500 cursor-pointer"
               />
               <div className="flex items-center justify-between gap-1">
@@ -830,7 +809,10 @@ export function ChatReplay({
                   <button
                     key={preset}
                     type="button"
-                    onClick={() => setMaxLines(preset)}
+                    onClick={() => {
+                      setMaxLines(preset);
+                      setPrefEditCount((c) => c + 1);
+                    }}
                     className={`flex-1 py-0.5 rounded text-[11px] font-mono cursor-pointer transition-colors ${
                       maxLines === preset
                         ? 'bg-sky-600 text-white'
@@ -852,7 +834,10 @@ export function ChatReplay({
                 type="button"
                 role="switch"
                 aria-checked={hideNsfw}
-                onClick={() => setHideNsfw((v) => !v)}
+                onClick={() => {
+                  setHideNsfw((v) => !v);
+                  setPrefEditCount((c) => c + 1);
+                }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
                   hideNsfw ? 'bg-amber-500' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
@@ -871,7 +856,10 @@ export function ChatReplay({
                 type="button"
                 role="switch"
                 aria-checked={hideNsfl}
-                onClick={() => setHideNsfl((v) => !v)}
+                onClick={() => {
+                  setHideNsfl((v) => !v);
+                  setPrefEditCount((c) => c + 1);
+                }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
                   hideNsfl ? 'bg-red-500' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
@@ -899,7 +887,10 @@ export function ChatReplay({
                 id="chat-ignore-users"
                 type="text"
                 value={ignoredUsersInput}
-                onChange={(e) => setIgnoredUsersInput(e.target.value)}
+                onChange={(e) => {
+                  setIgnoredUsersInput(e.target.value);
+                  setPrefEditCount((c) => c + 1);
+                }}
                 placeholder="user1, user2, ..."
                 className="w-full bg-zinc-50 dark:bg-[#111318] border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
               />
@@ -916,7 +907,10 @@ export function ChatReplay({
                 type="button"
                 role="switch"
                 aria-checked={harshIgnore}
-                onClick={() => setHarshIgnore((v) => !v)}
+                onClick={() => {
+                  setHarshIgnore((v) => !v);
+                  setPrefEditCount((c) => c + 1);
+                }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
                   harshIgnore ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
@@ -1485,7 +1479,7 @@ function renderFlaggedLink(
         ? 'px-1 py-px rounded bg-amber-500/15 border border-amber-500/50 text-amber-700 dark:text-amber-300 underline decoration-amber-500 dark:decoration-amber-400 decoration-dashed underline-offset-2 break-all'
         : linkFlag === 'spoiler'
           ? 'px-1 py-px rounded bg-violet-500/15 border border-violet-500/50 text-violet-700 dark:text-violet-300 underline decoration-violet-500 dark:decoration-violet-400 decoration-dotted underline-offset-2 break-all'
-          : `${defaultColorClass} hover:underline break-all`;
+          : `${defaultColorClass} visited:text-purple-700 dark:visited:text-purple-400 hover:underline break-all`;
   return (
     <a
       key={key}

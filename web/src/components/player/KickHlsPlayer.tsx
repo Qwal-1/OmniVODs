@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { Chapter } from '../../api/client';
 import { formatHMS } from '../../lib/format';
+import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { SeekbarTooltip } from './SeekbarTooltip';
@@ -140,7 +141,9 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [rate, setRate] = useState(1);
+  const [rate, setRate] = useState<number>(readStoredPlaybackRate);
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
   const [audioOnly, setAudioOnly] = useState(false);
   const [pipSupported, setPipSupported] = useState(false);
   const [inPip, setInPip] = useState(false);
@@ -444,9 +447,11 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
         startTime: initialTimeSec,
         stripVideo: false,
         autoPlay: true,
+        playbackRate: rateRef.current,
       });
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = playbackUrl;
+      video.playbackRate = rateRef.current;
       if (initialTimeSec > 0) video.currentTime = initialTimeSec;
       void video.play().catch(() => undefined);
     }
@@ -663,6 +668,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     const m = getActiveMedia();
     if (m) m.playbackRate = nextRate;
     setRate(nextRate);
+    writeStoredPlaybackRate(nextRate);
     setOpenMenu(null);
   };
 

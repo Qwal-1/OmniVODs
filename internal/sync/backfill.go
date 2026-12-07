@@ -208,7 +208,11 @@ func (s *Syncer) runLWODBackfill(ctx context.Context) error {
 		return err
 	}
 
-	allKick, _ := s.store.ListKickVODs(ctx)
+	allKick, kickListErr := s.store.ListKickVODs(ctx)
+	kickMirrorsKnown := kickListErr == nil
+	if kickListErr != nil {
+		slog.Warn("backfill list kick vods failed; skipping mirror-dependent deletions", "err", kickListErr)
+	}
 	availCache := make(map[string]bool, 512)
 
 	s.updateBackfill(func(st *BackfillStatus) {
@@ -238,7 +242,7 @@ func (s *Syncer) runLWODBackfill(ctx context.Context) error {
 		tabErrors := 0
 
 		for _, item := range parsed {
-			savedID, matched, upsertErr := s.upsertSheetVODWithCache(ctx, item, allKick, availCache)
+			savedID, matched, upsertErr := s.upsertSheetVODWithOptions(ctx, item, allKick, availCache, kickMirrorsKnown)
 			if upsertErr != nil {
 				slog.Warn("backfill upsert lwod vod failed", "id", item.VOD.ID, "err", upsertErr)
 				tabErrors++

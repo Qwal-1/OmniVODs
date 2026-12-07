@@ -2,6 +2,8 @@ package sync
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -23,6 +25,7 @@ type Syncer struct {
 	httpClient            *http.Client
 	lwod                  *sheets.LWODResolver
 	checkYouTubeAvailable func(ctx context.Context, videoID string) (bool, error)
+	checkKickAvailable    func(ctx context.Context, uuid string) (bool, error)
 	mu                    sync.Mutex
 	lastRun               time.Time
 	lookupLocksMu         sync.Mutex
@@ -108,6 +111,7 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 
 	var stats SyncStats
 	var firstErr error
+	var activeKickUUIDs map[string]struct{}
 
 	// 1. Fetch Kick VODs when target is "all" or "kick".
 	if (target == "all" || target == "kick") && s.cfg.KickChannel != "" {
@@ -118,9 +122,18 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 				firstErr = err
 			}
 		} else {
+			if len(kickVODs) > 0 {
+				activeKickUUIDs = make(map[string]struct{}, len(kickVODs))
+			}
 			for _, kv := range kickVODs {
+				if activeKickUUIDs != nil {
+					activeKickUUIDs[kv.UUID] = struct{}{}
+				}
 				if err := s.store.UpsertKickVOD(ctx, kv); err != nil {
 					slog.Warn("upsert kick vod failed", "uuid", kv.UUID, "err", err)
+					if firstErr == nil {
+						firstErr = fmt.Errorf("upsert kick vod %s: %w", kv.UUID, err)
+					}
 					continue
 				}
 				startMs := kv.StartMs
@@ -138,13 +151,24 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 				}
 				if err := s.store.UpsertVODWithChapters(ctx, vod, nil); err != nil {
 					slog.Warn("upsert kick library vod failed", "uuid", kv.UUID, "err", err)
+					if firstErr == nil {
+						firstErr = fmt.Errorf("upsert kick library vod %s: %w", kv.UUID, err)
+					}
+					continue
 				}
 				stats.KickVODs++
 			}
 		}
 	}
 
-	allKick, _ := s.store.ListKickVODs(ctx)
+	allKick, kickListErr := s.store.ListKickVODs(ctx)
+	kickMirrorsKnown := kickListErr == nil
+	if kickListErr != nil {
+		slog.Warn("list kick vods failed; skipping mirror-dependent deletions", "err", kickListErr)
+		if firstErr == nil {
+			firstErr = fmt.Errorf("list kick vods: %w", kickListErr)
+		}
+	}
 
 	// 2. Sync YouTube RSS feed (@OmniBased) when target is "all" or "youtube".
 	if (target == "all" || target == "youtube") && s.cfg.YouTubeChannelID != "" {
@@ -189,7 +213,7 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 				if recentCutoffDate != "" && item.VOD.Date != "" && item.VOD.Date < recentCutoffDate {
 					continue
 				}
-				_, matched, err := s.upsertSheetVOD(ctx, item, allKick)
+				_, matched, err := s.upsertSheetVODWithOptions(ctx, item, allKick, nil, kickMirrorsKnown)
 				if err != nil {
 					slog.Warn("upsert sheet vod failed", "id", item.VOD.ID, "err", err)
 					continue
@@ -201,25 +225,21 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 			}
 		}
 
-		// Auto-discover the current week's LWOD sheet/tab from Google Drive so rollovers across weeks/months/years work automatically.
+		// Auto-discover the LWOD sheet/tab(s) covering both ends of the 48-hour window so
+		// rollovers across weeks, months, or years never miss late chapter edits.
 		if s.lwod != nil {
 			nowUTC := time.Now().UTC()
 			todayStr := nowUTC.Format("2006-01-02")
-			parsed, err := s.lwod.FindWeekVODsForDate(ctx, "", todayStr)
+			prev2dStr := nowUTC.Add(-48 * time.Hour).Format("2006-01-02")
+			parsed, err := s.lwod.FindWeekVODsForDates(ctx, []string{todayStr, prev2dStr})
 			if err != nil {
-				slog.Warn("lwod auto-discovery sync failed", "date", todayStr, "err", err)
+				slog.Warn("lwod auto-discovery sync failed", "dates", []string{todayStr, prev2dStr}, "err", err)
 				if firstErr == nil {
 					firstErr = err
 				}
-			} else {
-				upsertParsed(parsed)
 			}
-			// If we're at the start of a new week or month (or today's tab is empty), also check 2 days ago.
-			if len(parsed) == 0 || nowUTC.Day() <= 2 {
-				prevStr := nowUTC.AddDate(0, 0, -2).Format("2006-01-02")
-				if prevParsed, err := s.lwod.FindWeekVODsForDate(ctx, "", prevStr); err == nil && len(prevParsed) > 0 {
-					upsertParsed(prevParsed)
-				}
+			if len(parsed) > 0 {
+				upsertParsed(parsed)
 			}
 		}
 
@@ -234,7 +254,7 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 			}
 			upsertParsed(parsed)
 		}
-	} else if target == "kick" {
+	} else if target == "kick" && kickMirrorsKnown {
 		// Re-match existing YouTube VODs against freshly synced Kick VODs and refresh live titles.
 		ytItems, _, err := s.store.ListVODs(ctx, db.ListVODsParams{Source: "youtube", Limit: 100})
 		if err == nil {
@@ -254,7 +274,10 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 		}
 	}
 
-	if target == "all" || target == "sheets" || target == "youtube" {
+	if kickMirrorsKnown && (target == "all" || target == "kick") && len(activeKickUUIDs) > 0 {
+		s.pruneExpiredKickVODs(ctx, activeKickUUIDs, allKick)
+	}
+	if kickMirrorsKnown && (target == "all" || target == "sheets" || target == "youtube") {
 		s.pruneUnavailableYouTubeVODs(ctx)
 	}
 	if target == "all" && s.cfg.ChatRetentionDays > 0 {
@@ -289,45 +312,65 @@ func (s *Syncer) LookupChaptersForVOD(ctx context.Context, detail *db.VODDetail)
 		return true
 	}
 
-	parsed, err := s.lwod.FindWeekVODsForDate(ctx, detail.ID, detail.Date)
-	if err != nil {
-		slog.Warn("on-demand lwod lookup failed", "vod", detail.ID, "date", detail.Date, "err", err)
-		s.lwod.MarkNotFound(detail.ID)
+	parsed, fetchErr := s.lwod.FindWeekVODsForDate(ctx, detail.ID, detail.Date)
+	if errors.Is(fetchErr, sheets.ErrNegativeCached) {
 		return false
+	}
+	if fetchErr != nil {
+		// Log partial or total fetch errors, but still process any rows that were fetched.
+		// Never negative-cache when a fetch error could explain the target's absence.
+		slog.Warn("on-demand lwod lookup failed", "vod", detail.ID, "date", detail.Date, "err", fetchErr)
+		if len(parsed) == 0 {
+			return false
+		}
 	}
 	if len(parsed) == 0 {
-		s.lwod.MarkNotFound(detail.ID)
+		// Resolver already negative-cached this confirmed miss; do not extend its expiry.
 		return false
 	}
 
-	allKick, _ := s.store.ListKickVODs(ctx)
+	allKick, kickListErr := s.store.ListKickVODs(ctx)
+	kickMirrorsKnown := kickListErr == nil
+	if kickListErr != nil {
+		slog.Warn("on-demand lwod list kick vods failed; skipping mirror-dependent deletions", "vod", detail.ID, "err", kickListErr)
+	}
+
 	foundForTarget := false
+	// Track whether any incomplete fetch, match lookup, or write failure could explain not finding the target.
+	inconclusive := fetchErr != nil || kickListErr != nil
 
 	for _, item := range parsed {
-		savedID, _, err := s.upsertSheetVOD(ctx, item, allKick)
+		savedID, _, err := s.upsertSheetVODWithOptions(ctx, item, allKick, nil, kickMirrorsKnown)
 		if err != nil {
 			slog.Warn("upsert lwod vod failed", "id", item.VOD.ID, "err", err)
+			inconclusive = true
 			continue
 		}
 		if savedID == detail.ID && len(item.Chapters) > 0 {
 			foundForTarget = true
 		}
 		// If the user opened a standalone Kick VOD, attach chapters if this LWOD entry matched it!
-		if detail.Source == "kick" && len(item.Chapters) > 0 {
+		if detail.Source == "kick" && len(item.Chapters) > 0 && kickMirrorsKnown {
 			match := MatchKickVOD(item.VOD, allKick)
 			if match != nil && match.UUID == detail.ExternalID {
 				updated := detail.VOD
 				updated.SheetID = item.VOD.SheetID
 				updated.SheetGID = item.VOD.SheetGID
 				updated.SheetRow = item.VOD.SheetRow
-				_ = s.store.UpsertVODWithChapters(ctx, updated, item.Chapters)
-				foundForTarget = true
+				if err := s.store.UpsertVODWithChapters(ctx, updated, item.Chapters); err != nil {
+					slog.Warn("upsert standalone kick lwod chapters failed", "vod", detail.ID, "err", err)
+					inconclusive = true
+				} else {
+					foundForTarget = true
+				}
 			}
 		}
 	}
 
 	if !foundForTarget {
-		s.lwod.MarkNotFound(detail.ID)
+		if !inconclusive {
+			s.lwod.MarkNotFound(detail.ID)
+		}
 	} else {
 		slog.Info("on-demand lwod chapters imported", "vod", detail.ID, "date", detail.Date)
 	}
@@ -353,10 +396,14 @@ func (s *Syncer) lookupLock(vodID string) *sync.Mutex {
 // LWOD chapters and sheet metadata are redirected onto it (and any superseded live-stream
 // row is merged and removed).
 func (s *Syncer) upsertSheetVOD(ctx context.Context, item sheets.ParsedVOD, allKick []db.KickVOD) (string, bool, error) {
-	return s.upsertSheetVODWithCache(ctx, item, allKick, nil)
+	return s.upsertSheetVODWithOptions(ctx, item, allKick, nil, true)
 }
 
 func (s *Syncer) upsertSheetVODWithCache(ctx context.Context, item sheets.ParsedVOD, allKick []db.KickVOD, availCache map[string]bool) (string, bool, error) {
+	return s.upsertSheetVODWithOptions(ctx, item, allKick, availCache, true)
+}
+
+func (s *Syncer) upsertSheetVODWithOptions(ctx context.Context, item sheets.ParsedVOD, allKick []db.KickVOD, availCache map[string]bool, kickMirrorsKnown bool) (string, bool, error) {
 	matched := false
 	var kickMatch *db.KickVOD
 	if match := MatchKickVOD(item.VOD, allKick); match != nil {
@@ -370,7 +417,10 @@ func (s *Syncer) upsertSheetVODWithCache(ctx context.Context, item sheets.Parsed
 		matched = true
 	}
 
-	canonical := s.findCanonicalOmniBased(ctx, item.VOD)
+	canonical, err := s.findCanonicalOmniBased(ctx, item.VOD)
+	if err != nil {
+		return "", matched, fmt.Errorf("find canonical omnibased vod: %w", err)
+	}
 	if canonical != nil {
 		if canonical.ID != item.VOD.ID {
 			if item.VOD.Source != "lwod_mirror" {
@@ -404,7 +454,7 @@ func (s *Syncer) upsertSheetVODWithCache(ctx context.Context, item sheets.Parsed
 	} else if kickMatch != nil && kickMatch.Title != "" {
 		// For live / non-OmniBased streams, Kick is the most consistent and freshest title source.
 		item.VOD.Title = kickMatch.Title
-	} else if item.VOD.Source == "youtube" && !item.VOD.FromYouTubeRSS {
+	} else if kickMirrorsKnown && item.VOD.Source == "youtube" && !item.VOD.FromYouTubeRSS {
 		// Unmatched non-RSS YouTube VOD (no OmniBased upload and no Kick mirror):
 		// skip/delete it if YouTube reports it private/unavailable.
 		avail := true
@@ -441,6 +491,54 @@ func (s *Syncer) isYouTubeAvailable(ctx context.Context, videoID string) (bool, 
 	return youtube.CheckVideoAvailable(ctx, s.httpClient, videoID)
 }
 
+func (s *Syncer) isKickAvailable(ctx context.Context, uuid string) (bool, error) {
+	if s.checkKickAvailable != nil {
+		return s.checkKickAvailable(ctx, uuid)
+	}
+	return kick.CheckVODPlayable(ctx, s.httpClient, uuid)
+}
+
+// pruneExpiredKickVODs checks cached Kick VODs that are no longer returned by the channel's active
+// Kick VOD list (and older than 7 days) directly against Kick's playback API. Confirmed 404/410
+// expired VODs are unlinked from YouTube VODs (preserving kick_start_ms for chat sync) and deleted
+// from kick_vods and standalone kick library rows.
+func (s *Syncer) pruneExpiredKickVODs(ctx context.Context, activeUUIDs map[string]struct{}, allKick []db.KickVOD) {
+	const (
+		minAgeToCheck = 7 * 24 * time.Hour
+		maxChecks     = 10
+	)
+	now := time.Now().UTC()
+	checked := 0
+	// Iterate oldest-first (allKick is ordered newest-first).
+	for i := len(allKick) - 1; i >= 0 && checked < maxChecks; i-- {
+		kv := allKick[i]
+		if kv.UUID == "" {
+			continue
+		}
+		if _, active := activeUUIDs[kv.UUID]; active {
+			continue
+		}
+		if kv.StartMs > 0 && now.Sub(time.UnixMilli(kv.StartMs)) < minAgeToCheck {
+			continue
+		}
+		checked++
+		playable, err := s.isKickAvailable(ctx, kv.UUID)
+		if err != nil || playable {
+			continue
+		}
+		unlinked, deletedStandalone, err := s.store.ExpireKickVOD(ctx, kv.UUID)
+		if err != nil {
+			slog.Warn("expire kick vod failed", "uuid", kv.UUID, "err", err)
+			continue
+		}
+		slog.Info("expired kick vod cleaned up",
+			"uuid", kv.UUID,
+			"unlinked_youtube", unlinked,
+			"deleted_standalone", deletedStandalone,
+		)
+	}
+}
+
 // pruneUnavailableYouTubeVODs removes stale non-RSS YouTube VODs that have no Kick mirror
 // and are no longer playable on YouTube (e.g. private/deleted livestream placeholders from LWOD).
 func (s *Syncer) pruneUnavailableYouTubeVODs(ctx context.Context) {
@@ -467,48 +565,31 @@ func (s *Syncer) pruneUnavailableYouTubeVODs(ctx context.Context) {
 // findCanonicalOmniBased returns the canonical OmniBased YouTube upload corresponding
 // to a parsed LWOD VOD, matching by Kick VOD ID, exact ID, original YT ID in title,
 // date + title similarity, or date + duration similarity.
-func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) *db.VOD {
+func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) (*db.VOD, error) {
 	if v.KickVODID != "" {
-		if list, err := s.store.FindYouTubeVODsByKickID(ctx, v.KickVODID); err == nil {
-			for i := range list {
-				if list[i].FromYouTubeRSS {
-					return &list[i]
-				}
+		list, err := s.store.FindYouTubeVODsByKickID(ctx, v.KickVODID)
+		if err != nil {
+			return nil, err
+		}
+		for i := range list {
+			if list[i].FromYouTubeRSS {
+				return &list[i], nil
 			}
 		}
 	}
 	if v.Date != "" {
-		if list, err := s.store.FindYouTubeVODsByDate(ctx, v.Date); err == nil {
-			// 1. Exact ID match (LWOD already points to the OmniBased video ID).
-			for i := range list {
-				if list[i].FromYouTubeRSS && list[i].ID == v.ID {
-					return &list[i]
-				}
+		list, err := s.store.FindYouTubeVODsByDate(ctx, v.Date)
+		if err != nil {
+			return nil, err
+		}
+		// 1. Exact ID match (LWOD already points to the OmniBased video ID).
+		for i := range list {
+			if list[i].FromYouTubeRSS && list[i].ID == v.ID {
+				return &list[i], nil
 			}
-			// 2. Original YouTube livestream ID embedded in OmniBased's title (e.g. "... HxajXFcwUfY").
-			if len(v.ExternalID) == 11 {
-				for i := range list {
-					c := &list[i]
-					if !c.FromYouTubeRSS {
-						continue
-					}
-					if v.KickVODID != "" && c.KickVODID != "" && v.KickVODID != c.KickVODID {
-						continue
-					}
-					if strings.Contains(c.Title, v.ExternalID) {
-						return c
-					}
-				}
-			}
-			// 3. Same date + title/duration scoring.
-			// When both have durations, weight title + duration equally so multi-part streams on the same day
-			// with identical LWOD titles ("... (part 1)" vs "... (part 2)") match their own part by duration.
-			vNorm := ""
-			if !isPlaceholderTitle(v.Title) {
-				vNorm = normalizeTitle(v.Title)
-			}
-			var bestCand *db.VOD
-			bestScore := 0.0
+		}
+		// 2. Original YouTube livestream ID embedded in OmniBased's title (e.g. "... HxajXFcwUfY").
+		if len(v.ExternalID) == 11 {
 			for i := range list {
 				c := &list[i]
 				if !c.FromYouTubeRSS {
@@ -517,45 +598,66 @@ func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) *db.VOD {
 				if v.KickVODID != "" && c.KickVODID != "" && v.KickVODID != c.KickVODID {
 					continue
 				}
-				hasDur := v.DurationSec >= 300 && c.DurationSec >= 300
-				durRatio := 0.0
-				if hasDur {
-					minD := math.Min(float64(v.DurationSec), float64(c.DurationSec))
-					maxD := math.Max(float64(v.DurationSec), float64(c.DurationSec))
-					durRatio = minD / maxD
+				if strings.Contains(c.Title, v.ExternalID) {
+					return c, nil
 				}
-				titleSim := 0.0
-				if vNorm != "" && !isPlaceholderTitle(c.Title) {
-					titleSim = titleSimilarity(vNorm, normalizeTitle(c.Title))
-				}
-
-				score := 0.0
-				if titleSim >= 0.65 && hasDur {
-					// Reject gross duration mismatch (e.g. 2m crash vs 5h stream) when durations are known.
-					if durRatio < 0.65 {
-						continue
-					}
-					score = titleSim*0.45 + durRatio*0.55
-				} else if titleSim >= 0.70 && !hasDur {
-					score = titleSim * 0.80
-				} else if hasDur && durRatio >= 0.90 {
-					// Fallback: very close duration match on the same date even when titles differ.
-					score = durRatio * 0.75
-				} else {
-					continue
-				}
-
-				if score > bestScore {
-					bestScore = score
-					bestCand = c
-				}
-			}
-			if bestCand != nil {
-				return bestCand
 			}
 		}
+		// 3. Same date + title/duration scoring.
+		// When both have durations, weight title + duration equally so multi-part streams on the same day
+		// with identical LWOD titles ("... (part 1)" vs "... (part 2)") match their own part by duration.
+		vNorm := ""
+		if !isPlaceholderTitle(v.Title) {
+			vNorm = normalizeTitle(v.Title)
+		}
+		var bestCand *db.VOD
+		bestScore := 0.0
+		for i := range list {
+			c := &list[i]
+			if !c.FromYouTubeRSS {
+				continue
+			}
+			if v.KickVODID != "" && c.KickVODID != "" && v.KickVODID != c.KickVODID {
+				continue
+			}
+			hasDur := v.DurationSec >= 300 && c.DurationSec >= 300
+			durRatio := 0.0
+			if hasDur {
+				minD := math.Min(float64(v.DurationSec), float64(c.DurationSec))
+				maxD := math.Max(float64(v.DurationSec), float64(c.DurationSec))
+				durRatio = minD / maxD
+			}
+			titleSim := 0.0
+			if vNorm != "" && !isPlaceholderTitle(c.Title) {
+				titleSim = titleSimilarity(vNorm, normalizeTitle(c.Title))
+			}
+
+			score := 0.0
+			if titleSim >= 0.65 && hasDur {
+				// Reject gross duration mismatch (e.g. 2m crash vs 5h stream) when durations are known.
+				if durRatio < 0.65 {
+					continue
+				}
+				score = titleSim*0.45 + durRatio*0.55
+			} else if titleSim >= 0.70 && !hasDur {
+				score = titleSim * 0.80
+			} else if hasDur && durRatio >= 0.90 {
+				// Fallback: very close duration match on the same date even when titles differ.
+				score = durRatio * 0.75
+			} else {
+				continue
+			}
+
+			if score > bestScore {
+				bestScore = score
+				bestCand = c
+			}
+		}
+		if bestCand != nil {
+			return bestCand, nil
+		}
 	}
-	return nil
+	return nil, nil
 }
 
 // handoverToOmniBased finds any superseded non-OmniBased (live stream) YouTube VODs

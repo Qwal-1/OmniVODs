@@ -2,6 +2,7 @@ package sheets
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,10 @@ import (
 )
 
 const DefaultLWODFolderID = "1aRv251i5bZIk223SDssmdvksKvrEYHdK"
+
+// ErrNegativeCached is returned when an on-demand lookup hits an active negative cache entry.
+// Callers must NOT re-mark or extend the negative cache on this error.
+var ErrNegativeCached = errors.New("lwod lookup negative-cached")
 
 type DriveEntry struct {
 	ID       string
@@ -142,18 +147,14 @@ var (
 	weekRangeRe = regexp.MustCompile(`(\d{1,2})/(\d{1,2})\s*-\s*(\d{1,2})/(\d{1,2})`)
 )
 
-// FindWeekVODsForDate navigates Root Folder -> YYYY -> MM Month YYYY -> matching weekly tab(s)
-// and returns all parsed VODs from the weekly tab(s) covering isoDate (YYYY-MM-DD).
-func (r *LWODResolver) FindWeekVODsForDate(ctx context.Context, cacheKey string, isoDate string) ([]ParsedVOD, error) {
-	t, err := time.Parse("2006-01-02", strings.TrimSpace(isoDate))
-	if err != nil {
-		return nil, fmt.Errorf("invalid vod date %q: %w", isoDate, err)
-	}
+type resolvedTab struct {
+	sheetID string
+	gid     string
+}
 
-	if cacheKey != "" && r.isNegativeCached(cacheKey) {
-		return nil, nil
-	}
-
+// resolveTabsForDate navigates Root Folder -> YYYY -> MM Month YYYY -> matching weekly tab(s)
+// for a single date without fetching any CSVs.
+func (r *LWODResolver) resolveTabsForDate(ctx context.Context, t time.Time) ([]resolvedTab, error) {
 	yearStr := fmt.Sprintf("%04d", t.Year())
 	monthPrefix := fmt.Sprintf("%02d ", int(t.Month()))
 	monthName := strings.ToLower(t.Month().String())
@@ -171,7 +172,6 @@ func (r *LWODResolver) FindWeekVODsForDate(ctx context.Context, cacheKey string,
 		}
 	}
 	if yearFolderID == "" {
-		r.markNegative(cacheKey)
 		return nil, nil
 	}
 
@@ -192,7 +192,6 @@ func (r *LWODResolver) FindWeekVODsForDate(ctx context.Context, cacheKey string,
 		}
 	}
 	if sheetID == "" {
-		r.markNegative(cacheKey)
 		return nil, nil
 	}
 
@@ -218,15 +217,104 @@ func (r *LWODResolver) FindWeekVODsForDate(ctx context.Context, cacheKey string,
 		}
 	}
 
-	var parsedAll []ParsedVOD
+	out := make([]resolvedTab, 0, len(targetTabs))
 	for _, tab := range targetTabs {
-		parsed, err := FetchSheetCSV(ctx, r.client, sheetID, tab.GID)
+		out = append(out, resolvedTab{sheetID: sheetID, gid: tab.GID})
+	}
+	return out, nil
+}
+
+// FindWeekVODsForDates resolves the weekly tabs covering all provided YYYY-MM-DD dates,
+// deduplicates tabs by (sheetID, gid) so each tab is fetched at most once, and returns
+// all parsed VODs. Used for rolling windows (e.g. 48h recent sync across weekly/monthly rollovers).
+func (r *LWODResolver) FindWeekVODsForDates(ctx context.Context, isoDates []string) ([]ParsedVOD, error) {
+	seen := make(map[resolvedTab]struct{})
+	var uniqueTabs []resolvedTab
+	var firstErr error
+
+	for _, isoDate := range isoDates {
+		t, err := time.Parse("2006-01-02", strings.TrimSpace(isoDate))
 		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("invalid vod date %q: %w", isoDate, err)
+			}
+			continue
+		}
+		tabs, err := r.resolveTabsForDate(ctx, t)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		for _, tab := range tabs {
+			if _, ok := seen[tab]; ok {
+				continue
+			}
+			seen[tab] = struct{}{}
+			uniqueTabs = append(uniqueTabs, tab)
+		}
+	}
+
+	var parsedAll []ParsedVOD
+	for _, tab := range uniqueTabs {
+		parsed, err := FetchSheetCSV(ctx, r.client, tab.sheetID, tab.gid)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		parsedAll = append(parsedAll, parsed...)
+	}
+	if len(parsedAll) == 0 && firstErr != nil {
+		return nil, firstErr
+	}
+	return parsedAll, firstErr
+}
+
+// FindWeekVODsForDate navigates Root Folder -> YYYY -> MM Month YYYY -> matching weekly tab(s)
+// and returns all parsed VODs from the weekly tab(s) covering isoDate (YYYY-MM-DD).
+// On an active negative cache hit, returns ErrNegativeCached without extending the expiry.
+func (r *LWODResolver) FindWeekVODsForDate(ctx context.Context, cacheKey string, isoDate string) ([]ParsedVOD, error) {
+	t, err := time.Parse("2006-01-02", strings.TrimSpace(isoDate))
+	if err != nil {
+		return nil, fmt.Errorf("invalid vod date %q: %w", isoDate, err)
+	}
+
+	if cacheKey != "" && r.isNegativeCached(cacheKey) {
+		return nil, ErrNegativeCached
+	}
+
+	targetTabs, err := r.resolveTabsForDate(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	if len(targetTabs) == 0 {
+		r.markNegative(cacheKey)
+		return nil, nil
+	}
+
+	var parsedAll []ParsedVOD
+	var firstFetchErr error
+	for _, tab := range targetTabs {
+		parsed, err := FetchSheetCSV(ctx, r.client, tab.sheetID, tab.gid)
+		if err != nil {
+			if firstFetchErr == nil {
+				firstFetchErr = err
+			}
 			continue
 		}
 		parsedAll = append(parsedAll, parsed...)
 	}
 
+	// Preserve successfully fetched rows alongside any partial-fetch error so callers can
+	// import what succeeded without negative-caching an inconclusive miss.
+	if firstFetchErr != nil {
+		return parsedAll, firstFetchErr
+	}
+
+	// Only cache a confirmed miss when all candidate tabs fetched cleanly.
 	if len(parsedAll) == 0 {
 		r.markNegative(cacheKey)
 	}
@@ -235,6 +323,13 @@ func (r *LWODResolver) FindWeekVODsForDate(ctx context.Context, cacheKey string,
 
 func (r *LWODResolver) MarkNotFound(cacheKey string) {
 	r.markNegative(cacheKey)
+}
+
+func (r *LWODResolver) NegativeExpiry(cacheKey string) (time.Time, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	exp, ok := r.negativeHit[cacheKey]
+	return exp, ok
 }
 
 func (r *LWODResolver) isNegativeCached(key string) bool {

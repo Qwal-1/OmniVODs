@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { Chapter, StoryboardSpec } from '../../api/client';
 import { formatHMS } from '../../lib/format';
+import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
 import { KickLogo } from '../BrandLogos';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
@@ -201,7 +202,9 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
   const [bufferedPct, setBufferedPct] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [rate, setRate] = useState(1);
+  const [rate, setRate] = useState<number>(readStoredPlaybackRate);
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
   const [speedOptions, setSpeedOptions] = useState<number[]>(DEFAULT_SPEED_OPTIONS);
   const [openMenu, setOpenMenu] = useState<'speed' | 'subtitles' | 'audio-info' | null>(null);
   const [embedError, setEmbedError] = useState<number | null>(null);
@@ -379,12 +382,16 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
             if (typeof e.target.isMuted === 'function') {
               setMuted(e.target.isMuted());
             }
-            if (typeof e.target.getPlaybackRate === 'function') {
-              setRate(e.target.getPlaybackRate() || 1);
-            }
             const avail = e.target.getAvailablePlaybackRates?.();
             if (avail && avail.length > 0) {
               setSpeedOptions(avail);
+            }
+            const desiredRate = rateRef.current;
+            if (desiredRate !== 1 && typeof e.target.setPlaybackRate === 'function') {
+              e.target.setPlaybackRate(desiredRate);
+              setRate(desiredRate);
+            } else if (typeof e.target.getPlaybackRate === 'function') {
+              setRate(e.target.getPlaybackRate() || 1);
             }
             if (initialTimeSec > 0) {
               setCurrentTime(initialTimeSec);
@@ -743,6 +750,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   const selectSpeed = (nextRate: number) => {
     playerRef.current?.setPlaybackRate?.(nextRate);
     setRate(nextRate);
+    writeStoredPlaybackRate(nextRate);
     setOpenMenu(null);
   };
 

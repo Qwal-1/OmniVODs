@@ -28,6 +28,7 @@ type Store interface {
 	UpsertKickVOD(ctx context.Context, k KickVOD) error
 	ListKickVODs(ctx context.Context) ([]KickVOD, error)
 	GetKickVOD(ctx context.Context, uuid string) (*KickVOD, error)
+	ExpireKickVOD(ctx context.Context, uuid string) (unlinked int64, deletedStandalone int64, err error)
 	UpdateVODKickMatch(ctx context.Context, vodID string, kickUUID string, kickStartMs int64, kickTitle string) error
 	FindYouTubeVODsByKickID(ctx context.Context, kickUUID string) ([]VOD, error)
 	FindYouTubeVODsByDate(ctx context.Context, date string) ([]VOD, error)
@@ -231,6 +232,46 @@ func (s *PostgresStore) GetKickVOD(ctx context.Context, uuid string) (*KickVOD, 
 		return nil, err
 	}
 	return &k, nil
+}
+
+// ExpireKickVOD cleans up an expired Kick VOD: unlinks it from any YouTube VOD (preserving the
+// YouTube VOD, its chapters, progress, and kick_start_ms chat sync), deletes any standalone Kick
+// library row, and removes the cached kick_vods record.
+func (s *PostgresStore) ExpireKickVOD(ctx context.Context, uuid string) (int64, int64, error) {
+	if uuid == "" {
+		return 0, 0, nil
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	unlinkTag, err := tx.Exec(ctx, `
+		UPDATE vods
+		SET kick_vod_id = '', updated_at = NOW()
+		WHERE source <> 'kick' AND kick_vod_id = $1
+	`, uuid)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	delTag, err := tx.Exec(ctx, `
+		DELETE FROM vods
+		WHERE source = 'kick' AND (id = $1 OR kick_vod_id = $2)
+	`, "kick:"+uuid, uuid)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM kick_vods WHERE uuid = $1`, uuid); err != nil {
+		return 0, 0, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return 0, 0, err
+	}
+	return unlinkTag.RowsAffected(), delTag.RowsAffected(), nil
 }
 
 func (s *PostgresStore) UpdateVODKickMatch(ctx context.Context, vodID string, kickUUID string, kickStartMs int64, kickTitle string) error {

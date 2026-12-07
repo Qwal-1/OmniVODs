@@ -68,6 +68,9 @@ func (m *memStore) ListKickVODs(ctx context.Context) ([]db.KickVOD, error) {
 func (m *memStore) GetKickVOD(ctx context.Context, uuid string) (*db.KickVOD, error) {
 	return nil, nil
 }
+func (m *memStore) ExpireKickVOD(ctx context.Context, uuid string) (int64, int64, error) {
+	return 0, 0, nil
+}
 func (m *memStore) UpdateVODKickMatch(ctx context.Context, vodID, kickUUID string, kickStartMs int64, kickTitle string) error {
 	return nil
 }

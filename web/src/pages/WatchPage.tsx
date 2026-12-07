@@ -23,23 +23,13 @@ import {
 import { formatHMS } from '../lib/format';
 import { localStore } from '../lib/localStore';
 
-const LS_CHAPTER_BAR_POS = 'omnivods:chapter-bar-pos';
-
-function readStoredChapterBarPos(): 'video' | 'sidebar' {
-  try {
-    return window.localStorage.getItem(LS_CHAPTER_BAR_POS) === 'video' ? 'video' : 'sidebar';
-  } catch {
-    return 'sidebar';
-  }
-}
-
 export function WatchPage() {
   const { id, source: routeSource, externalId: routeExternalId } = useParams<{
     id?: string;
     source?: string;
     externalId?: string;
   }>();
-  const { user, progressVersion, updatePreferences } = useAuth();
+  const { user, preferences, progressVersion, updatePreferences } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -74,7 +64,9 @@ export function WatchPage() {
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [copiedAtSec, setCopiedAtSec] = useState<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
-  const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(readStoredChapterBarPos);
+  const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(
+    () => (preferences.chapterBarPos === 'video' ? 'video' : 'sidebar')
+  );
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
   const [ytStoryboard, setYtStoryboard] = useState<StoryboardSpec | undefined>(undefined);
@@ -420,11 +412,8 @@ export function WatchPage() {
   );
 
   useEffect(() => {
-    const pref = user?.preferences?.chapterBarPos;
-    if (pref === 'video' || pref === 'sidebar') {
-      setChapterBarPos(pref);
-    }
-  }, [user?.preferences?.chapterBarPos]);
+    setChapterBarPos(preferences.chapterBarPos === 'video' ? 'video' : 'sidebar');
+  }, [user?.id, preferences.chapterBarPos]);
 
   const handleShareAtTimestamp = useCallback(() => {
     const sec = Math.max(0, Math.floor(latestSecRef.current));
@@ -480,11 +469,6 @@ export function WatchPage() {
   const toggleChapterBarPos = useCallback(() => {
     setChapterBarPos((prev) => {
       const next = prev === 'video' ? 'sidebar' : 'video';
-      try {
-        window.localStorage.setItem(LS_CHAPTER_BAR_POS, next);
-      } catch {
-        // ignore
-      }
       void updatePreferences({ chapterBarPos: next });
       return next;
     });

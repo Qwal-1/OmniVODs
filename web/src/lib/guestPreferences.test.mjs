@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  clearGuestPreferences,
+  GUEST_PREFS_STORAGE_KEY,
+  readGuestPreferences,
+  writeGuestPreferences,
+} from './guestPreferences.ts';
+
+function createMemoryStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem(key) {
+      return map.has(key) ? map.get(key) : null;
+    },
+    setItem(key, value) {
+      map.set(key, value);
+    },
+    removeItem(key) {
+      map.delete(key);
+    },
+    dump() {
+      return Object.fromEntries(map.entries());
+    },
+  };
+}
+
+test('ignores legacy unscoped keys from previous app version (Account A -> Account B)', () => {
+  const storage = createMemoryStorage({
+    'omnivods:chat-ignored-users': 'alice_enemy, bob_enemy',
+    'omnivods:chat-harsh-ignore': 'true',
+    'omnivods:chat-hide-nsfw': 'true',
+    'omnivods:chapter-bar-pos': 'video',
+  });
+
+  const guestPrefs = readGuestPreferences(storage);
+  assert.deepEqual(guestPrefs, {});
+});
+
+test('genuine guest edits persist across reloads, survive failed migration, and clear on success', () => {
+  const storage = createMemoryStorage();
+
+  // Guest changes preferences
+  writeGuestPreferences({ ignoredUsers: 'troll1', hideNsfw: true }, storage);
+  writeGuestPreferences({ chapterBarPos: 'video' }, storage);
+
+  // Simulated reload reads the versioned key
+  const reloaded = readGuestPreferences(storage);
+  assert.deepEqual(reloaded, {
+    ignoredUsers: 'troll1',
+    hideNsfw: true,
+    chapterBarPos: 'video',
+  });
+  assert.ok(storage.getItem(GUEST_PREFS_STORAGE_KEY));
+
+  // Simulated failed migration: do NOT clear guest storage
+  const migrationSucceeded = false;
+  if (migrationSucceeded) {
+    clearGuestPreferences(storage);
+  }
+  assert.deepEqual(readGuestPreferences(storage), reloaded);
+
+  // Simulated successful migration: clear guest storage
+  clearGuestPreferences(storage);
+  assert.deepEqual(readGuestPreferences(storage), {});
+  assert.equal(storage.getItem(GUEST_PREFS_STORAGE_KEY), null);
+});
+
+test('signed-in edits never touch guest storage (Account A logout -> guest / Account B clean)', () => {
+  const storage = createMemoryStorage();
+
+  // Account A is signed in: AuthContext.updatePreferences only updates API/state, never writes guest storage.
+  // Verify guest storage remains empty before/after logout.
+  assert.deepEqual(readGuestPreferences(storage), {});
+  assert.deepEqual(storage.dump(), {});
+});

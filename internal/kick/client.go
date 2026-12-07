@@ -183,6 +183,46 @@ func FetchPlaybackInfo(ctx context.Context, client *http.Client, uuid string) (*
 	return info, nil
 }
 
+// CheckVODPlayable checks whether a Kick VOD UUID is still playable via Kick's playback API.
+// Returns (false, nil) ONLY when Kick explicitly reports 404 Not Found or 410 Gone (expired/deleted).
+// Returns (true, err) on transient errors (429/5xx/network) so callers never delete on uncertainty.
+func CheckVODPlayable(ctx context.Context, client *http.Client, uuid string) (bool, error) {
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	endpoint := fmt.Sprintf("https://web.kick.com/api/v1/stream/%s/playback", url.PathEscape(uuid))
+	body := []byte(`{"video_player":{"player":{}},"video_session":{},"user_session":{"non_personalised_ads":true}}`)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return true, err
+	}
+	req.Header.Set("User-Agent", defaultUA)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return true, fmt.Errorf("check kick playable: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+		return false, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return true, fmt.Errorf("check kick playable returned status %d", resp.StatusCode)
+	}
+	var payload playbackResp
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return true, fmt.Errorf("decode kick playable response: %w", err)
+	}
+	if payload.PlaybackURL.VOD == "" {
+		return false, nil
+	}
+	return true, nil
+}
+
 // FetchVODMetadata resolves title, duration, and exact stream start time for an arbitrary Kick VOD UUID.
 func FetchVODMetadata(ctx context.Context, client *http.Client, uuid string, channelHint string) (*db.KickVOD, error) {
 	if client == nil {
