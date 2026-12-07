@@ -497,6 +497,10 @@ export function WatchPage() {
     };
   }, [vod?.source, vod?.externalId]);
 
+  const handleEnterPictureInPicture = useCallback(() => {
+    playerRef.current?.enterPictureInPicture?.();
+  }, []);
+
   const effectiveDurationSec = playerDurationSec || vod?.durationSec || kickThumbDurationSec || 0;
 
   useMediaSession({
@@ -511,6 +515,7 @@ export function WatchPage() {
     onPlay: handleMediaPlay,
     onPause: handleMediaPause,
     onSeek: handleSeek,
+    onEnterPictureInPicture: useKickPlayer ? handleEnterPictureInPicture : undefined,
   });
 
   if (loading) {
@@ -780,6 +785,7 @@ export function WatchPage() {
                 chapters={isCustomVod ? [] : vod.chapters}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
+                posterUrl={vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl}
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
               />

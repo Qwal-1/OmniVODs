@@ -14,6 +14,7 @@ interface UseMediaSessionOptions {
   onPlay: () => void;
   onPause: () => void;
   onSeek: (seconds: number) => void;
+  onEnterPictureInPicture?: () => void;
 }
 
 interface ChapterInformationInit {
@@ -60,6 +61,7 @@ export function useMediaSession({
   onPlay,
   onPause,
   onSeek,
+  onEnterPictureInPicture,
 }: UseMediaSessionOptions) {
   const activeChapterIdx = useMemo(
     () => (chapters.length > 0 ? findActiveChapterIndex(chapters, currentTimeSec) : -1),
@@ -87,6 +89,7 @@ export function useMediaSession({
     onPlay,
     onPause,
     onSeek,
+    onEnterPictureInPicture,
   });
   stateRef.current = {
     currentTimeSec,
@@ -96,6 +99,7 @@ export function useMediaSession({
     onPlay,
     onPause,
     onSeek,
+    onEnterPictureInPicture,
   };
 
   // Update lock-screen / notification metadata only when text or artwork changes
@@ -209,6 +213,13 @@ export function useMediaSession({
       const next = Math.min(max, Math.max(0, details.seekTime));
       stateRef.current.onSeek(next);
     });
+    if (onEnterPictureInPicture) {
+      safeSetActionHandler('enterpictureinpicture' as MediaSessionAction, () => {
+        stateRef.current.onEnterPictureInPicture?.();
+      });
+    } else {
+      safeSetActionHandler('enterpictureinpicture' as MediaSessionAction, null);
+    }
 
     return () => {
       safeSetActionHandler('play', null);
@@ -218,8 +229,9 @@ export function useMediaSession({
       safeSetActionHandler('seekto', null);
       safeSetActionHandler('previoustrack', null);
       safeSetActionHandler('nexttrack', null);
+      safeSetActionHandler('enterpictureinpicture' as MediaSessionAction, null);
     };
-  }, [title]);
+  }, [title, Boolean(onEnterPictureInPicture)]);
 
   // Clear metadata & playback state when leaving the watch page
   useEffect(() => {
