@@ -1,6 +1,19 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Hls, { type HlsConfig } from 'hls.js';
-import { Check, Gauge, Maximize, Pause, Play, Settings, Subtitles, Volume2, VolumeX } from 'lucide-react';
+import {
+  Check,
+  Gauge,
+  Headphones,
+  Maximize,
+  Pause,
+  PictureInPicture2,
+  Play,
+  Settings,
+  Subtitles,
+  Video,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import type { Chapter } from '../../api/client';
 import { formatHMS } from '../../lib/format';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
@@ -12,7 +25,14 @@ interface KickHlsProps extends PlayerProps {
   chapters?: Chapter[];
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
+  posterUrl?: string;
 }
+
+type WebkitPiPVideoElement = HTMLVideoElement & {
+  webkitSupportsPresentationMode?: (mode: 'inline' | 'fullscreen' | 'picture-in-picture') => boolean;
+  webkitSetPresentationMode?: (mode: 'inline' | 'fullscreen' | 'picture-in-picture') => void;
+  webkitPresentationMode?: 'inline' | 'fullscreen' | 'picture-in-picture';
+};
 
 interface QualityLevel {
   index: number;
@@ -66,6 +86,31 @@ function createLivePlaylistLoader(): HlsConfig['pLoader'] {
   return LivePlaylistLoader as unknown as HlsConfig['pLoader'];
 }
 
+// In Audio-only mode, Kick's muxed MPEG-TS segments contain both H.264 video and AAC audio.
+// Chrome for Android pauses any MediaSource that has a video SourceBuffer when backgrounded
+// or locked, even on an <audio> element. Stripping the video track before BufferController
+// creates SourceBuffers ensures an audio-only MediaSource so Chrome keeps playing in the background.
+function applyAudioOnlyFilter(hls: Hls) {
+  const origTrigger = hls.trigger.bind(hls);
+  hls.trigger = ((event: string, eventObject: unknown) => {
+    if (event === Hls.Events.BUFFER_CODECS && eventObject && typeof eventObject === 'object') {
+      const data = eventObject as Record<string, unknown>;
+      if (data.audio && data.video) {
+        const audioOnlyData = { ...data };
+        delete audioOnlyData.video;
+        return origTrigger(event as never, audioOnlyData as never);
+      }
+    }
+    if (event === Hls.Events.BUFFER_APPENDING && eventObject && typeof eventObject === 'object') {
+      const seg = eventObject as { type?: string };
+      if (seg.type === 'video') {
+        return true;
+      }
+    }
+    return origTrigger(event as never, eventObject as never);
+  }) as typeof hls.trigger;
+}
+
 export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function KickHlsPlayer(
   {
     playbackUrl,
@@ -74,16 +119,20 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     chapters = [],
     thumbnailTemplate,
     thumbnailDurationSec,
+    posterUrl,
     onTimeUpdate,
     onDuration,
   },
   ref
 ) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const seekbarRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
+  const audioOnlyRef = useRef(false);
+  const switchingModeRef = useRef(false);
 
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -92,6 +141,13 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [duration, setDuration] = useState(0);
   const [rate, setRate] = useState(1);
+  const [audioOnly, setAudioOnly] = useState(false);
+  const [pipSupported, setPipSupported] = useState(false);
+  const [inPip, setInPip] = useState(false);
+
+  const getActiveMedia = useCallback((): HTMLMediaElement | null => {
+    return audioOnlyRef.current ? audioRef.current : videoRef.current;
+  }, []);
 
   // Quality state
   const [levels, setLevels] = useState<QualityLevel[]>([]);
@@ -148,69 +204,159 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     }
   }, [playing, touchOverlayVisible, clearTouchHideTimer, showTouchOverlay]);
 
+  const enterPip = useCallback(() => {
+    if (audioOnlyRef.current) return;
+    const video = videoRef.current as WebkitPiPVideoElement | null;
+    if (!video) return;
+    try {
+      if (document.pictureInPictureEnabled && !video.disablePictureInPicture && typeof video.requestPictureInPicture === 'function') {
+        if (document.pictureInPictureElement !== video) {
+          void video.requestPictureInPicture().catch(() => undefined);
+        }
+      } else if (video.webkitSupportsPresentationMode?.('picture-in-picture')) {
+        if (video.webkitPresentationMode !== 'picture-in-picture') {
+          video.webkitSetPresentationMode?.('picture-in-picture');
+        }
+      }
+    } catch {
+      // Ignore PiP rejection (e.g. missing user gesture or unsupported browser)
+    }
+  }, []);
+
+  const exitPip = useCallback(() => {
+    const video = videoRef.current as WebkitPiPVideoElement | null;
+    try {
+      if (document.pictureInPictureElement) {
+        void document.exitPictureInPicture().catch(() => undefined);
+      } else if (video?.webkitPresentationMode === 'picture-in-picture') {
+        video.webkitSetPresentationMode?.('inline');
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const togglePip = useCallback(() => {
+    if (inPip) {
+      exitPip();
+    } else {
+      enterPip();
+    }
+  }, [inPip, enterPip, exitPip]);
+
+  useEffect(() => {
+    const video = videoRef.current as WebkitPiPVideoElement | null;
+    if (!video) return;
+
+    const checkSupport = () => {
+      const std = Boolean(
+        document.pictureInPictureEnabled &&
+          !video.disablePictureInPicture &&
+          typeof video.requestPictureInPicture === 'function'
+      );
+      const webkit = Boolean(
+        typeof video.webkitSupportsPresentationMode === 'function' &&
+          video.webkitSupportsPresentationMode('picture-in-picture')
+      );
+      setPipSupported(std || webkit);
+    };
+
+    checkSupport();
+
+    const onEnterPip = () => setInPip(true);
+    const onLeavePip = () => setInPip(false);
+    const onWebkitMode = () => {
+      setInPip(video.webkitPresentationMode === 'picture-in-picture');
+    };
+
+    video.addEventListener('loadedmetadata', checkSupport);
+    video.addEventListener('loadeddata', checkSupport);
+    video.addEventListener('canplay', checkSupport);
+    video.addEventListener('enterpictureinpicture', onEnterPip);
+    video.addEventListener('leavepictureinpicture', onLeavePip);
+    video.addEventListener('webkitpresentationmodechanged', onWebkitMode as EventListener);
+    return () => {
+      video.removeEventListener('loadedmetadata', checkSupport);
+      video.removeEventListener('loadeddata', checkSupport);
+      video.removeEventListener('canplay', checkSupport);
+      video.removeEventListener('enterpictureinpicture', onEnterPip);
+      video.removeEventListener('leavepictureinpicture', onLeavePip);
+      video.removeEventListener('webkitpresentationmodechanged', onWebkitMode as EventListener);
+    };
+  }, [playbackUrl]);
+
   useImperativeHandle(ref, () => ({
     seekTo(seconds: number) {
-      if (videoRef.current) {
-        videoRef.current.currentTime = seconds;
+      const m = getActiveMedia();
+      if (m) {
+        m.currentTime = seconds;
         setCurrentTime(seconds);
-        onTimeUpdate(seconds, !videoRef.current.paused);
+        onTimeUpdate(seconds, !m.paused);
       }
     },
     getCurrentTime() {
-      return videoRef.current?.currentTime ?? 0;
+      return getActiveMedia()?.currentTime ?? 0;
     },
     play() {
-      void videoRef.current?.play().catch(() => undefined);
+      void getActiveMedia()?.play().catch(() => undefined);
     },
     pause() {
-      videoRef.current?.pause();
+      getActiveMedia()?.pause();
     },
     getPlaybackRate() {
-      return videoRef.current?.playbackRate ?? 1;
+      return getActiveMedia()?.playbackRate ?? 1;
+    },
+    enterPictureInPicture() {
+      enterPip();
     },
   }));
 
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !playbackUrl) return;
+  const mountHls = useCallback(
+    (
+      targetEl: HTMLMediaElement,
+      opts: {
+        startTime: number;
+        stripVideo: boolean;
+        autoPlay: boolean;
+        playbackRate?: number;
+        volume?: number;
+        muted?: boolean;
+        restoreLevel?: number;
+        restoreSubtitle?: number;
+        onDone?: () => void;
+      }
+    ) => {
+      if (!playbackUrl || !Hls.isSupported()) return;
 
-    let hls: Hls | null = null;
-    setLevels([]);
-    setSelectedLevel(-1);
-    setActiveAutoLevel(-1);
-    setSubtitleTracks([]);
-    setSelectedSubtitle(-1);
-    lastSubtitleRef.current = -1;
-    setHlsError(null);
+      hlsRef.current?.destroy();
+      hlsRef.current = null;
 
-    if (Hls.isSupported()) {
-      hls = new Hls({
+      const hls = new Hls({
         enableWorker: true,
-        ...(isLive
-          ? {
-              pLoader: createLivePlaylistLoader(),
-              ...(initialTimeSec > 0 ? { startPosition: initialTimeSec } : {}),
-            }
-          : {}),
+        ...(opts.startTime > 0 ? { startPosition: opts.startTime } : {}),
+        ...(isLive ? { pLoader: createLivePlaylistLoader() } : {}),
       });
+      if (opts.stripVideo) {
+        applyAudioOnlyFilter(hls);
+      }
       hlsRef.current = hls;
       hls.loadSource(playbackUrl);
-      hls.attachMedia(video);
+      hls.attachMedia(targetEl);
 
-      const syncSubtitles = (tracks: { name?: string; lang?: string }[]) => {
+      const syncSubtitles = (tracks: { name?: string; lang?: string }[], preferredSub: number) => {
         const parsedSubs: SubtitleTrackOption[] = tracks.map((t, idx) => ({
           index: idx,
           label: t.name || t.lang || `Track ${idx + 1}`,
           lang: (t.lang || '').toLowerCase(),
         }));
         setSubtitleTracks(parsedSubs);
-        // Keep subtitles off by default on load
-        if (hls) {
-          hls.subtitleTrack = -1;
-          hls.subtitleDisplay = false;
-        }
-        for (let i = 0; i < video.textTracks.length; i++) {
-          video.textTracks[i].mode = 'disabled';
+        const subIdx = !opts.stripVideo && preferredSub >= 0 && preferredSub < parsedSubs.length ? preferredSub : -1;
+        hls.subtitleTrack = subIdx;
+        hls.subtitleDisplay = subIdx >= 0;
+        if (videoRef.current) {
+          for (let i = 0; i < videoRef.current.textTracks.length; i++) {
+            videoRef.current.textTracks[i].mode = i === subIdx ? 'showing' : 'disabled';
+          }
         }
       };
 
@@ -224,15 +370,34 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           }))
           .sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
         setLevels(parsed);
-        if (hls && hls.subtitleTracks.length > 0) {
-          syncSubtitles(hls.subtitleTracks);
+
+        if (typeof opts.restoreLevel === 'number') {
+          hls.currentLevel = opts.restoreLevel;
         }
-        if (initialTimeSec > 0) video.currentTime = initialTimeSec;
-        void video.play().catch(() => undefined);
+
+        if (hls.subtitleTracks.length > 0) {
+          syncSubtitles(hls.subtitleTracks, opts.restoreSubtitle ?? -1);
+        }
+
+        if (opts.startTime > 0) {
+          targetEl.currentTime = opts.startTime;
+        }
+        if (typeof opts.volume === 'number') targetEl.volume = opts.volume;
+        if (typeof opts.muted === 'boolean') targetEl.muted = opts.muted;
+        if (typeof opts.playbackRate === 'number' && opts.playbackRate > 0) {
+          targetEl.playbackRate = opts.playbackRate;
+        }
+
+        opts.onDone?.();
+        if (opts.autoPlay) {
+          void targetEl.play().catch(() => {
+            setPlaying(false);
+          });
+        }
       });
 
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_evt, data) => {
-        syncSubtitles(data.subtitleTracks || []);
+        syncSubtitles(data.subtitleTracks || [], opts.restoreSubtitle ?? -1);
       });
 
       hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
@@ -242,12 +407,43 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls?.startLoad();
+          hls.startLoad();
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          hls?.recoverMediaError();
+          hls.recoverMediaError();
         } else {
           setHlsError(`Playback error: ${data.details || data.type}`);
         }
+      });
+    },
+    [playbackUrl, isLive]
+  );
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const audio = audioRef.current;
+    if (!video || !playbackUrl) return;
+
+    audioOnlyRef.current = false;
+    switchingModeRef.current = false;
+    setAudioOnly(false);
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    setLevels([]);
+    setSelectedLevel(-1);
+    setActiveAutoLevel(-1);
+    setSubtitleTracks([]);
+    setSelectedSubtitle(-1);
+    lastSubtitleRef.current = -1;
+    setHlsError(null);
+
+    if (Hls.isSupported()) {
+      mountHls(video, {
+        startTime: initialTimeSec,
+        stripVideo: false,
+        autoPlay: true,
       });
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = playbackUrl;
@@ -256,40 +452,115 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     }
 
     return () => {
-      hls?.destroy();
+      hlsRef.current?.destroy();
       hlsRef.current = null;
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      }
     };
-  }, [playbackUrl, initialTimeSec, isLive]);
+  }, [playbackUrl, initialTimeSec, isLive, mountHls]);
+
+  const toggleAudioOnly = useCallback(() => {
+    const nextAudioOnly = !audioOnlyRef.current;
+    const fromEl: HTMLMediaElement | null = nextAudioOnly ? videoRef.current : audioRef.current;
+    const toEl: HTMLMediaElement | null = nextAudioOnly ? audioRef.current : videoRef.current;
+    if (!fromEl || !toEl) return;
+
+    if (nextAudioOnly && inPip) {
+      exitPip();
+    }
+
+    const curTime = Number.isFinite(fromEl.currentTime) ? fromEl.currentTime : 0;
+    const wasPlaying = !fromEl.paused;
+    const curRate = fromEl.playbackRate || rate || 1;
+    const curVol = fromEl.volume;
+    const curMuted = fromEl.muted;
+
+    switchingModeRef.current = true;
+    audioOnlyRef.current = nextAudioOnly;
+    setAudioOnly(nextAudioOnly);
+    setOpenMenu(null);
+
+    fromEl.pause();
+    toEl.volume = curVol;
+    toEl.muted = curMuted;
+    toEl.playbackRate = curRate;
+
+    if (Hls.isSupported() && playbackUrl) {
+      mountHls(toEl, {
+        startTime: curTime,
+        stripVideo: nextAudioOnly,
+        autoPlay: wasPlaying,
+        playbackRate: curRate,
+        volume: curVol,
+        muted: curMuted,
+        restoreLevel: selectedLevel,
+        restoreSubtitle: selectedSubtitle,
+        onDone: () => {
+          switchingModeRef.current = false;
+        },
+      });
+    } else if (playbackUrl) {
+      fromEl.removeAttribute('src');
+      fromEl.load();
+      toEl.src = playbackUrl;
+
+      const onMeta = () => {
+        toEl.removeEventListener('loadedmetadata', onMeta);
+        if (curTime > 0) {
+          toEl.currentTime = curTime;
+        }
+        toEl.volume = curVol;
+        toEl.muted = curMuted;
+        toEl.playbackRate = curRate;
+        switchingModeRef.current = false;
+      };
+      toEl.addEventListener('loadedmetadata', onMeta);
+      if (wasPlaying) {
+        // Call synchronously inside click handler so iOS Safari accepts the user gesture
+        void toEl.play().catch(() => {
+          switchingModeRef.current = false;
+          setPlaying(false);
+        });
+      } else {
+        toEl.load();
+      }
+    } else {
+      switchingModeRef.current = false;
+    }
+  }, [exitPip, inPip, mountHls, playbackUrl, rate, selectedLevel, selectedSubtitle]);
 
   const togglePlay = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) {
-      void v.play();
+    const m = getActiveMedia();
+    if (!m) return;
+    if (m.paused) {
+      void m.play().catch(() => undefined);
     } else {
-      v.pause();
+      m.pause();
     }
-  }, []);
+  }, [getActiveMedia]);
 
   const seekBy = useCallback(
     (deltaSec: number) => {
-      const v = videoRef.current;
-      if (!v) return;
-      const max = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : Infinity;
-      const next = Math.min(max, Math.max(0, v.currentTime + deltaSec));
-      v.currentTime = next;
+      const m = getActiveMedia();
+      if (!m) return;
+      const max = Number.isFinite(m.duration) && m.duration > 0 ? m.duration : Infinity;
+      const next = Math.min(max, Math.max(0, m.currentTime + deltaSec));
+      m.currentTime = next;
       setCurrentTime(next);
-      onTimeUpdate(next, !v.paused);
+      onTimeUpdate(next, !m.paused);
     },
-    [onTimeUpdate]
+    [getActiveMedia, onTimeUpdate]
   );
 
   const toggleMute = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.muted = !v.muted;
-    setMuted(v.muted);
-  }, []);
+    const m = getActiveMedia();
+    if (!m) return;
+    m.muted = !m.muted;
+    setMuted(m.muted);
+  }, [getActiveMedia]);
 
   const toggleFullscreen = useCallback(() => {
     if (!containerRef.current) return;
@@ -337,8 +608,8 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      const v = videoRef.current;
-      if (!v) return;
+      const m = getActiveMedia();
+      if (!m) return;
 
       switch (e.key.toLowerCase()) {
         case ' ':
@@ -378,7 +649,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePlay, toggleMute, toggleSubtitles, toggleFullscreen, seekBy]);
+  }, [getActiveMedia, togglePlay, toggleMute, toggleSubtitles, toggleFullscreen, seekBy]);
 
   const selectQuality = (levelIdx: number) => {
     setSelectedLevel(levelIdx);
@@ -389,7 +660,8 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
   };
 
   const selectSpeed = (nextRate: number) => {
-    if (videoRef.current) videoRef.current.playbackRate = nextRate;
+    const m = getActiveMedia();
+    if (m) m.playbackRate = nextRate;
     setRate(nextRate);
     setOpenMenu(null);
   };
@@ -397,16 +669,16 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
   const seekFromClientX = useCallback(
     (clientX: number) => {
       const bar = seekbarRef.current;
-      const v = videoRef.current;
-      if (!bar || !v || duration <= 0) return;
+      const m = getActiveMedia();
+      if (!bar || !m || duration <= 0) return;
       const rect = bar.getBoundingClientRect();
       const pct = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
       const sec = pct * duration;
-      v.currentTime = sec;
+      m.currentTime = sec;
       setCurrentTime(sec);
-      onTimeUpdate(sec, !v.paused);
+      onTimeUpdate(sec, !m.paused);
     },
-    [duration, onTimeUpdate]
+    [duration, getActiveMedia, onTimeUpdate]
   );
 
   useEffect(() => {
@@ -441,22 +713,22 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     return levels.find((l) => l.index === selectedLevel)?.label ?? 'Auto';
   }, [selectedLevel, activeAutoLevel, levels]);
 
-  const resolveVideoDuration = useCallback(
-    (v: HTMLVideoElement): number => {
-      if (isLive && v.seekable.length > 0) {
-        const end = v.seekable.end(v.seekable.length - 1);
+  const resolveMediaDuration = useCallback(
+    (m: HTMLMediaElement): number => {
+      if (isLive && m.seekable.length > 0) {
+        const end = m.seekable.end(m.seekable.length - 1);
         if (Number.isFinite(end) && end > 0) return end;
       }
-      return Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+      return Number.isFinite(m.duration) && m.duration > 0 ? m.duration : 0;
     },
     [isLive]
   );
 
   const jumpToLive = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
+    const m = getActiveMedia();
+    if (!m) return;
     const syncPos = hlsRef.current?.liveSyncPosition;
-    const edge = resolveVideoDuration(v) || duration;
+    const edge = resolveMediaDuration(m) || duration;
     const target =
       typeof syncPos === 'number' && Number.isFinite(syncPos) && syncPos > 0
         ? syncPos
@@ -464,13 +736,13 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
           ? Math.max(0, edge - 4)
           : -1;
     if (target < 0) return;
-    v.currentTime = target;
+    m.currentTime = target;
     setCurrentTime(target);
     onTimeUpdate(target, true);
-    if (v.paused) {
-      void v.play().catch(() => undefined);
+    if (m.paused) {
+      void m.play().catch(() => undefined);
     }
-  }, [duration, onTimeUpdate, resolveVideoDuration]);
+  }, [duration, getActiveMedia, onTimeUpdate, resolveMediaDuration]);
 
   const behindLiveSec = isLive && duration > 0 ? Math.max(0, duration - currentTime) : 0;
   const isAtLiveEdge = isLive && behindLiveSec <= 15;
@@ -486,11 +758,11 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
         if (openMenu) setOpenMenu(null);
       }}
     >
-      <div className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black">
+      <div className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black overflow-hidden">
         <video
           ref={videoRef}
           playsInline
-          className="w-full h-full object-contain cursor-pointer"
+          className={`w-full h-full object-contain cursor-pointer ${audioOnly ? 'invisible' : ''}`}
           onPointerDown={(e) => {
             lastPointerTypeRef.current = e.pointerType || 'mouse';
           }}
@@ -512,51 +784,185 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
             }
           }}
           onPlay={(e) => {
+            if (audioOnlyRef.current) return;
             setPlaying(true);
             onTimeUpdate(e.currentTarget.currentTime, true);
           }}
           onPause={(e) => {
+            if (audioOnlyRef.current || switchingModeRef.current) return;
             setPlaying(false);
             onTimeUpdate(e.currentTarget.currentTime, false);
           }}
           onLoadedMetadata={(e) => {
-            const d = resolveVideoDuration(e.currentTarget);
+            if (audioOnlyRef.current) return;
+            const d = resolveMediaDuration(e.currentTarget);
             if (d > 0) {
               setDuration(d);
               onDuration?.(d);
             }
           }}
           onDurationChange={(e) => {
-            const d = resolveVideoDuration(e.currentTarget);
+            if (audioOnlyRef.current) return;
+            const d = resolveMediaDuration(e.currentTarget);
             if (d > 0) {
               setDuration(d);
               onDuration?.(d);
             }
           }}
           onProgress={(e) => {
+            if (audioOnlyRef.current) return;
             const v = e.currentTarget;
             if (v.buffered.length > 0) {
               setBufferedEnd(v.buffered.end(v.buffered.length - 1));
             }
             if (isLive) {
-              const d = resolveVideoDuration(v);
+              const d = resolveMediaDuration(v);
               if (d > 0) setDuration(d);
             }
           }}
           onTimeUpdate={(e) => {
+            if (audioOnlyRef.current) return;
             const v = e.currentTarget;
             const t = v.currentTime;
             setCurrentTime(t);
             if (isLive) {
-              const d = resolveVideoDuration(v);
+              const d = resolveMediaDuration(v);
               if (d > 0) setDuration(d);
             }
             onTimeUpdate(t, !v.paused);
           }}
         />
 
+        <audio
+          ref={audioRef}
+          className="hidden"
+          onPlay={(e) => {
+            if (!audioOnlyRef.current) return;
+            setPlaying(true);
+            onTimeUpdate(e.currentTarget.currentTime, true);
+          }}
+          onPause={(e) => {
+            if (!audioOnlyRef.current || switchingModeRef.current) return;
+            setPlaying(false);
+            onTimeUpdate(e.currentTarget.currentTime, false);
+          }}
+          onLoadedMetadata={(e) => {
+            if (!audioOnlyRef.current) return;
+            const d = resolveMediaDuration(e.currentTarget);
+            if (d > 0) {
+              setDuration(d);
+              onDuration?.(d);
+            }
+          }}
+          onDurationChange={(e) => {
+            if (!audioOnlyRef.current) return;
+            const d = resolveMediaDuration(e.currentTarget);
+            if (d > 0) {
+              setDuration(d);
+              onDuration?.(d);
+            }
+          }}
+          onProgress={(e) => {
+            if (!audioOnlyRef.current) return;
+            const a = e.currentTarget;
+            if (a.buffered.length > 0) {
+              setBufferedEnd(a.buffered.end(a.buffered.length - 1));
+            }
+            if (isLive) {
+              const d = resolveMediaDuration(a);
+              if (d > 0) setDuration(d);
+            }
+          }}
+          onTimeUpdate={(e) => {
+            if (!audioOnlyRef.current) return;
+            const a = e.currentTarget;
+            const t = a.currentTime;
+            setCurrentTime(t);
+            if (isLive) {
+              const d = resolveMediaDuration(a);
+              if (d > 0) setDuration(d);
+            }
+            onTimeUpdate(t, !a.paused);
+          }}
+        />
+
+        {/* Audio-only background playback overlay */}
+        {audioOnly && !hlsError && (
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              if (openMenu) {
+                setOpenMenu(null);
+                return;
+              }
+              togglePlay();
+            }}
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-zinc-950/95 px-4 text-center cursor-pointer overflow-hidden"
+          >
+            {posterUrl && (
+              <img
+                src={posterUrl}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20 blur-xl scale-110"
+              />
+            )}
+            <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-8">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  seekBy(-SEEK_STEP_SEC);
+                }}
+                aria-label={`Back ${SEEK_STEP_SEC} seconds`}
+                className="w-11 h-11 shrink-0 rounded-full bg-black/55 hover:bg-black/75 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+              >
+                <SeekBack10Icon className="w-6 h-6" />
+              </button>
+
+              <div className="flex flex-col items-center gap-2 min-w-0">
+                <div className="w-12 h-12 rounded-full bg-[#53FC18]/15 border border-[#53FC18]/50 text-[#53FC18] flex items-center justify-center shadow-lg">
+                  <Headphones className="w-6 h-6" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold text-white">Audio-only mode</p>
+                  <p className="text-[11px] text-zinc-400 lg:hidden">
+                    Continues playing when locked or switching apps
+                  </p>
+                  <p className="hidden lg:block text-[11px] text-zinc-400">
+                    Listening to audio only
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleAudioOnly();
+                  }}
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1 text-xs font-medium text-zinc-100 transition-colors cursor-pointer"
+                >
+                  <Video className="w-3.5 h-3.5" />
+                  Switch to Video
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  seekBy(SEEK_STEP_SEC);
+                }}
+                aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
+                className="w-11 h-11 shrink-0 rounded-full bg-black/55 hover:bg-black/75 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+              >
+                <SeekForward10Icon className="w-6 h-6" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Centered video overlay: 3-button skip/play overlay on touch/mobile, Play button on desktop when paused */}
-        {!hlsError && (touchOverlayVisible || !playing) && (
+        {!audioOnly && !hlsError && (touchOverlayVisible || !playing) && (
           <div
             onClick={(e) => {
               e.stopPropagation();
@@ -763,9 +1169,10 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
                 onChange={(e) => {
                   const val = Number(e.target.value);
                   setVolume(val);
-                  if (videoRef.current) {
-                    videoRef.current.volume = val;
-                    videoRef.current.muted = val === 0;
+                  const m = getActiveMedia();
+                  if (m) {
+                    m.volume = val;
+                    m.muted = val === 0;
                     setMuted(val === 0);
                   }
                 }}
@@ -799,7 +1206,27 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
             )}
           </div>
 
-          <div className="flex items-center gap-2 relative">
+          <div className="flex items-center gap-1.5 sm:gap-2 relative">
+            {/* Audio-only Mode Toggle (enables background / lock-screen playback on mobile) */}
+            <button
+              type="button"
+              onClick={toggleAudioOnly}
+              className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors relative ${
+                audioOnly
+                  ? 'bg-[#53FC18]/20 text-[#53FC18]'
+                  : 'bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white'
+              }`}
+              title={
+                audioOnly
+                  ? 'Audio-only mode active (click to switch back to video)'
+                  : 'Audio-only mode'
+              }
+              aria-label={audioOnly ? 'Switch back to video' : 'Switch to audio-only mode'}
+              aria-pressed={audioOnly}
+            >
+              <Headphones className="w-3.5 h-3.5" />
+            </button>
+
             {/* Subtitles / CC Dropdown */}
             {subtitleTracks.length > 0 && (
               <div className="relative">
@@ -916,6 +1343,22 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
                   </div>
                 )}
               </div>
+            )}
+
+            {/* Picture-in-Picture Toggle */}
+            {pipSupported && !audioOnly && (
+              <button
+                type="button"
+                onClick={togglePip}
+                className={`p-1 rounded cursor-pointer transition-colors ${
+                  inPip ? 'text-[#53FC18]' : 'hover:text-white'
+                }`}
+                title={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
+                aria-label={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
+                aria-pressed={inPip}
+              >
+                <PictureInPicture2 className="w-4 h-4" />
+              </button>
             )}
 
             <button

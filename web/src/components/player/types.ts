@@ -4,6 +4,7 @@ export interface PlayerHandle {
   play?: () => void;
   pause?: () => void;
   getPlaybackRate?: () => number;
+  enterPictureInPicture?: () => void;
 }
 
 export interface PlayerProps {

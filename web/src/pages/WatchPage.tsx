@@ -497,6 +497,10 @@ export function WatchPage() {
     };
   }, [vod?.source, vod?.externalId]);
 
+  const handleEnterPictureInPicture = useCallback(() => {
+    playerRef.current?.enterPictureInPicture?.();
+  }, []);
+
   const effectiveDurationSec = playerDurationSec || vod?.durationSec || kickThumbDurationSec || 0;
 
   useMediaSession({
@@ -511,6 +515,7 @@ export function WatchPage() {
     onPlay: handleMediaPlay,
     onPause: handleMediaPause,
     onSeek: handleSeek,
+    onEnterPictureInPicture: useKickPlayer ? handleEnterPictureInPicture : undefined,
   });
 
   if (loading) {
@@ -767,6 +772,21 @@ export function WatchPage() {
                 storyboard={ytStoryboard}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
+                onSwitchToKick={
+                  vod.source === 'youtube' && vod.linkedKick
+                    ? () => {
+                        setStartSec(latestSecRef.current);
+                        setSearchParams(
+                          (prev) => {
+                            const next = new URLSearchParams(prev);
+                            next.set('player', 'kick');
+                            return next;
+                          },
+                          { replace: true }
+                        );
+                      }
+                    : undefined
+                }
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
               />
@@ -780,6 +800,7 @@ export function WatchPage() {
                 chapters={isCustomVod ? [] : vod.chapters}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
+                posterUrl={vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl}
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
               />
