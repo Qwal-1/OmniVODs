@@ -50,21 +50,20 @@ type TrafficTracker struct {
 	kickRequests  int64
 
 	// Per-UTC-day persistent delta accumulators (flushed to Postgres every 60s).
-	currentDay        string
-	dayVisitors       map[uint64]struct{}
-	dayWatchers       map[uint64]struct{}
-	vodViewDedup      map[string]map[uint64]time.Time // 30m dedup per (vodID, ipHash)
-	pendingDay        string
-	pendingVisitors   int
-	pendingWatchers   int
-	pendingVODViews   int
-	pendingRequests   int64
+	currentDay          string
+	dayVisitors         map[uint64]struct{}
+	dayWatchers         map[uint64]struct{}
+	seenVODViews        map[db.VODViewer]struct{} // in-memory fast-path cache; Postgres vod_viewers enforces all-time dedup
+	pendingDay          string
+	pendingVisitors     int
+	pendingWatchers     int
+	pendingRequests     int64
 	pendingChatReqs     int64
 	pendingKickReqs     int64
 	pendingSearchReqs   int64
 	pendingPeakActive   int
 	pendingPeakWatching int
-	pendingByVOD        map[string]int
+	pendingVODViewers   map[db.VODViewer]struct{}
 	pendingHashes       map[int64]bool
 }
 
@@ -72,18 +71,18 @@ func NewTrafficTracker() *TrafficTracker {
 	now := time.Now().UTC()
 	day := now.Format("2006-01-02")
 	t := &TrafficTracker{
-		startedAt:     now,
-		lastSweep:     now,
-		seenAll:       map[uint64]time.Time{},
-		seenWatching:  map[uint64]time.Time{},
-		vodViewers:    map[string]map[uint64]time.Time{},
-		currentDay:    day,
-		dayVisitors:   map[uint64]struct{}{},
-		dayWatchers:   map[uint64]struct{}{},
-		vodViewDedup:  map[string]map[uint64]time.Time{},
-		pendingDay:    day,
-		pendingByVOD:  map[string]int{},
-		pendingHashes: map[int64]bool{},
+		startedAt:         now,
+		lastSweep:         now,
+		seenAll:           map[uint64]time.Time{},
+		seenWatching:      map[uint64]time.Time{},
+		vodViewers:        map[string]map[uint64]time.Time{},
+		currentDay:        day,
+		dayVisitors:       map[uint64]struct{}{},
+		dayWatchers:       map[uint64]struct{}{},
+		seenVODViews:      map[db.VODViewer]struct{}{},
+		pendingDay:        day,
+		pendingVODViewers: map[db.VODViewer]struct{}{},
+		pendingHashes:     map[int64]bool{},
 	}
 	_, _ = rand.Read(t.salt[:])
 	return t
@@ -155,39 +154,45 @@ func (t *TrafficTracker) takeDelta() db.TrafficDelta {
 		t.pendingPeakWatching = curWatching5m
 	}
 
-	hasData := t.pendingVisitors > 0 || t.pendingWatchers > 0 || t.pendingVODViews > 0 ||
+	hasData := t.pendingVisitors > 0 || t.pendingWatchers > 0 ||
 		t.pendingRequests > 0 || t.pendingChatReqs > 0 || t.pendingKickReqs > 0 ||
 		t.pendingSearchReqs > 0 || t.pendingPeakActive > 0 || t.pendingPeakWatching > 0 ||
-		len(t.pendingByVOD) > 0 || len(t.pendingHashes) > 0
+		len(t.pendingVODViewers) > 0 || len(t.pendingHashes) > 0
 	if !hasData {
 		return db.TrafficDelta{}
+	}
+
+	var vodViewers []db.VODViewer
+	if len(t.pendingVODViewers) > 0 {
+		vodViewers = make([]db.VODViewer, 0, len(t.pendingVODViewers))
+		for pair := range t.pendingVODViewers {
+			vodViewers = append(vodViewers, pair)
+		}
 	}
 
 	d := db.TrafficDelta{
 		Day:            t.pendingDay,
 		UniqueVisitors: t.pendingVisitors,
 		UniqueWatchers: t.pendingWatchers,
-		VODViews:       t.pendingVODViews,
 		TotalRequests:  t.pendingRequests,
 		ChatRequests:   t.pendingChatReqs,
 		KickRequests:   t.pendingKickReqs,
 		SearchRequests: t.pendingSearchReqs,
 		PeakActive:     t.pendingPeakActive,
 		PeakWatching:   t.pendingPeakWatching,
-		VODViewCounts:  t.pendingByVOD,
+		VODViewers:     vodViewers,
 		VisitorHashes:  t.pendingHashes,
 	}
 	t.pendingDay = t.currentDay
 	t.pendingVisitors = 0
 	t.pendingWatchers = 0
-	t.pendingVODViews = 0
 	t.pendingRequests = 0
 	t.pendingChatReqs = 0
 	t.pendingKickReqs = 0
 	t.pendingSearchReqs = 0
 	t.pendingPeakActive = 0
 	t.pendingPeakWatching = 0
-	t.pendingByVOD = map[string]int{}
+	t.pendingVODViewers = map[db.VODViewer]struct{}{}
 	t.pendingHashes = map[int64]bool{}
 	return d
 }
@@ -195,11 +200,14 @@ func (t *TrafficTracker) takeDelta() db.TrafficDelta {
 func (t *TrafficTracker) restoreDelta(d db.TrafficDelta) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	// Always restore VODViewers even if UTC day rolled over so unique views aren't lost on transient DB failure.
+	for _, pair := range d.VODViewers {
+		t.pendingVODViewers[pair] = struct{}{}
+	}
 	if t.pendingDay == "" || t.pendingDay == d.Day {
 		t.pendingDay = d.Day
 		t.pendingVisitors += d.UniqueVisitors
 		t.pendingWatchers += d.UniqueWatchers
-		t.pendingVODViews += d.VODViews
 		t.pendingRequests += d.TotalRequests
 		t.pendingChatReqs += d.ChatRequests
 		t.pendingKickReqs += d.KickRequests
@@ -209,9 +217,6 @@ func (t *TrafficTracker) restoreDelta(d db.TrafficDelta) {
 		}
 		if d.PeakWatching > t.pendingPeakWatching {
 			t.pendingPeakWatching = d.PeakWatching
-		}
-		for k, v := range d.VODViewCounts {
-			t.pendingByVOD[k] += v
 		}
 		for h, w := range d.VisitorHashes {
 			t.pendingHashes[h] = t.pendingHashes[h] || w
@@ -255,7 +260,7 @@ func (t *TrafficTracker) Record(ip string, path string, rawQuery string) {
 		t.currentDay = today
 		t.dayVisitors = map[uint64]struct{}{}
 		t.dayWatchers = map[uint64]struct{}{}
-		if t.pendingRequests == 0 && t.pendingVisitors == 0 && len(t.pendingByVOD) == 0 {
+		if t.pendingRequests == 0 && t.pendingVisitors == 0 && len(t.pendingVODViewers) == 0 {
 			t.pendingDay = today
 		}
 	}
@@ -317,15 +322,18 @@ func (t *TrafficTracker) Record(ip string, path string, rawQuery string) {
 		viewers[key] = now
 
 		if isVODOpen {
-			dedup, ok := t.vodViewDedup[vodID]
-			if !ok {
-				dedup = map[uint64]time.Time{}
-				t.vodViewDedup[vodID] = dedup
-			}
-			if last, seen := dedup[key]; !seen || now.Sub(last) > 30*time.Minute {
-				dedup[key] = now
-				t.pendingVODViews++
-				t.pendingByVOD[vodID]++
+			pair := db.VODViewer{VODID: vodID, IPHash: int64(key)}
+			if _, seen := t.seenVODViews[pair]; !seen {
+				if len(t.seenVODViews) >= 50000 {
+					for k := range t.seenVODViews {
+						delete(t.seenVODViews, k)
+						break
+					}
+				}
+				t.seenVODViews[pair] = struct{}{}
+				if len(t.pendingVODViewers) < 20000 {
+					t.pendingVODViewers[pair] = struct{}{}
+				}
 			}
 		}
 	}
@@ -337,7 +345,6 @@ func (t *TrafficTracker) Record(ip string, path string, rawQuery string) {
 
 func (t *TrafficTracker) sweepLocked(now time.Time) {
 	cutoff24h := now.Add(-24 * time.Hour)
-	cutoff30m := now.Add(-30 * time.Minute)
 	cutoff10m := now.Add(-10 * time.Minute)
 
 	for k, ts := range t.seenAll {
@@ -358,16 +365,6 @@ func (t *TrafficTracker) sweepLocked(now time.Time) {
 		}
 		if len(viewers) == 0 {
 			delete(t.vodViewers, vodID)
-		}
-	}
-	for vodID, dedup := range t.vodViewDedup {
-		for k, ts := range dedup {
-			if ts.Before(cutoff30m) {
-				delete(dedup, k)
-			}
-		}
-		if len(dedup) == 0 {
-			delete(t.vodViewDedup, vodID)
 		}
 	}
 	t.lastSweep = now
@@ -476,7 +473,7 @@ func extractWatchedVODID(path string) (string, bool) {
 
 func (s *Server) trafficMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.traffic != nil {
+		if s.traffic != nil && r.Method != http.MethodOptions && r.Method != http.MethodHead {
 			ip := clientIP(r, s.trustProxyHeaders)
 			s.traffic.Record(ip, r.URL.Path, r.URL.RawQuery)
 		}

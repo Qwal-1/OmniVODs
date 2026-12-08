@@ -150,6 +150,12 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 		return fmt.Errorf("upsert vod %s: %w", v.ID, err)
 	}
 
+	if v.Source == "youtube" && v.KickVODID != "" {
+		if err := mergeVODViewsTx(ctx, tx, "kick:"+v.KickVODID, v.ID); err != nil {
+			return err
+		}
+	}
+
 	if len(chapters) > 0 {
 		if _, err := tx.Exec(ctx, `DELETE FROM chapters WHERE vod_id = $1`, v.ID); err != nil {
 			return fmt.Errorf("clear chapters %s: %w", v.ID, err)
@@ -275,7 +281,13 @@ func (s *PostgresStore) ExpireKickVOD(ctx context.Context, uuid string) (int64, 
 }
 
 func (s *PostgresStore) UpdateVODKickMatch(ctx context.Context, vodID string, kickUUID string, kickStartMs int64, kickTitle string) error {
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `
 		UPDATE vods SET
 			kick_vod_id = $2,
 			kick_start_ms = $3,
@@ -285,8 +297,72 @@ func (s *PostgresStore) UpdateVODKickMatch(ctx context.Context, vodID string, ki
 			END,
 			updated_at = NOW()
 		WHERE id = $1
-	`, vodID, kickUUID, kickStartMs, kickTitle)
-	return err
+	`, vodID, kickUUID, kickStartMs, kickTitle); err != nil {
+		return err
+	}
+	if kickUUID != "" && vodID != "kick:"+kickUUID {
+		if err := mergeVODViewsTx(ctx, tx, "kick:"+kickUUID, vodID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// mergeVODViewsTx moves unique viewers from fromID into targetID (deduplicated),
+// recomputes targetID's vod_stats.views, and clears fromID's view rows so hidden/superseded
+// rows don't duplicate entries in TopVODsAllTime.
+func mergeVODViewsTx(ctx context.Context, tx pgx.Tx, fromID string, targetID string) error {
+	if fromID == "" || targetID == "" || fromID == targetID {
+		return nil
+	}
+	var hasFrom bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM vod_viewers WHERE vod_id = $1)`, fromID).Scan(&hasFrom); err != nil {
+		return fmt.Errorf("check vod viewers %s: %w", fromID, err)
+	}
+	if !hasFrom {
+		return nil
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO vod_viewers (vod_id, ip_hash, viewed_at)
+		SELECT $1, ip_hash, viewed_at
+		FROM vod_viewers
+		WHERE vod_id = $2
+		ON CONFLICT (vod_id, ip_hash) DO NOTHING
+	`, targetID, fromID); err != nil {
+		return fmt.Errorf("merge vod viewers %s -> %s: %w", fromID, targetID, err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO vod_stats (vod_id, views, last_viewed_at)
+		SELECT
+			$1,
+			COUNT(*),
+			COALESCE(
+				GREATEST(
+					(SELECT last_viewed_at FROM vod_stats WHERE vod_id = $1),
+					(SELECT last_viewed_at FROM vod_stats WHERE vod_id = $2),
+					MAX(viewed_at)
+				),
+				NOW()
+			)
+		FROM vod_viewers
+		WHERE vod_id = $1
+		HAVING COUNT(*) > 0
+		ON CONFLICT (vod_id) DO UPDATE SET
+			views = EXCLUDED.views,
+			last_viewed_at = GREATEST(vod_stats.last_viewed_at, EXCLUDED.last_viewed_at)
+	`, targetID, fromID); err != nil {
+		return fmt.Errorf("merge vod stats %s -> %s: %w", fromID, targetID, err)
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM vod_viewers WHERE vod_id = $1`, fromID); err != nil {
+		return fmt.Errorf("clear merged vod viewers %s: %w", fromID, err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM vod_stats WHERE vod_id = $1`, fromID); err != nil {
+		return fmt.Errorf("clear merged vod stats %s: %w", fromID, err)
+	}
+	return nil
 }
 
 func (s *PostgresStore) DeleteVOD(ctx context.Context, id string) error {
@@ -516,6 +592,16 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 		ON CONFLICT (user_id, vod_id) DO NOTHING
 	`, targetID, fromID); err != nil {
 		return fmt.Errorf("merge user sync %s -> %s: %w", fromID, targetID, err)
+	}
+
+	// Migrate unique VOD viewers (deduplicated) from superseded VOD and any linked standalone Kick VOD.
+	if err := mergeVODViewsTx(ctx, tx, fromID, targetID); err != nil {
+		return err
+	}
+	if kickVODID != "" && "kick:"+kickVODID != fromID && "kick:"+kickVODID != targetID {
+		if err := mergeVODViewsTx(ctx, tx, "kick:"+kickVODID, targetID); err != nil {
+			return err
+		}
 	}
 
 	if _, err := tx.Exec(ctx, `DELETE FROM vods WHERE id = $1`, fromID); err != nil {

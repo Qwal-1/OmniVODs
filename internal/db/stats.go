@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"math"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type TopVODStat struct {
@@ -50,18 +53,22 @@ type AllTimeTrafficStats struct {
 	PeakActiveAllTime     int   `json:"peakActiveAllTime"`
 }
 
+type VODViewer struct {
+	VODID  string
+	IPHash int64
+}
+
 type TrafficDelta struct {
 	Day            string
 	UniqueVisitors int
 	UniqueWatchers int
-	VODViews       int
 	TotalRequests  int64
 	ChatRequests   int64
 	KickRequests   int64
 	SearchRequests int64
 	PeakActive     int
 	PeakWatching   int
-	VODViewCounts  map[string]int
+	VODViewers     []VODViewer
 	VisitorHashes  map[int64]bool // ip_hash -> watched
 }
 
@@ -123,10 +130,10 @@ func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) e
 	if d.Day == "" {
 		return nil
 	}
-	hasDaily := d.UniqueVisitors > 0 || d.UniqueWatchers > 0 || d.VODViews > 0 ||
+	hasDaily := d.UniqueVisitors > 0 || d.UniqueWatchers > 0 ||
 		d.TotalRequests > 0 || d.ChatRequests > 0 || d.KickRequests > 0 || d.SearchRequests > 0
 	hasPeak := d.PeakActive > 0 || d.PeakWatching > 0
-	if !hasDaily && !hasPeak && len(d.VODViewCounts) == 0 && len(d.VisitorHashes) == 0 {
+	if !hasDaily && !hasPeak && len(d.VODViewers) == 0 && len(d.VisitorHashes) == 0 {
 		return nil
 	}
 
@@ -136,7 +143,71 @@ func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) e
 	}
 	defer tx.Rollback(ctx)
 
-	if hasDaily {
+	newVODViews := 0
+	if len(d.VODViewers) > 0 {
+		byRawVOD := make(map[string][]int64)
+		for _, v := range d.VODViewers {
+			if v.VODID == "" {
+				continue
+			}
+			byRawVOD[v.VODID] = append(byRawVOD[v.VODID], v.IPHash)
+		}
+
+		newByCanonical := make(map[string]int)
+		for rawID, hashes := range byRawVOD {
+			var canonicalID string
+			if kickUUID, ok := strings.CutPrefix(rawID, "kick:"); ok && kickUUID != "" {
+				err := tx.QueryRow(ctx, `
+					SELECT id FROM vods
+					WHERE kick_vod_id = $1
+					ORDER BY CASE WHEN source = 'youtube' THEN 0 ELSE 1 END
+					LIMIT 1
+				`, kickUUID).Scan(&canonicalID)
+				if errors.Is(err, pgx.ErrNoRows) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+			} else {
+				err := tx.QueryRow(ctx, `SELECT id FROM vods WHERE id = $1`, rawID).Scan(&canonicalID)
+				if errors.Is(err, pgx.ErrNoRows) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+			}
+
+			tag, err := tx.Exec(ctx, `
+				INSERT INTO vod_viewers (vod_id, ip_hash, viewed_at)
+				SELECT $1, h, NOW()
+				FROM UNNEST($2::bigint[]) AS t(h)
+				ON CONFLICT (vod_id, ip_hash) DO NOTHING
+			`, canonicalID, hashes)
+			if err != nil {
+				return err
+			}
+			if inserted := int(tag.RowsAffected()); inserted > 0 {
+				newByCanonical[canonicalID] += inserted
+				newVODViews += inserted
+			}
+		}
+
+		for canonicalID, cnt := range newByCanonical {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO vod_stats (vod_id, views, last_viewed_at)
+				VALUES ($1, $2, NOW())
+				ON CONFLICT (vod_id) DO UPDATE SET
+					views = vod_stats.views + EXCLUDED.views,
+					last_viewed_at = NOW()
+			`, canonicalID, cnt); err != nil {
+				return err
+			}
+		}
+	}
+
+	if hasDaily || newVODViews > 0 {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO daily_stats (
 				day, unique_visitors, unique_watchers, vod_views,
@@ -151,7 +222,7 @@ func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) e
 				chat_requests   = daily_stats.chat_requests   + EXCLUDED.chat_requests,
 				kick_requests   = daily_stats.kick_requests   + EXCLUDED.kick_requests,
 				search_requests = daily_stats.search_requests + EXCLUDED.search_requests
-		`, d.Day, d.UniqueVisitors, d.UniqueWatchers, d.VODViews,
+		`, d.Day, d.UniqueVisitors, d.UniqueWatchers, newVODViews,
 			d.TotalRequests, d.ChatRequests, d.KickRequests, d.SearchRequests); err != nil {
 			return err
 		}
@@ -184,37 +255,6 @@ func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) e
 				last_seen_at = NOW(),
 				watched = visitor_seen.watched OR EXCLUDED.watched
 		`, hashes, watchedFlags); err != nil {
-			return err
-		}
-	}
-
-	for vodID, cnt := range d.VODViewCounts {
-		if vodID == "" || cnt <= 0 {
-			continue
-		}
-		// Only record views for VODs that exist in the library (FK constraint).
-		if kickUUID, ok := strings.CutPrefix(vodID, "kick:"); ok && kickUUID != "" {
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO vod_stats (vod_id, views, last_viewed_at)
-				SELECT id, $2, NOW() FROM vods
-				WHERE kick_vod_id = $1
-				ORDER BY CASE WHEN source = 'youtube' THEN 0 ELSE 1 END
-				LIMIT 1
-				ON CONFLICT (vod_id) DO UPDATE SET
-					views = vod_stats.views + EXCLUDED.views,
-					last_viewed_at = NOW()
-			`, kickUUID, cnt); err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO vod_stats (vod_id, views, last_viewed_at)
-			SELECT id, $2, NOW() FROM vods WHERE id = $1
-			ON CONFLICT (vod_id) DO UPDATE SET
-				views = vod_stats.views + EXCLUDED.views,
-				last_viewed_at = NOW()
-		`, vodID, cnt); err != nil {
 			return err
 		}
 	}

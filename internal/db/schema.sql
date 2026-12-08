@@ -147,10 +147,28 @@ CREATE TABLE IF NOT EXISTS vod_stats (
 
 CREATE INDEX IF NOT EXISTS idx_vod_stats_views ON vod_stats(views DESC);
 
+CREATE TABLE IF NOT EXISTS vod_viewers (
+    vod_id TEXT NOT NULL REFERENCES vods(id) ON DELETE CASCADE,
+    ip_hash BIGINT NOT NULL,
+    viewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (vod_id, ip_hash)
+);
+
 CREATE TABLE IF NOT EXISTS site_meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- One-time clean slate when switching from 30m session-based views to 1 unique view per IP per VOD.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM site_meta WHERE key = 'vod_views_unique_v1') THEN
+        DELETE FROM vod_stats;
+        UPDATE daily_stats SET vod_views = 0;
+        INSERT INTO site_meta (key, value) VALUES ('vod_views_unique_v1', '1')
+        ON CONFLICT (key) DO NOTHING;
+    END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS visitor_seen (
     ip_hash BIGINT PRIMARY KEY,
