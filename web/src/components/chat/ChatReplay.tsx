@@ -1147,12 +1147,12 @@ export function ChatReplay({
               <div className="max-h-40 overflow-y-auto dgg-scroll space-y-1 pr-0.5">
                 {syncResults.length === 0 ? (
                   syncSearchHadNick ? (
-                    <p className="text-[11px] text-zinc-500 py-1">
+                    <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/35 rounded px-2 py-1.5 leading-snug">
                       No matching message found for that user near this time. Try a shorter phrase or check the username.
                     </p>
                   ) : (
-                    <div className="space-y-1.5 py-1 text-[11px]">
-                      <p className="text-zinc-500">
+                    <div className="space-y-1.5 py-0.5 text-[11px]">
+                      <p className="font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/35 rounded px-2 py-1.5 leading-snug">
                         No matching message found in cached chat near this time.
                       </p>
                       <p className="text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded px-2 py-1 leading-snug">
