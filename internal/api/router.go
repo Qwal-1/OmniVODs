@@ -901,6 +901,17 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// 3. If still empty and a username was provided, query upstream user search (e.g. Polecat /stalksearch)
+		// across +-24h so uncached or badly-offset VODs can still be synced in one request.
+		if len(msgs) == 0 && nick != "" {
+			oneDay := int64(24 * time.Hour / time.Millisecond)
+			msgs, err = s.chatSvc.SearchUserMessages(r.Context(), nick, query, aroundMs-oneDay, aroundMs+oneDay, aroundMs, 20)
+			if err != nil {
+				slog.Warn("upstream user chat search failed", "nick", nick, "q", query, "err", err)
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+		}
 	} else if dateStr != "" {
 		t, parseErr := time.Parse("2006-01-02", dateStr)
 		if parseErr != nil {
@@ -915,8 +926,25 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		if len(msgs) == 0 && nick != "" {
+			wideStart := t.Add(-24 * time.Hour).UnixMilli()
+			wideEnd := t.Add(48 * time.Hour).UnixMilli()
+			msgs, err = s.chatSvc.SearchUserMessages(r.Context(), nick, query, wideStart, wideEnd, midMs, 20)
+			if err != nil {
+				slog.Warn("upstream user chat search failed", "nick", nick, "q", query, "date", dateStr, "err", err)
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+		}
+	} else if nick != "" {
+		msgs, err = s.chatSvc.SearchUserMessages(r.Context(), nick, query, 0, 0, 0, 20)
+		if err != nil {
+			slog.Warn("upstream user chat search failed", "nick", nick, "q", query, "err", err)
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
 	} else {
-		writeErr(w, http.StatusBadRequest, "aroundMs or date is required")
+		writeErr(w, http.StatusBadRequest, "aroundMs, date, or nick is required")
 		return
 	}
 

@@ -160,6 +160,7 @@ export function ChatReplay({
   // Sync-by-message state
   const [syncQuery, setSyncQuery] = useState('');
   const [syncNick, setSyncNick] = useState('');
+  const [syncSearchHadNick, setSyncSearchHadNick] = useState(false);
   const [syncDelaySec, setSyncDelaySec] = useState(2);
   const [syncSearching, setSyncSearching] = useState(false);
   const [syncResults, setSyncResults] = useState<ChatMessage[] | null>(null);
@@ -686,12 +687,14 @@ export function ChatReplay({
     e.preventDefault();
     const q = syncQuery.trim();
     if (q.length < 2) return;
+    const nick = syncNick.trim();
     setSyncSearching(true);
     setSyncSearchError(null);
+    setSyncSearchHadNick(Boolean(nick));
     try {
       const res = await api.searchChat({
         q,
-        nick: syncNick.trim() || undefined,
+        nick: nick || undefined,
         aroundMs: playheadMs,
         date: playheadMs === undefined ? vodDate : undefined,
       });
@@ -1131,7 +1134,7 @@ export function ChatReplay({
                 type="text"
                 value={syncNick}
                 onChange={(e) => setSyncNick(e.target.value)}
-                placeholder="Username (optional)"
+                placeholder="Username (optional — searches full logs)"
                 className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-500"
               />
             </form>
@@ -1143,9 +1146,20 @@ export function ChatReplay({
             {syncResults !== null && (
               <div className="max-h-40 overflow-y-auto dgg-scroll space-y-1 pr-0.5">
                 {syncResults.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500 py-1">
-                    No matching message found near this time.
-                  </p>
+                  syncSearchHadNick ? (
+                    <p className="text-[11px] text-zinc-500 py-1">
+                      No matching message found for that user near this time. Try a shorter phrase or check the username.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5 py-1 text-[11px]">
+                      <p className="text-zinc-500">
+                        No matching message found in cached chat near this time.
+                      </p>
+                      <p className="text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded px-2 py-1 leading-snug">
+                        Tip: Add the chatter&apos;s <span className="font-semibold">username</span> above to search Polecat logs directly (works even for uncached chats).
+                      </p>
+                    </div>
+                  )
                 ) : (
                   syncResults.map((m) => {
                     const diffSec =

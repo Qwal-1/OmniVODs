@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -270,6 +271,153 @@ func (p *PolecatProvider) fetchPage(ctx context.Context, dayStr string, size, of
 		if len(msgs) > 1 {
 			p.recordHint(dayStr, offset+len(msgs)-1, msgs[len(msgs)-1].Date)
 		}
+	}
+	return msgs, nil
+}
+
+// SearchUserMessages queries Polecat's /api/stalksearch/:username/:keyword endpoint,
+// paging backwards from newest (up to 3 pages of 100) and filtering to [startMs, endMs]
+// when bounds are non-zero.
+func (p *PolecatProvider) SearchUserMessages(ctx context.Context, nick, query string, startMs, endMs, aroundMs int64, limit int) ([]db.ChatMessage, error) {
+	nick = strings.TrimSpace(nick)
+	query = strings.TrimSpace(query)
+	if nick == "" || len(query) < 2 {
+		return nil, nil
+	}
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+
+	const (
+		pageSize = 100
+		maxPages = 3
+	)
+
+	var matches []db.ChatMessage
+	seenIDs := make(map[int64]struct{})
+
+	for pageIdx := 0; pageIdx < maxPages; pageIdx++ {
+		page, err := p.fetchStalkSearchPage(ctx, nick, query, pageSize, pageIdx*pageSize)
+		if err != nil {
+			if len(matches) > 0 {
+				break
+			}
+			return nil, err
+		}
+		if len(page) == 0 {
+			break
+		}
+
+		// Polecat returns each page sorted oldest-first while paging backwards from newest.
+		for _, m := range page {
+			if startMs > 0 && m.Date < startMs {
+				continue
+			}
+			if endMs > 0 && m.Date > endMs {
+				continue
+			}
+			if _, dup := seenIDs[m.ID]; dup {
+				continue
+			}
+			seenIDs[m.ID] = struct{}{}
+			matches = append(matches, db.ChatMessage{
+				ID:          m.ID,
+				TimestampMs: m.Date,
+				Nick:        m.Nick,
+				Flairs:      m.Flairs,
+				Text:        m.Text,
+			})
+		}
+
+		if len(page) < pageSize {
+			break
+		}
+		if startMs > 0 && page[0].Date < startMs {
+			break
+		}
+		if len(matches) >= limit && (aroundMs <= 0 || page[0].Date < aroundMs) {
+			break
+		}
+	}
+
+	if aroundMs > 0 {
+		sort.Slice(matches, func(i, j int) bool {
+			di := matches[i].TimestampMs - aroundMs
+			if di < 0 {
+				di = -di
+			}
+			dj := matches[j].TimestampMs - aroundMs
+			if dj < 0 {
+				dj = -dj
+			}
+			if di != dj {
+				return di < dj
+			}
+			return matches[i].TimestampMs < matches[j].TimestampMs
+		})
+	} else {
+		sort.Slice(matches, func(i, j int) bool {
+			return matches[i].TimestampMs > matches[j].TimestampMs
+		})
+	}
+
+	if len(matches) > limit {
+		matches = matches[:limit]
+	}
+	return matches, nil
+}
+
+func (p *PolecatProvider) fetchStalkSearchPage(ctx context.Context, nick, query string, size, offset int) ([]polecatMsg, error) {
+	if err := p.checkCooldown(); err != nil {
+		return nil, err
+	}
+	p.waitRateLimit(ctx)
+
+	endpoint := fmt.Sprintf("%s/stalksearch/%s/%s", p.baseURL, url.PathEscape(nick), url.PathEscape(query))
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	q := u.Query()
+	q.Set("size", strconv.Itoa(size))
+	if offset > 0 {
+		q.Set("offset", strconv.Itoa(offset))
+	}
+	u.RawQuery = q.Encode()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "omnivods/1.0")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := p.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("polecat stalksearch request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, nil
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		waitSec := 30
+		if ra := strings.TrimSpace(resp.Header.Get("Retry-After")); ra != "" {
+			if n, err := strconv.Atoi(ra); err == nil && n > 0 && n <= 900 {
+				waitSec = n
+			}
+		}
+		p.setCooldown(time.Duration(waitSec) * time.Second)
+		return nil, fmt.Errorf("polecat rate limited (429), cooling down for %ds", waitSec)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("polecat stalksearch returned status %d", resp.StatusCode)
+	}
+
+	var msgs []polecatMsg
+	if err := json.NewDecoder(resp.Body).Decode(&msgs); err != nil {
+		return nil, fmt.Errorf("decode polecat stalksearch response: %w", err)
 	}
 	return msgs, nil
 }

@@ -16,6 +16,12 @@ type Provider interface {
 	FetchRange(ctx context.Context, startMs, endMs int64) ([]db.ChatMessage, error)
 }
 
+// SearchProvider is an optional interface a chat Provider may implement to search
+// a specific user's messages directly via upstream API when local cache has no hits.
+type SearchProvider interface {
+	SearchUserMessages(ctx context.Context, nick, query string, startMs, endMs, aroundMs int64, limit int) ([]db.ChatMessage, error)
+}
+
 func NewProvider(name, polecatBaseURL string) (Provider, error) {
 	switch name {
 	case "", "polecat":

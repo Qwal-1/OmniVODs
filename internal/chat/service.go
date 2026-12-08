@@ -87,6 +87,14 @@ func (s *Service) SearchMessages(ctx context.Context, startMs, endMs int64, quer
 	return s.store.SearchChatMessages(ctx, startMs, endMs, query, nick, aroundMs, limit)
 }
 
+func (s *Service) SearchUserMessages(ctx context.Context, nick, query string, startMs, endMs, aroundMs int64, limit int) ([]db.ChatMessage, error) {
+	sp, ok := s.provider.(SearchProvider)
+	if !ok {
+		return nil, nil
+	}
+	return sp.SearchUserMessages(ctx, nick, query, startMs, endMs, aroundMs, limit)
+}
+
 func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) error {
 	key := fmt.Sprintf("%s:1h:%d", s.provider.Name(), bStart)
 
