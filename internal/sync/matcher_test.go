@@ -312,6 +312,9 @@ func (m *syncMemStore) ListVODs(ctx context.Context, params db.ListVODsParams) (
 func (m *syncMemStore) GetVODDetail(ctx context.Context, id string, userID string) (*db.VODDetail, error) {
 	return nil, db.ErrNotFound
 }
+func (m *syncMemStore) GetVODChapters(ctx context.Context, vodID string) ([]db.Chapter, error) {
+	return nil, nil
+}
 func (m *syncMemStore) UpdateVODSync(ctx context.Context, id string, override db.SyncOverride) (*db.VODDetail, error) {
 	return nil, nil
 }

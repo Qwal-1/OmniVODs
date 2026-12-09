@@ -39,6 +39,7 @@ type Store interface {
 
 	ListVODs(ctx context.Context, params ListVODsParams) ([]VODListItem, int, error)
 	GetVODDetail(ctx context.Context, id string, userID string) (*VODDetail, error)
+	GetVODChapters(ctx context.Context, vodID string) ([]Chapter, error)
 	UpdateVODSync(ctx context.Context, id string, override SyncOverride) (*VODDetail, error)
 	UpdateUserVODSync(ctx context.Context, userID, vodID string, override SyncOverride) (*VODDetail, error)
 	UpdateUserVODProgress(ctx context.Context, userID, vodID string, watchedSec int) error
@@ -953,6 +954,32 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 		LinkedKick:      linkedKick,
 		IsLive:          isLive,
 	}, nil
+}
+
+func (s *PostgresStore) GetVODChapters(ctx context.Context, vodID string) ([]Chapter, error) {
+	chRows, err := s.pool.Query(ctx, `
+		SELECT id, vod_id, start_sec, length_label, subject, topic, position
+		FROM chapters
+		WHERE vod_id = $1
+		ORDER BY position ASC
+	`, vodID)
+	if err != nil {
+		return nil, err
+	}
+	defer chRows.Close()
+
+	chapters := []Chapter{}
+	for chRows.Next() {
+		var c Chapter
+		if err := chRows.Scan(&c.ID, &c.VODID, &c.StartSec, &c.LengthLabel, &c.Subject, &c.Topic, &c.Position); err != nil {
+			return nil, err
+		}
+		chapters = append(chapters, c)
+	}
+	if err := chRows.Err(); err != nil {
+		return nil, err
+	}
+	return chapters, nil
 }
 
 func (s *PostgresStore) UpdateVODSync(ctx context.Context, id string, override SyncOverride) (*VODDetail, error) {

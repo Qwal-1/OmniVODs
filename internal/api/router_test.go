@@ -131,6 +131,9 @@ func (m *memStore) GetVODDetail(ctx context.Context, id string, userID string) (
 		Chapters:        m.chapters[id],
 	}, nil
 }
+func (m *memStore) GetVODChapters(ctx context.Context, vodID string) ([]db.Chapter, error) {
+	return m.chapters[vodID], nil
+}
 func (m *memStore) UpdateVODSync(ctx context.Context, id string, override db.SyncOverride) (*db.VODDetail, error) {
 	v, ok := m.vods[id]
 	if !ok {

@@ -156,6 +156,7 @@ func NewRouter(
 			g.Use(applyRL(readRL))
 			g.Get("/vods", s.handleListVODs)
 			g.Get("/vods/{id}", s.handleGetVOD)
+			g.Get("/vods/{id}/chapters", s.handleGetVODChapters)
 			g.Get("/dgg/emotes", s.handleEmotes)
 			g.Get("/dgg/flairs", s.handleFlairs)
 
@@ -261,12 +262,14 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
-	if v, ok := raw["ignoredUsers"]; ok {
-		if str, ok := v.(string); ok {
-			if len(str) > 1000 {
-				str = str[:1000]
+	for _, k := range []string{"ignoredUsers", "ignoredKeywords"} {
+		if v, ok := raw[k]; ok {
+			if str, ok := v.(string); ok {
+				if len(str) > 1000 {
+					str = str[:1000]
+				}
+				clean[k] = str
 			}
-			clean["ignoredUsers"] = str
 		}
 	}
 	if v, ok := raw["maxLines"]; ok {
@@ -516,6 +519,24 @@ func (s *Server) handleGetVOD(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, detail)
+}
+
+func (s *Server) handleGetVODChapters(w http.ResponseWriter, r *http.Request) {
+	rawID := chi.URLParam(r, "id")
+	id, err := url.PathUnescape(rawID)
+	if err != nil {
+		id = rawID
+	}
+	chapters, err := s.store.GetVODChapters(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if chapters == nil {
+		chapters = []db.Chapter{}
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, map[string]any{"chapters": chapters})
 }
 
 type syncUpdateRequest struct {

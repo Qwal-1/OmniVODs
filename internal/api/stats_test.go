@@ -24,8 +24,9 @@ func TestTrafficTrackerUniqueVODViewers(t *testing.T) {
 	// Refresh-only request from a third IP should not queue a VOD view.
 	tr.Record("9.9.9.9", "/api/vods/yt:abc123", "refresh=1")
 
-	// Progress update should not queue a VOD view.
+	// Progress update and frontpage chapter preview should not queue a VOD view.
 	tr.Record("10.0.0.1", "/api/vods/yt:abc123/progress", "")
+	tr.Record("10.0.0.2", "/api/vods/yt:abc123/chapters", "")
 
 	delta := tr.takeDelta()
 	if len(delta.VODViewers) != 2 {
