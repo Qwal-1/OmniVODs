@@ -63,3 +63,57 @@ func TestParseInnerTubePlayerLive(t *testing.T) {
 		t.Fatalf("expected nil for non-live video, got %+v", got)
 	}
 }
+
+func TestParseInnerTubeBrowseLive(t *testing.T) {
+	browseJSON := []byte(`{
+		"contents": {
+			"twoColumnBrowseResultsRenderer": {
+				"tabs": [{
+					"tabRenderer": {
+						"content": {
+							"richGridRenderer": {
+								"contents": [{
+									"richItemRenderer": {
+										"content": {
+											"lockupViewModel": {
+												"contentId": "Y7ZsYPXlxpo",
+												"metadata": {
+													"lockupMetadataViewModel": {
+														"title": {"content": "The Arsenal of Liberalism: Livestream at FoFCon 2026"}
+													}
+												},
+												"contentImage": {
+													"thumbnailViewModel": {
+														"overlays": [{
+															"thumbnailBottomOverlayViewModel": {
+																"badges": [{
+																	"thumbnailBadgeViewModel": {
+																		"text": "LIVE",
+																		"badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"
+																	}
+																}]
+															}
+														}]
+													}
+												}
+											}
+										}
+									}
+								}]
+							}
+						}
+					}
+				}]
+			}
+		}
+	}`)
+	info := parseInnerTubeBrowseLive(browseJSON)
+	if info == nil || info.VideoID != "Y7ZsYPXlxpo" || info.Title != "The Arsenal of Liberalism: Livestream at FoFCon 2026" {
+		t.Fatalf("unexpected browse live info: %+v", info)
+	}
+
+	offlineJSON := []byte(`{"contents":{"richItemRenderer":{"content":{"lockupViewModel":{"contentId":"FAkysQx4p8A","contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"4:12:00","badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT"}}]}}]}}}}}}}`)
+	if got := parseInnerTubeBrowseLive(offlineJSON); got != nil {
+		t.Fatalf("expected nil when no LIVE badge, got %+v", got)
+	}
+}
