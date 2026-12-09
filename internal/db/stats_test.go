@@ -161,4 +161,49 @@ func TestUniqueVODViewsAndMergePostgres(t *testing.T) {
 	if got := getViews(liveYTID); got != 0 {
 		t.Fatalf("superseded live yt views = %d, want 0", got)
 	}
+
+	adminStats, err := store.GetAdminStats(ctx)
+	if err != nil {
+		t.Fatalf("GetAdminStats: %v", err)
+	}
+	if len(adminStats.StorageBreakdown) == 0 {
+		t.Fatalf("expected non-empty StorageBreakdown")
+	}
+	var sumBytes int64
+	for _, cat := range adminStats.StorageBreakdown {
+		sumBytes += cat.TotalBytes
+	}
+	if sumBytes < adminStats.DBSizeBytes {
+		t.Fatalf("sum of storage breakdown (%d) < dbSizeBytes (%d)", sumBytes, adminStats.DBSizeBytes)
+	}
+}
+
+func TestBuildStorageBreakdown(t *testing.T) {
+	tables := []StorageTableStat{
+		{Name: "chat_messages", Rows: 10000, TotalBytes: 5_000_000, TableBytes: 3_500_000, IndexBytes: 1_500_000},
+		{Name: "chat_cache_windows", Rows: 40, TotalBytes: 32_768, TableBytes: 16_384, IndexBytes: 16_384},
+		{Name: "chapters", Rows: 500, TotalBytes: 600_000, TableBytes: 200_000, IndexBytes: 400_000},
+		{Name: "users", Rows: 120, TotalBytes: 98_304, TableBytes: 49_152, IndexBytes: 49_152},
+		{Name: "sessions", Rows: 80, TotalBytes: 65_536, TableBytes: 32_768, IndexBytes: 32_768},
+		{Name: "site_meta", Rows: 2, TotalBytes: 16_384, TableBytes: 8_192, IndexBytes: 8_192},
+	}
+
+	// dbSizeBytes is larger than sum of public tables -> overhead goes into "other"
+	got := buildStorageBreakdown(tables, 7_000_000)
+	if len(got) != 4 {
+		t.Fatalf("len(categories) = %d, want 4", len(got))
+	}
+	if got[0].Key != "chat" || got[0].TotalBytes != 5_032_768 || got[0].Rows != 10040 || len(got[0].Tables) != 2 {
+		t.Fatalf("unexpected top category: %+v", got[0])
+	}
+	if got[1].Key != "other" {
+		t.Fatalf("expected 'other' (with overhead) second, got %+v", got[1])
+	}
+	var sum int64
+	for _, c := range got {
+		sum += c.TotalBytes
+	}
+	if sum != 7_000_000 {
+		t.Fatalf("sum = %d, want 7000000", sum)
+	}
 }

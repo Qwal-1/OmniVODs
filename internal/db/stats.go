@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -72,34 +73,54 @@ type TrafficDelta struct {
 	VisitorHashes  map[int64]bool // ip_hash -> watched
 }
 
+type StorageTableStat struct {
+	Name       string `json:"name"`
+	Label      string `json:"label"`
+	Rows       int64  `json:"rows"`
+	TotalBytes int64  `json:"totalBytes"`
+	TableBytes int64  `json:"tableBytes"`
+	IndexBytes int64  `json:"indexBytes"`
+}
+
+type StorageCategoryStat struct {
+	Key        string             `json:"key"`
+	Label      string             `json:"label"`
+	TotalBytes int64              `json:"totalBytes"`
+	TableBytes int64              `json:"tableBytes"`
+	IndexBytes int64              `json:"indexBytes"`
+	Rows       int64              `json:"rows"`
+	Tables     []StorageTableStat `json:"tables,omitempty"`
+}
+
 type AdminDBStats struct {
-	TotalUsers         int                 `json:"totalUsers"`
-	NewUsers24h        int                 `json:"newUsers24h"`
-	NewUsers7d         int                 `json:"newUsers7d"`
-	NewUsers30d        int                 `json:"newUsers30d"`
-	ActiveSessions15m  int                 `json:"activeSessions15m"`
-	ActiveSessions24h  int                 `json:"activeSessions24h"`
-	ActiveSessions7d   int                 `json:"activeSessions7d"`
-	ActiveSessions30d  int                 `json:"activeSessions30d"`
-	OAuthByProvider    map[string]int      `json:"oauthByProvider"`
-	WatchedUsers24h    int                 `json:"watchedUsers24h"`
-	WatchedUsers7d     int                 `json:"watchedUsers7d"`
-	WatchedUsers30d    int                 `json:"watchedUsers30d"`
-	TotalWatchRecords  int                 `json:"totalWatchRecords"`
-	TotalHoursWatched  float64             `json:"totalHoursWatched"`
-	TopVODs7d          []TopVODStat        `json:"topVods7d"`
-	TopVODsAllTime     []TopVODStat        `json:"topVodsAllTime"`
-	AllTimeTraffic     AllTimeTrafficStats `json:"allTimeTraffic"`
-	DailyStats         []DailyStat         `json:"dailyStats"`
-	TotalVODs          int                 `json:"totalVods"`
-	YouTubeVODs        int                 `json:"youtubeVods"`
-	KickVODs           int                 `json:"kickVods"`
-	VODsWithChapters   int                 `json:"vodsWithChapters"`
-	TotalLibraryHours  float64             `json:"totalLibraryHours"`
-	TotalChapters      int                 `json:"totalChapters"`
-	CachedChatMessages int                 `json:"cachedChatMessages"`
-	DBSizeBytes        int64               `json:"dbSizeBytes"`
-	ChatTableSizeBytes int64               `json:"chatTableSizeBytes"`
+	TotalUsers         int                   `json:"totalUsers"`
+	NewUsers24h        int                   `json:"newUsers24h"`
+	NewUsers7d         int                   `json:"newUsers7d"`
+	NewUsers30d        int                   `json:"newUsers30d"`
+	ActiveSessions15m  int                   `json:"activeSessions15m"`
+	ActiveSessions24h  int                   `json:"activeSessions24h"`
+	ActiveSessions7d   int                   `json:"activeSessions7d"`
+	ActiveSessions30d  int                   `json:"activeSessions30d"`
+	OAuthByProvider    map[string]int        `json:"oauthByProvider"`
+	WatchedUsers24h    int                   `json:"watchedUsers24h"`
+	WatchedUsers7d     int                   `json:"watchedUsers7d"`
+	WatchedUsers30d    int                   `json:"watchedUsers30d"`
+	TotalWatchRecords  int                   `json:"totalWatchRecords"`
+	TotalHoursWatched  float64               `json:"totalHoursWatched"`
+	TopVODs7d          []TopVODStat          `json:"topVods7d"`
+	TopVODsAllTime     []TopVODStat          `json:"topVodsAllTime"`
+	AllTimeTraffic     AllTimeTrafficStats   `json:"allTimeTraffic"`
+	DailyStats         []DailyStat           `json:"dailyStats"`
+	TotalVODs          int                   `json:"totalVods"`
+	YouTubeVODs        int                   `json:"youtubeVods"`
+	KickVODs           int                   `json:"kickVods"`
+	VODsWithChapters   int                   `json:"vodsWithChapters"`
+	TotalLibraryHours  float64               `json:"totalLibraryHours"`
+	TotalChapters      int                   `json:"totalChapters"`
+	CachedChatMessages int                   `json:"cachedChatMessages"`
+	DBSizeBytes        int64                 `json:"dbSizeBytes"`
+	ChatTableSizeBytes int64                 `json:"chatTableSizeBytes"`
+	StorageBreakdown   []StorageCategoryStat `json:"storageBreakdown"`
 }
 
 func (s *PostgresStore) GetOrCreateVisitorSalt(ctx context.Context) ([]byte, error) {
@@ -264,10 +285,11 @@ func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) e
 
 func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error) {
 	out := AdminDBStats{
-		OAuthByProvider: map[string]int{},
-		TopVODs7d:       []TopVODStat{},
-		TopVODsAllTime:  []TopVODStat{},
-		DailyStats:      []DailyStat{},
+		OAuthByProvider:  map[string]int{},
+		TopVODs7d:        []TopVODStat{},
+		TopVODsAllTime:   []TopVODStat{},
+		DailyStats:       []DailyStat{},
+		StorageBreakdown: []StorageCategoryStat{},
 	}
 
 	var totalWatchedSec int64
@@ -516,5 +538,129 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 		return out, err
 	}
 
+	// Detailed per-table storage breakdown grouped by logical category.
+	storageRows, err := s.pool.Query(ctx, `
+		SELECT
+			relname,
+			COALESCE(n_live_tup, 0),
+			pg_total_relation_size(relid),
+			pg_table_size(relid),
+			pg_indexes_size(relid)
+		FROM pg_stat_user_tables
+		WHERE schemaname = 'public'
+		ORDER BY pg_total_relation_size(relid) DESC, relname ASC
+	`)
+	if err != nil {
+		return out, err
+	}
+	defer storageRows.Close()
+	var rawTables []StorageTableStat
+	for storageRows.Next() {
+		var tbl StorageTableStat
+		if err := storageRows.Scan(&tbl.Name, &tbl.Rows, &tbl.TotalBytes, &tbl.TableBytes, &tbl.IndexBytes); err != nil {
+			return out, err
+		}
+		rawTables = append(rawTables, tbl)
+	}
+	if err := storageRows.Err(); err != nil {
+		return out, err
+	}
+	out.StorageBreakdown = buildStorageBreakdown(rawTables, out.DBSizeBytes)
+
 	return out, nil
+}
+
+type storageTableMeta struct {
+	categoryKey   string
+	categoryLabel string
+	tableLabel    string
+}
+
+var storageTableCatalog = map[string]storageTableMeta{
+	"chat_messages":      {categoryKey: "chat", categoryLabel: "Chat Cache", tableLabel: "Cached chat messages"},
+	"chat_cache_windows": {categoryKey: "chat", categoryLabel: "Chat Cache", tableLabel: "Chat cache windows"},
+	"chapters":           {categoryKey: "chapters", categoryLabel: "Chapter Cache", tableLabel: "Chapters & search indexes"},
+	"vods":               {categoryKey: "vods", categoryLabel: "VOD Library", tableLabel: "VOD metadata & search indexes"},
+	"kick_vods":          {categoryKey: "vods", categoryLabel: "VOD Library", tableLabel: "Kick VOD cache"},
+	"users":              {categoryKey: "users", categoryLabel: "Users & Settings", tableLabel: "Accounts & preferences"},
+	"oauth_accounts":     {categoryKey: "users", categoryLabel: "Users & Settings", tableLabel: "Linked OAuth logins"},
+	"sessions":           {categoryKey: "users", categoryLabel: "Users & Settings", tableLabel: "Login sessions"},
+	"user_vod_progress":  {categoryKey: "watch_history", categoryLabel: "Watch History & Sync", tableLabel: "Watch progress"},
+	"user_vod_sync":      {categoryKey: "watch_history", categoryLabel: "Watch History & Sync", tableLabel: "Custom chat sync offsets"},
+	"vod_viewers":        {categoryKey: "analytics", categoryLabel: "Analytics & Traffic", tableLabel: "Unique VOD viewer hashes"},
+	"visitor_seen":       {categoryKey: "analytics", categoryLabel: "Analytics & Traffic", tableLabel: "Unique visitor hashes"},
+	"vod_stats":          {categoryKey: "analytics", categoryLabel: "Analytics & Traffic", tableLabel: "Per-VOD view counts"},
+	"daily_stats":        {categoryKey: "analytics", categoryLabel: "Analytics & Traffic", tableLabel: "Daily traffic aggregates"},
+	"concurrent_peaks":   {categoryKey: "analytics", categoryLabel: "Analytics & Traffic", tableLabel: "Hourly peak viewers"},
+	"site_meta":          {categoryKey: "other", categoryLabel: "System & Overhead", tableLabel: "Site metadata"},
+}
+
+func buildStorageBreakdown(rawTables []StorageTableStat, dbSizeBytes int64) []StorageCategoryStat {
+	byKey := map[string]*StorageCategoryStat{}
+	var trackedBytes int64
+
+	for _, tbl := range rawTables {
+		meta, ok := storageTableCatalog[tbl.Name]
+		if !ok {
+			meta = storageTableMeta{
+				categoryKey:   "other",
+				categoryLabel: "System & Overhead",
+				tableLabel:    tbl.Name,
+			}
+		}
+		tbl.Label = meta.tableLabel
+		trackedBytes += tbl.TotalBytes
+
+		cat, exists := byKey[meta.categoryKey]
+		if !exists {
+			cat = &StorageCategoryStat{
+				Key:   meta.categoryKey,
+				Label: meta.categoryLabel,
+			}
+			byKey[meta.categoryKey] = cat
+		}
+		cat.TotalBytes += tbl.TotalBytes
+		cat.TableBytes += tbl.TableBytes
+		cat.IndexBytes += tbl.IndexBytes
+		cat.Rows += tbl.Rows
+		cat.Tables = append(cat.Tables, tbl)
+	}
+
+	if overhead := dbSizeBytes - trackedBytes; overhead > 0 {
+		cat, exists := byKey["other"]
+		if !exists {
+			cat = &StorageCategoryStat{
+				Key:   "other",
+				Label: "System & Overhead",
+			}
+			byKey["other"] = cat
+		}
+		cat.TotalBytes += overhead
+		cat.TableBytes += overhead
+		cat.Tables = append(cat.Tables, StorageTableStat{
+			Name:       "pg_catalog",
+			Label:      "Postgres catalogs & overhead",
+			TotalBytes: overhead,
+			TableBytes: overhead,
+		})
+	}
+
+	out := make([]StorageCategoryStat, 0, len(byKey))
+	for _, cat := range byKey {
+		sort.Slice(cat.Tables, func(i, j int) bool {
+			if cat.Tables[i].TotalBytes != cat.Tables[j].TotalBytes {
+				return cat.Tables[i].TotalBytes > cat.Tables[j].TotalBytes
+			}
+			return cat.Tables[i].Name < cat.Tables[j].Name
+		})
+		out = append(out, *cat)
+	}
+
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].TotalBytes != out[j].TotalBytes {
+			return out[i].TotalBytes > out[j].TotalBytes
+		}
+		return out[i].Label < out[j].Label
+	})
+	return out
 }

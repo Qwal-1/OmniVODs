@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, BarChart3, Clock, Database, Eye, Flame, RefreshCw, TrendingUp, Users, X } from 'lucide-react';
+import { Activity, BarChart3, ChevronDown, ChevronRight, Clock, Database, Eye, Flame, HardDrive, RefreshCw, TrendingUp, Users, X } from 'lucide-react';
 import { api, type AdminStatsResponse } from '../api/client';
 import { buildVodPathFromId } from '../lib/customVodUrl';
 
@@ -142,7 +142,55 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-5 text-xs">
           {loading && !data ? (
-            <div className="py-12 text-center text-zinc-500">Loading stats...</div>
+            <div className="space-y-5" aria-busy="true" aria-label="Loading stats">
+              {/* Live Traffic cards skeleton */}
+              <div className="space-y-2">
+                <div className="h-3.5 w-40 rounded skeleton-shimmer" />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="rounded-lg border border-zinc-200 dark:border-zinc-800/80 p-3 space-y-2">
+                      <div className="h-3 w-16 rounded skeleton-shimmer" />
+                      <div className="h-6 w-12 rounded skeleton-shimmer" />
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="rounded-lg border border-zinc-200 dark:border-zinc-800/80 p-3 space-y-2">
+                      <div className="h-3 w-24 rounded skeleton-shimmer" />
+                      <div className="h-6 w-10 rounded skeleton-shimmer" />
+                      <div className="h-2.5 w-20 rounded skeleton-shimmer" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Overall Usage + Graph skeleton */}
+              <div className="space-y-2.5">
+                <div className="h-3.5 w-52 rounded skeleton-shimmer" />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="rounded-lg border border-zinc-200 dark:border-zinc-800/80 p-3 space-y-2">
+                      <div className="h-3 w-20 rounded skeleton-shimmer" />
+                      <div className="h-6 w-14 rounded skeleton-shimmer" />
+                      <div className="h-2.5 w-24 rounded skeleton-shimmer" />
+                    </div>
+                  ))}
+                </div>
+                <div className="h-36 w-full rounded-lg skeleton-shimmer" />
+              </div>
+
+              {/* Storage Breakdown skeleton */}
+              <div className="space-y-2">
+                <div className="h-3.5 w-32 rounded skeleton-shimmer" />
+                <div className="h-2.5 w-full rounded-full skeleton-shimmer" />
+                <div className="space-y-1.5">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="h-8 w-full rounded-md skeleton-shimmer" />
+                  ))}
+                </div>
+              </div>
+            </div>
           ) : error && !data ? (
             <div className="py-8 text-center text-red-500">{error}</div>
           ) : data ? (
@@ -388,7 +436,7 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
               </div>
 
               {/* Library & Storage */}
-              <section className="space-y-2">
+              <section className="space-y-2.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   <Database className="w-3.5 h-3.5 text-zinc-500" />
                   Library &amp; Storage
@@ -415,6 +463,12 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
                     sub={`chat: ${formatBytes(data.db.chatTableSizeBytes)}`}
                   />
                 </div>
+                {data.db.storageBreakdown && data.db.storageBreakdown.length > 0 && (
+                  <StorageBreakdownPanel
+                    categories={data.db.storageBreakdown}
+                    totalBytes={data.db.dbSizeBytes}
+                  />
+                )}
               </section>
             </>
           ) : null}
@@ -432,6 +486,185 @@ function StatCard({ label, value, sub, accent }: { label: string; value: string;
         {value}
       </div>
       {sub && <div className="text-[10px] text-zinc-500 mt-0.5 truncate">{sub}</div>}
+    </div>
+  );
+}
+
+const STORAGE_CATEGORY_COLOR: Record<string, string> = {
+  chat: 'bg-emerald-500',
+  chapters: 'bg-amber-500',
+  vods: 'bg-violet-500',
+  users: 'bg-sky-500',
+  watch_history: 'bg-rose-500',
+  analytics: 'bg-indigo-500',
+  other: 'bg-zinc-400 dark:bg-zinc-600',
+};
+
+function formatPct(part: number, total: number): string {
+  if (!total || total <= 0 || !part || part <= 0) return '0%';
+  const pct = (part / total) * 100;
+  if (pct < 0.1) return '<0.1%';
+  if (pct < 10) return `${pct.toFixed(1)}%`;
+  return `${Math.round(pct)}%`;
+}
+
+function StorageBreakdownPanel({
+  categories,
+  totalBytes,
+}: {
+  categories: NonNullable<AdminStatsResponse['db']['storageBreakdown']>;
+  totalBytes: number;
+}) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const denom = Math.max(
+    totalBytes,
+    categories.reduce((sum, c) => sum + c.totalBytes, 0),
+    1
+  );
+
+  const expandableKeys = categories.filter((c) => (c.tables?.length ?? 0) > 0).map((c) => c.key);
+  const allExpanded = expandableKeys.length > 0 && expandableKeys.every((k) => expanded[k]);
+
+  const toggleAll = () => {
+    if (allExpanded) {
+      setExpanded({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const k of expandableKeys) next[k] = true;
+      setExpanded(next);
+    }
+  };
+
+  const toggleCategory = (key: string) => {
+    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  return (
+    <div className="rounded-lg border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/70 dark:bg-zinc-900/40 p-3 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-700 dark:text-zinc-300">
+          <HardDrive className="w-3.5 h-3.5 text-zinc-500" />
+          <span>Storage Breakdown</span>
+          <span className="font-mono text-zinc-500">({formatBytes(totalBytes)})</span>
+        </div>
+        {expandableKeys.length > 0 && (
+          <button
+            type="button"
+            onClick={toggleAll}
+            className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
+          >
+            {allExpanded ? 'Collapse all' : 'Expand all'}
+          </button>
+        )}
+      </div>
+
+      {/* Stacked proportion bar */}
+      <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-zinc-200 dark:bg-zinc-800">
+        {categories.map((cat) => {
+          if (cat.totalBytes <= 0) return null;
+          const pct = (cat.totalBytes / denom) * 100;
+          const color = STORAGE_CATEGORY_COLOR[cat.key] ?? STORAGE_CATEGORY_COLOR.other;
+          return (
+            <div
+              key={cat.key}
+              className={`${color} h-full transition-all`}
+              style={{ width: `${Math.max(pct, 0.5)}%` }}
+              title={`${cat.label}: ${formatBytes(cat.totalBytes)} (${formatPct(cat.totalBytes, denom)})`}
+            />
+          );
+        })}
+      </div>
+
+      {/* Category rows */}
+      <div className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80 rounded-md border border-zinc-200/80 dark:border-zinc-800/80 bg-white/70 dark:bg-zinc-950/40 overflow-hidden">
+        {categories.map((cat) => {
+          const color = STORAGE_CATEGORY_COLOR[cat.key] ?? STORAGE_CATEGORY_COLOR.other;
+          const tables = cat.tables ?? [];
+          const hasTables = tables.length > 0;
+          const isOpen = !!expanded[cat.key];
+          return (
+            <div key={cat.key}>
+              <button
+                type="button"
+                onClick={() => hasTables && toggleCategory(cat.key)}
+                disabled={!hasTables}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors ${
+                  hasTables
+                    ? 'hover:bg-zinc-100/80 dark:hover:bg-zinc-800/50 cursor-pointer'
+                    : 'cursor-default'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className={`w-2.5 h-2.5 rounded-sm shrink-0 ${color}`} />
+                  {hasTables &&
+                    (isOpen ? (
+                      <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                    ))}
+                  <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                    {cat.label}
+                  </span>
+                  {cat.rows > 0 && (
+                    <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+                      {formatNum(cat.rows)} rows
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0 font-mono text-[11px]">
+                  {cat.indexBytes > 0 && (
+                    <span className="hidden sm:inline text-[10px] text-zinc-400 dark:text-zinc-500">
+                      data {formatBytes(cat.tableBytes)} · idx {formatBytes(cat.indexBytes)}
+                    </span>
+                  )}
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 w-16 text-right">
+                    {formatBytes(cat.totalBytes)}
+                  </span>
+                  <span className="text-zinc-500 w-10 text-right">
+                    {formatPct(cat.totalBytes, denom)}
+                  </span>
+                </div>
+              </button>
+
+              {isOpen && hasTables && (
+                <div className="bg-zinc-50/90 dark:bg-zinc-900/60 border-t border-zinc-200/70 dark:border-zinc-800/70 divide-y divide-zinc-200/50 dark:divide-zinc-800/50">
+                  {tables.map((tbl) => (
+                    <div
+                      key={tbl.name}
+                      className="flex items-center justify-between gap-2 pl-8 pr-2.5 py-1.5 text-[11px]"
+                    >
+                      <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                        <span className="text-zinc-700 dark:text-zinc-300 truncate">{tbl.label}</span>
+                        <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500">
+                          {tbl.name}
+                        </span>
+                        {tbl.rows > 0 && (
+                          <span className="text-[10px] font-mono text-zinc-500">
+                            · {formatNum(tbl.rows)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2.5 shrink-0 font-mono text-[10px]">
+                        {tbl.indexBytes > 0 && (
+                          <span className="hidden sm:inline text-zinc-400 dark:text-zinc-500">
+                            data {formatBytes(tbl.tableBytes)} · idx {formatBytes(tbl.indexBytes)}
+                          </span>
+                        )}
+                        <span className="text-zinc-800 dark:text-zinc-200 w-16 text-right">
+                          {formatBytes(tbl.totalBytes)}
+                        </span>
+                        <span className="text-zinc-500 w-10 text-right">
+                          {formatPct(tbl.totalBytes, denom)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

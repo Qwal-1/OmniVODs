@@ -65,6 +65,7 @@ export interface UserPreferences {
   hideNsfw?: boolean;
   hideNsfl?: boolean;
   ignoredUsers?: string;
+  ignoredKeywords?: string;
   harshIgnore?: boolean;
   maxLines?: number;
   chapterBarPos?: 'video' | 'sidebar';
@@ -169,6 +170,22 @@ export interface AdminStatsResponse {
     cachedChatMessages: number;
     dbSizeBytes: number;
     chatTableSizeBytes: number;
+    storageBreakdown?: {
+      key: string;
+      label: string;
+      totalBytes: number;
+      tableBytes: number;
+      indexBytes: number;
+      rows: number;
+      tables?: {
+        name: string;
+        label: string;
+        rows: number;
+        totalBytes: number;
+        tableBytes: number;
+        indexBytes: number;
+      }[];
+    }[];
   };
   generatedAt: string;
 }
@@ -306,6 +323,10 @@ export const api = {
   getVOD(id: string, opts?: { refresh?: boolean }) {
     const qs = opts?.refresh ? '?refresh=1' : '';
     return fetchJSON<VODDetail>(`/api/vods/${encodeURIComponent(id)}${qs}`);
+  },
+
+  getVODChapters(id: string) {
+    return fetchJSON<{ chapters: Chapter[] }>(`/api/vods/${encodeURIComponent(id)}/chapters`);
   },
 
   updateVODSync(
