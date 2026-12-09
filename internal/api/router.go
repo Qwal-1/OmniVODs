@@ -1080,7 +1080,7 @@ func (s *Server) handleTriggerSync(w http.ResponseWriter, r *http.Request) {
 	var warnings []string
 
 	switch target {
-	case "all", "sheets", "youtube", "kick":
+	case "all", "sheets", "youtube", "youtube_live", "kick":
 		if s.syncer == nil {
 			writeErr(w, http.StatusServiceUnavailable, "syncer not configured")
 			return
@@ -1127,7 +1127,7 @@ func (s *Server) handleTriggerSync(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	default:
-		writeErr(w, http.StatusBadRequest, "invalid sync target: use all, sheets, youtube, kick, assets, backfill_omnibased, backfill_lwod, or backfill_all")
+		writeErr(w, http.StatusBadRequest, "invalid sync target: use all, sheets, youtube, youtube_live, kick, assets, backfill_omnibased, backfill_lwod, or backfill_all")
 		return
 	}
 

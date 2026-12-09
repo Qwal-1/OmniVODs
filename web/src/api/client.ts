@@ -210,6 +210,7 @@ export type SyncTarget =
   | 'all'
   | 'sheets'
   | 'youtube'
+  | 'youtube_live'
   | 'kick'
   | 'assets'
   | 'backfill_omnibased'

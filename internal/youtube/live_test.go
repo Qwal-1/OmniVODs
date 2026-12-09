@@ -44,3 +44,22 @@ func TestParseLiveStreamHTML(t *testing.T) {
 		t.Fatalf("expected nil for offline channel page, got %+v", got)
 	}
 }
+
+func TestParseInnerTubePlayerLive(t *testing.T) {
+	liveJSON := []byte(`{
+		"videoDetails": {"videoId": "Y7ZsYPXlxpo", "title": "Live Stream Title", "isLive": true},
+		"microformat": {"playerMicroformatRenderer": {"liveBroadcastDetails": {"isLiveNow": true, "startTimestamp": "2026-12-09T15:40:32+00:00"}}}
+	}`)
+	info := parseInnerTubePlayerLive(liveJSON, "Y7ZsYPXlxpo", "Fallback")
+	if info == nil || info.VideoID != "Y7ZsYPXlxpo" || info.Title != "Live Stream Title" || info.StartMs == nil {
+		t.Fatalf("unexpected live info: %+v", info)
+	}
+
+	vodJSON := []byte(`{
+		"videoDetails": {"videoId": "FAkysQx4p8A", "title": "Regular Upload", "isLive": false},
+		"microformat": {"playerMicroformatRenderer": {"liveBroadcastDetails": {"isLiveNow": false}}}
+	}`)
+	if got := parseInnerTubePlayerLive(vodJSON, "FAkysQx4p8A", ""); got != nil {
+		t.Fatalf("expected nil for non-live video, got %+v", got)
+	}
+}

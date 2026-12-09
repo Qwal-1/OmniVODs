@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, Bug, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, Play, RefreshCw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
+import { BarChart3, Bug, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, Play, Radio, RefreshCw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
 import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODDetail, type VODListItem } from '../api/client';
 import { AdminStatsModal } from '../components/AdminStatsModal';
 import { AuthMenu } from '../components/AuthMenu';
@@ -498,6 +498,10 @@ export function HomePage() {
         showSyncToast(`Synced ${res.stats.sheetsVods} sheet VODs`);
       } else if (target === 'youtube' && res.stats) {
         showSyncToast(`Synced ${res.stats.youtubeVods} YouTube VODs`);
+      } else if (target === 'youtube_live' && res.stats) {
+        showSyncToast(
+          res.stats.youtubeVods > 0 ? 'Synced active YouTube livestream' : 'No active YouTube livestream found'
+        );
       } else if (target === 'kick' && res.stats) {
         showSyncToast(`Synced ${res.stats.kickVods} Kick VODs`);
       } else if (res.stats) {
@@ -641,6 +645,7 @@ export function HomePage() {
                             closeMenu();
                             void handleSync('all');
                           }}
+                          title="Sync Kick (Live & VODs), YouTube (Live & OmniBased RSS), LWOD chapters, DGG emotes/flairs, and prune expired links"
                           className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
                         >
                           <RefreshCw className={`w-3.5 h-3.5 text-sky-600 dark:text-sky-400 ${syncingTarget ? 'animate-spin' : ''}`} />
@@ -653,10 +658,11 @@ export function HomePage() {
                             closeMenu();
                             void handleSync('sheets');
                           }}
+                          title="Fetch the latest LWOD Google Sheet chapters (current week & recent edits) and match them to VODs"
                           className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                         >
                           <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          Sync Google Sheets (Chapters)
+                          Sync LWOD Chapters
                         </button>
                         <button
                           type="button"
@@ -665,10 +671,24 @@ export function HomePage() {
                             closeMenu();
                             void handleSync('youtube');
                           }}
+                          title="Fetch recent @OmniBased YouTube RSS uploads and hand over finished live streams"
                           className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                         >
                           <YouTubeLogo className="w-4 h-3 shrink-0" />
-                          Sync YouTube VODs
+                          Sync YouTube VODs (OmniBased)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(syncingTarget)}
+                          onClick={() => {
+                            closeMenu();
+                            void handleSync('youtube_live');
+                          }}
+                          title="Check @destiny/live on YouTube for an active livestream and link it to Kick"
+                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                        >
+                          <Radio className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                          Sync YouTube Live (@destiny)
                         </button>
                         <button
                           type="button"
@@ -677,10 +697,11 @@ export function HomePage() {
                             closeMenu();
                             void handleSync('kick');
                           }}
+                          title="Fetch active Kick livestream and recent Kick VODs, match to YouTube VODs, and prune expired Kick mirrors"
                           className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                         >
                           <KickLogo className="w-3.5 h-3.5" />
-                          Sync Kick VODs
+                          Sync Kick (Live &amp; VODs)
                         </button>
                         <button
                           type="button"
@@ -689,6 +710,7 @@ export function HomePage() {
                             closeMenu();
                             void handleSync('assets');
                           }}
+                          title="Refresh cached DGG chat emotes and subscriber flairs"
                           className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                         >
                           <Smile className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
@@ -705,6 +727,7 @@ export function HomePage() {
                             closeMenu();
                             void handleSync('backfill_all');
                           }}
+                          title="Full historical import of all @OmniBased YouTube uploads and all LWOD archive sheets in the background"
                           className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
                         >
                           <Database className="w-3.5 h-3.5 text-violet-500 dark:text-violet-400 shrink-0" />
@@ -717,6 +740,7 @@ export function HomePage() {
                             closeMenu();
                             void handleSync('backfill_omnibased');
                           }}
+                          title="Paginate and import the entire @OmniBased YouTube upload history in the background"
                           className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                         >
                           <YouTubeLogo className="w-4 h-3 shrink-0" />
@@ -729,6 +753,7 @@ export function HomePage() {
                             closeMenu();
                             void handleSync('backfill_lwod');
                           }}
+                          title="Discover and import all historical LWOD Google Sheets chapters in the background"
                           className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                         >
                           <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />

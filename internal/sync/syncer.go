@@ -215,7 +215,7 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 
 	// 2b. Check main YouTube channel (/live) for an active livestream so live YouTube streams
 	// appear immediately and link with the live Kick stream even before LWOD logs them.
-	if (target == "all" || target == "youtube" || target == "kick" || target == "recent_sheets") && s.cfg.YouTubeLiveChannel != "" {
+	if (target == "all" || target == "youtube" || target == "youtube_live" || target == "kick" || target == "recent_sheets") && s.cfg.YouTubeLiveChannel != "" {
 		liveInfo, err := youtube.FetchChannelLiveStream(ctx, s.httpClient, s.cfg.YouTubeLiveChannel)
 		if err != nil {
 			slog.Warn("youtube live check failed", "channel", s.cfg.YouTubeLiveChannel, "err", err)
