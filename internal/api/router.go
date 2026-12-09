@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -61,17 +63,20 @@ type Server struct {
 	staticDir         string
 	publicBaseURL     string
 	allowedOrigin     string
-	trustProxyHeaders bool
+	trustProxyHeaders      bool
+	trustCloudflareHeaders bool
 	siteContact       string
 	siteContactURL    string
 	defaults          UIDefaults
 }
 
 type RouterOptions struct {
-	StaticDir         string
+	ShutdownCtx            context.Context
+	StaticDir              string
 	PublicBaseURL     string
 	AllowedOrigin     string
-	TrustProxyHeaders bool
+	TrustProxyHeaders      bool
+	TrustCloudflareHeaders bool
 	DisableRateLimit  bool
 	SiteContact       string
 	SiteContactURL    string
@@ -111,17 +116,18 @@ func NewRouter(
 		staticDir:         opts.StaticDir,
 		publicBaseURL:     strings.TrimRight(strings.TrimSpace(opts.PublicBaseURL), "/"),
 		allowedOrigin:     strings.TrimRight(strings.TrimSpace(opts.AllowedOrigin), "/"),
-		trustProxyHeaders: opts.TrustProxyHeaders,
+		trustProxyHeaders:      opts.TrustProxyHeaders,
+		trustCloudflareHeaders: opts.TrustCloudflareHeaders,
 		siteContact:       strings.TrimSpace(opts.SiteContact),
 		siteContactURL:    strings.TrimSpace(opts.SiteContactURL),
 		defaults:          defaults,
 	}
-	s.traffic.StartFlusher(store)
+	s.traffic.StartFlusher(opts.ShutdownCtx, store)
 
-	readRL := NewRateLimiter(120, 40, opts.TrustProxyHeaders)
-	chatRL := NewRateLimiter(60, 20, opts.TrustProxyHeaders)
-	upstreamRL := NewRateLimiter(20, 10, opts.TrustProxyHeaders)
-	authRL := NewRateLimiter(15, 5, opts.TrustProxyHeaders)
+	readRL := NewRateLimiter(120, 40, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
+	chatRL := NewRateLimiter(60, 20, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
+	upstreamRL := NewRateLimiter(20, 10, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
+	authRL := NewRateLimiter(15, 5, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 
 	applyRL := func(rl *RateLimiter) func(http.Handler) http.Handler {
 		if opts.DisableRateLimit {
@@ -183,10 +189,14 @@ func NewRouter(
 			g.Get("/youtube/{id}/storyboard", s.handleYouTubeStoryboard)
 		})
 
-		// Admin-only endpoints
-		api.With(s.requireAdminMiddleware).Post("/sync", s.handleTriggerSync)
-		api.With(s.requireAdminMiddleware).Get("/sync/status", s.handleSyncStatus)
-		api.With(s.requireAdminMiddleware).Get("/admin/stats", s.handleAdminStats)
+		// Admin-only endpoints (rate-limited to protect ADMIN_SECRET)
+		api.Group(func(g chi.Router) {
+			g.Use(applyRL(authRL))
+			g.Use(s.requireAdminMiddleware)
+			g.Post("/sync", s.handleTriggerSync)
+			g.Get("/sync/status", s.handleSyncStatus)
+			g.Get("/admin/stats", s.handleAdminStats)
+		})
 	})
 
 	r.Get("/robots.txt", s.handleRobotsTxt)
@@ -265,10 +275,7 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 	for _, k := range []string{"ignoredUsers", "ignoredKeywords"} {
 		if v, ok := raw[k]; ok {
 			if str, ok := v.(string); ok {
-				if len(str) > 1000 {
-					str = str[:1000]
-				}
-				clean[k] = str
+				clean[k] = truncateUTF8Bytes(str, 1000)
 			}
 		}
 	}
@@ -314,7 +321,7 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 	}
 	merged, err := s.store.UpdateUserPreferences(r.Context(), user.ID, clean)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeServerErr(w, http.StatusInternalServerError, "failed to update preferences", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"preferences": merged})
@@ -394,7 +401,7 @@ func (s *Server) handleSitemapXML(w http.ResponseWriter, r *http.Request) {
 	base := s.requestBaseURL(r)
 	items, _, err := s.store.ListVODs(r.Context(), db.ListVODsParams{Limit: 500})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
 		return
 	}
 
@@ -473,7 +480,7 @@ func (s *Server) handleListVODs(w http.ResponseWriter, r *http.Request) {
 		Offset:       offset,
 	})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
 		return
 	}
 	if items == nil {
@@ -503,7 +510,7 @@ func (s *Server) handleGetVOD(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
 		return
 	}
 
@@ -529,7 +536,7 @@ func (s *Server) handleGetVODChapters(w http.ResponseWriter, r *http.Request) {
 	}
 	chapters, err := s.store.GetVODChapters(r.Context(), id)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
 		return
 	}
 	if chapters == nil {
@@ -587,7 +594,7 @@ func (s *Server) handleUpdateVODSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, detail)
@@ -616,7 +623,7 @@ func (s *Server) handleUpdateVODProgress(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := s.store.UpdateUserVODProgress(r.Context(), user.ID, id, req.WatchedSec); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -643,7 +650,7 @@ func (s *Server) handleMergeUserProgress(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := s.store.MergeUserVODProgress(r.Context(), user.ID, req.Items); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -846,11 +853,18 @@ func (s *Server) handleCreateCustomVOD(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+const minChatEpochMs int64 = 1262304000000 // 2010-01-01T00:00:00Z
+
+func isValidChatEpochMs(ms int64) bool {
+	maxMs := time.Now().UTC().Add(24 * time.Hour).UnixMilli()
+	return ms >= minChatEpochMs && ms <= maxMs
+}
+
 func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	startMs, err1 := strconv.ParseInt(q.Get("startMs"), 10, 64)
 	endMs, err2 := strconv.ParseInt(q.Get("endMs"), 10, 64)
-	if err1 != nil || err2 != nil || startMs <= 0 || endMs < startMs {
+	if err1 != nil || err2 != nil || !isValidChatEpochMs(startMs) || !isValidChatEpochMs(endMs) || endMs < startMs {
 		writeErr(w, http.StatusBadRequest, "valid startMs and endMs query params are required")
 		return
 	}
@@ -872,7 +886,7 @@ func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {
 	msgs, err := s.chatSvc.GetMessages(r.Context(), startMs, endMs, limit+1, after)
 	if err != nil {
 		slog.Warn("chat fetch failed", "startMs", startMs, "endMs", endMs, "err", err)
-		writeErr(w, http.StatusBadGateway, err.Error())
+		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 		return
 	}
 	if msgs == nil {
@@ -899,6 +913,10 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 	}
 	nick := strings.TrimSpace(q.Get("nick"))
 	aroundMs, _ := strconv.ParseInt(q.Get("aroundMs"), 10, 64)
+	if aroundMs != 0 && !isValidChatEpochMs(aroundMs) {
+		writeErr(w, http.StatusBadRequest, "invalid aroundMs query param")
+		return
+	}
 	dateStr := strings.TrimSpace(q.Get("date"))
 
 	var msgs []db.ChatMessage
@@ -910,7 +928,7 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 		msgs, err = s.chatSvc.SearchMessages(r.Context(), aroundMs-halfHour, aroundMs+halfHour, query, nick, aroundMs, true, 20)
 		if err != nil {
 			slog.Warn("chat search failed", "aroundMs", aroundMs, "q", query, "err", err)
-			writeErr(w, http.StatusBadGateway, err.Error())
+			writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 			return
 		}
 		// 2. If nothing found in +-30m, widen to +-4h in cached PostgreSQL logs.
@@ -918,7 +936,7 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 			fourHours := int64(4 * time.Hour / time.Millisecond)
 			msgs, err = s.chatSvc.SearchMessages(r.Context(), aroundMs-fourHours, aroundMs+fourHours, query, nick, aroundMs, false, 20)
 			if err != nil {
-				writeErr(w, http.StatusInternalServerError, err.Error())
+				writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
 				return
 			}
 		}
@@ -929,7 +947,7 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 			msgs, err = s.chatSvc.SearchUserMessages(r.Context(), nick, query, aroundMs-oneDay, aroundMs+oneDay, aroundMs, 20)
 			if err != nil {
 				slog.Warn("upstream user chat search failed", "nick", nick, "q", query, "err", err)
-				writeErr(w, http.StatusBadGateway, err.Error())
+				writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 				return
 			}
 		}
@@ -944,7 +962,7 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 		midMs := t.Add(18 * time.Hour).UnixMilli()
 		msgs, err = s.chatSvc.SearchMessages(r.Context(), startMs, endMs, query, nick, midMs, false, 20)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
+			writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
 			return
 		}
 		if len(msgs) == 0 && nick != "" {
@@ -953,7 +971,7 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 			msgs, err = s.chatSvc.SearchUserMessages(r.Context(), nick, query, wideStart, wideEnd, midMs, 20)
 			if err != nil {
 				slog.Warn("upstream user chat search failed", "nick", nick, "q", query, "date", dateStr, "err", err)
-				writeErr(w, http.StatusBadGateway, err.Error())
+				writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 				return
 			}
 		}
@@ -961,7 +979,7 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 		msgs, err = s.chatSvc.SearchUserMessages(r.Context(), nick, query, 0, 0, 0, 20)
 		if err != nil {
 			slog.Warn("upstream user chat search failed", "nick", nick, "q", query, "err", err)
-			writeErr(w, http.StatusBadGateway, err.Error())
+			writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 			return
 		}
 	} else {
@@ -978,7 +996,7 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleEmotes(w http.ResponseWriter, r *http.Request) {
 	data, err := s.assets.Emotes(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
+		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -989,7 +1007,7 @@ func (s *Server) handleEmotes(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleFlairs(w http.ResponseWriter, r *http.Request) {
 	data, err := s.assets.Flairs(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
+		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -997,16 +1015,18 @@ func (s *Server) handleFlairs(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+var kickUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
 func (s *Server) handleKickPlayback(w http.ResponseWriter, r *http.Request) {
 	uuid := strings.TrimSpace(chi.URLParam(r, "uuid"))
-	if uuid == "" {
-		writeErr(w, http.StatusBadRequest, "uuid is required")
+	if !kickUUIDPattern.MatchString(uuid) {
+		writeErr(w, http.StatusBadRequest, "valid uuid is required")
 		return
 	}
 	info, err := s.kickCache.GetPlaybackInfo(r.Context(), uuid)
 	if err != nil {
 		slog.Warn("kick playback resolution failed", "uuid", uuid, "err", err)
-		writeErr(w, http.StatusBadGateway, err.Error())
+		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, info)
@@ -1014,14 +1034,14 @@ func (s *Server) handleKickPlayback(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleKickManifest(w http.ResponseWriter, r *http.Request) {
 	uuid := strings.TrimSpace(chi.URLParam(r, "uuid"))
-	if uuid == "" {
-		writeErr(w, http.StatusBadRequest, "uuid is required")
+	if !kickUUIDPattern.MatchString(uuid) {
+		writeErr(w, http.StatusBadRequest, "valid uuid is required")
 		return
 	}
 	manifest, err := s.kickCache.GetMasterManifest(r.Context(), uuid)
 	if err != nil {
 		slog.Warn("kick manifest fetch failed", "uuid", uuid, "err", err)
-		writeErr(w, http.StatusBadGateway, err.Error())
+		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
@@ -1039,7 +1059,7 @@ func (s *Server) handleYouTubeStoryboard(w http.ResponseWriter, r *http.Request)
 	sb, err := s.ytStoryboards.Get(r.Context(), id)
 	if err != nil {
 		slog.Warn("youtube storyboard fetch failed", "id", id, "err", err)
-		writeErr(w, http.StatusBadGateway, err.Error())
+		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 		return
 	}
 	if sb == nil {
@@ -1177,7 +1197,7 @@ func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 				w.Header().Set("Access-Control-Allow-Origin", s.allowedOrigin)
 				w.Header().Set("Access-Control-Allow-Credentials", "true")
 				w.Header().Set("Vary", "Origin")
-				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, OPTIONS")
 				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			}
 			if r.Method == http.MethodOptions {
@@ -1197,4 +1217,21 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func writeServerErr(w http.ResponseWriter, status int, publicMsg string, err error) {
+	if err != nil {
+		slog.Warn(publicMsg, "status", status, "err", err)
+	}
+	writeErr(w, status, publicMsg)
+}
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	for maxBytes > 0 && !utf8.RuneStart(s[maxBytes]) {
+		maxBytes--
+	}
+	return s[:maxBytes]
 }

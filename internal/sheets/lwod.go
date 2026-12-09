@@ -457,8 +457,12 @@ func tabMatchesDate(tabName string, t time.Time) bool {
 	start := time.Date(t.Year(), time.Month(m1), d1, 0, 0, 0, 0, time.UTC)
 	end := time.Date(t.Year(), time.Month(m2), d2, 23, 59, 59, 0, time.UTC)
 	if end.Before(start) {
-		// Handles week crossing Dec -> Jan
-		end = end.AddDate(1, 0, 0)
+		// Handles week crossing Dec -> Jan (e.g. "29/12 - 4/1").
+		if t.Month() == time.Month(m2) {
+			start = start.AddDate(-1, 0, 0)
+		} else {
+			end = end.AddDate(1, 0, 0)
+		}
 	}
 	target := time.Date(t.Year(), t.Month(), t.Day(), 12, 0, 0, 0, time.UTC)
 	// Allow +-1 day buffer for timezone differences (Miami vs UTC)

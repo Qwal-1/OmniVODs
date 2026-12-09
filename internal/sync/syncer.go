@@ -32,6 +32,7 @@ type Syncer struct {
 	lookupLocks           map[string]*sync.Mutex
 	backfillMu            sync.Mutex
 	backfillStatus        BackfillStatus
+	baseCtx               context.Context
 }
 
 func NewSyncer(store db.Store, cfg config.Config) *Syncer {
@@ -49,6 +50,10 @@ func NewSyncer(store db.Store, cfg config.Config) *Syncer {
 }
 
 func (s *Syncer) Start(ctx context.Context) {
+	s.backfillMu.Lock()
+	s.baseCtx = ctx
+	s.backfillMu.Unlock()
+
 	go func() {
 		if err := s.RunOnce(ctx); err != nil {
 			slog.Warn("initial sync completed with warnings", "err", err)
@@ -72,10 +77,16 @@ func (s *Syncer) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				if s.isBackfillRunning() {
+					continue
+				}
 				if err := s.RunOnce(ctx); err != nil {
 					slog.Warn("periodic sync completed with warnings", "err", err)
 				}
 			case <-recentCh:
+				if s.isBackfillRunning() {
+					continue
+				}
 				if _, err := s.RunTarget(ctx, "recent_sheets"); err != nil {
 					slog.Warn("recent chapter sync completed with warnings", "err", err)
 				}

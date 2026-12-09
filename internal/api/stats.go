@@ -88,13 +88,16 @@ func NewTrafficTracker() *TrafficTracker {
 	return t
 }
 
-func (t *TrafficTracker) StartFlusher(store db.Store) {
+func (t *TrafficTracker) StartFlusher(ctx context.Context, store db.Store) {
 	if store == nil {
 		return
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	// Load persistent site salt so all-time unique visitor hashes remain consistent across restarts.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	if salt, err := store.GetOrCreateVisitorSalt(ctx); err == nil && len(salt) == 16 {
+	saltCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	if salt, err := store.GetOrCreateVisitorSalt(saltCtx); err == nil && len(salt) == 16 {
 		t.mu.Lock()
 		copy(t.salt[:], salt)
 		t.mu.Unlock()
@@ -104,12 +107,22 @@ func (t *TrafficTracker) StartFlusher(store db.Store) {
 	go func() {
 		ticker := time.NewTicker(60 * time.Second)
 		defer ticker.Stop()
-		for range ticker.C {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			if err := t.FlushToStore(ctx, store); err != nil {
-				slog.Warn("traffic stats flush failed", "err", err)
+		for {
+			select {
+			case <-ctx.Done():
+				flushCtx, flushCancel := context.WithTimeout(context.Background(), 5*time.Second)
+				if err := t.FlushToStore(flushCtx, store); err != nil {
+					slog.Warn("final traffic stats flush failed", "err", err)
+				}
+				flushCancel()
+				return
+			case <-ticker.C:
+				flushCtx, flushCancel := context.WithTimeout(ctx, 10*time.Second)
+				if err := t.FlushToStore(flushCtx, store); err != nil {
+					slog.Warn("traffic stats flush failed", "err", err)
+				}
+				flushCancel()
 			}
-			cancel()
 		}
 	}()
 }
@@ -315,11 +328,13 @@ func (t *TrafficTracker) Record(ip string, path string, rawQuery string) {
 	}
 	if vodID != "" {
 		viewers, ok := t.vodViewers[vodID]
-		if !ok {
+		if !ok && len(t.vodViewers) < 2000 {
 			viewers = map[uint64]time.Time{}
 			t.vodViewers[vodID] = viewers
 		}
-		viewers[key] = now
+		if viewers != nil && (len(viewers) < 5000 || !viewers[key].IsZero()) {
+			viewers[key] = now
+		}
 
 		if isVODOpen {
 			pair := db.VODViewer{VODID: vodID, IPHash: int64(key)}
@@ -471,13 +486,31 @@ func extractWatchedVODID(path string) (string, bool) {
 	return "", false
 }
 
+type statusCaptureWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusCaptureWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
 func (s *Server) trafficMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.traffic != nil && r.Method != http.MethodOptions && r.Method != http.MethodHead {
-			ip := clientIP(r, s.trustProxyHeaders)
-			s.traffic.Record(ip, r.URL.Path, r.URL.RawQuery)
+		if s.traffic == nil || r.Method == http.MethodOptions || r.Method == http.MethodHead {
+			next.ServeHTTP(w, r)
+			return
 		}
-		next.ServeHTTP(w, r)
+		rec := &statusCaptureWriter{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		ip := clientIPWithCloudflare(r, s.trustProxyHeaders, s.trustCloudflareHeaders)
+		path := r.URL.Path
+		if rec.status >= 400 && strings.HasPrefix(path, "/api/vods/") {
+			// Avoid recording 404/error probes as VOD views or watching-now entries.
+			path = "/api/vods"
+		}
+		s.traffic.Record(ip, path, r.URL.RawQuery)
 	})
 }
 
@@ -489,7 +522,7 @@ func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	}
 	dbStats, err := s.store.GetAdminStats(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeServerErr(w, http.StatusInternalServerError, "failed to load admin stats", err)
 		return
 	}
 

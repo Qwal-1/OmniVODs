@@ -54,10 +54,12 @@ func main() {
 	kickCache := kick.NewCache(nil)
 
 	router := api.NewRouter(store, chatSvc, assets, syncer, authMgr, kickCache, api.RouterOptions{
-		StaticDir:         cfg.StaticDir,
+		ShutdownCtx:            ctx,
+		StaticDir:              cfg.StaticDir,
 		PublicBaseURL:     cfg.PublicBaseURL,
 		AllowedOrigin:     cfg.AllowedOrigin,
-		TrustProxyHeaders: cfg.TrustProxyHeaders,
+		TrustProxyHeaders:      cfg.TrustProxyHeaders,
+		TrustCloudflareHeaders: cfg.TrustCloudflareHeaders,
 		SiteContact:       cfg.SiteContact,
 		SiteContactURL:    cfg.SiteContactURL,
 		Defaults: &api.UIDefaults{

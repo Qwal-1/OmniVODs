@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -497,15 +498,15 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 		}
 		return fmt.Errorf("merge load from %s: %w", fromID, err)
 	}
-	if from.FromYouTubeRSS {
-		// Never delete a canonical OmniBased RSS VOD.
-		return nil
-	}
 	if err := scanVOD(targetID, &target); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		return fmt.Errorf("merge load target %s: %w", targetID, err)
+	}
+	if from.FromYouTubeRSS && !target.FromYouTubeRSS {
+		// Never overwrite a canonical OmniBased RSS VOD with a non-RSS live stream.
+		return nil
 	}
 
 	sheetID := target.SheetID
@@ -1028,6 +1029,10 @@ func (s *PostgresStore) UpdateUserVODSync(ctx context.Context, userID, vodID str
 				updated_at = NOW()
 		`, userID, vodID, offset)
 		if err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+				return nil, ErrNotFound
+			}
 			return nil, err
 		}
 		return s.GetVODDetail(ctx, vodID, userID)
@@ -1042,6 +1047,10 @@ func (s *PostgresStore) UpdateUserVODSync(ctx context.Context, userID, vodID str
 			updated_at = NOW()
 	`, userID, vodID, override.ManualStartMs, override.ManualOffsetSec)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return nil, ErrNotFound
+		}
 		return nil, err
 	}
 	return s.GetVODDetail(ctx, vodID, userID)
@@ -1211,6 +1220,11 @@ func (s *PostgresStore) GetSessionUser(ctx context.Context, tokenHash string) (*
 			su.Preferences = prefs
 		}
 	}
+	// Throttled touch so Admin active-session stats reflect actual activity, not just login time.
+	_, _ = s.pool.Exec(ctx, `
+		UPDATE sessions SET last_seen_at = NOW()
+		WHERE token_hash = $1 AND last_seen_at < NOW() - INTERVAL '5 minutes'
+	`, tokenHash)
 	return &su, nil
 }
 

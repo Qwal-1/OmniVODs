@@ -2,6 +2,7 @@ package kick
 
 import (
 	"context"
+	"hash/fnv"
 	"net/http"
 	"sync"
 	"time"
@@ -10,6 +11,7 @@ import (
 const (
 	defaultPlaybackTTL = 2 * time.Minute
 	defaultManifestTTL = 60 * time.Second
+	kickLockStripes    = 64
 )
 
 type playbackCacheEntry struct {
@@ -36,8 +38,7 @@ type Cache struct {
 	playbacks map[string]playbackCacheEntry
 	manifests map[string]manifestCacheEntry
 
-	locksMu sync.Mutex
-	locks   map[string]*sync.Mutex
+	locks [kickLockStripes]sync.Mutex
 }
 
 func NewCache(client *http.Client) *Cache {
@@ -50,7 +51,6 @@ func NewCache(client *http.Client) *Cache {
 		manifestTTL: defaultManifestTTL,
 		playbacks:   map[string]playbackCacheEntry{},
 		manifests:   map[string]manifestCacheEntry{},
-		locks:       map[string]*sync.Mutex{},
 	}
 	c.fetchPlayback = func(ctx context.Context, uuid string) (*PlaybackInfo, error) {
 		return FetchPlaybackInfo(ctx, c.client, uuid)
@@ -139,14 +139,9 @@ func (c *Cache) GetMasterManifest(ctx context.Context, uuid string) ([]byte, err
 }
 
 func (c *Cache) keyLock(key string) *sync.Mutex {
-	c.locksMu.Lock()
-	defer c.locksMu.Unlock()
-	if mu, ok := c.locks[key]; ok {
-		return mu
-	}
-	mu := &sync.Mutex{}
-	c.locks[key] = mu
-	return mu
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(key))
+	return &c.locks[h.Sum32()%kickLockStripes]
 }
 
 func (c *Cache) pruneLocked(now time.Time) {

@@ -472,7 +472,7 @@ type countingChatProvider struct{ calls int }
 func (p *countingChatProvider) Name() string { return "counting" }
 func (p *countingChatProvider) FetchRange(ctx context.Context, startMs, endMs int64) ([]db.ChatMessage, error) {
 	p.calls++
-	return []db.ChatMessage{{ID: 1, TimestampMs: 1000}, {ID: 2, TimestampMs: 1000}, {ID: 3, TimestampMs: 1000}}, nil
+	return []db.ChatMessage{{ID: 1, TimestampMs: 1700000000000}, {ID: 2, TimestampMs: 1700000000000}, {ID: 3, TimestampMs: 1700000000000}}, nil
 }
 
 func TestChatContinuationReadsOnlyCachedMessages(t *testing.T) {
@@ -481,7 +481,7 @@ func TestChatContinuationReadsOnlyCachedMessages(t *testing.T) {
 	server := &Server{chatSvc: chat.NewService(store, provider)}
 	read := func(cursor string) ([]db.ChatMessage, string) {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "/api/chat?startMs=1000&endMs=2000&limit=2&cursor="+cursor, nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/chat?startMs=1700000000000&endMs=1700000001000&limit=2&cursor="+cursor, nil)
 		res := httptest.NewRecorder()
 		server.handleGetChat(res, req)
 		var page struct {
@@ -505,5 +505,13 @@ func TestChatContinuationReadsOnlyCachedMessages(t *testing.T) {
 	last, next := read(cursor)
 	if len(last) != 1 || last[0].ID != 3 || next != "" || provider.calls != 1 {
 		t.Fatalf("last page %v, cursor %q, provider calls %d", last, next, provider.calls)
+	}
+
+	// Overflow / out-of-range timestamps must be rejected with 400.
+	badReq := httptest.NewRequest(http.MethodGet, "/api/chat?startMs=9223372036854000000&endMs=9223372036854775807", nil)
+	badRes := httptest.NewRecorder()
+	server.handleGetChat(badRes, badReq)
+	if badRes.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for out-of-range timestamps, got %d", badRes.Code)
 	}
 }

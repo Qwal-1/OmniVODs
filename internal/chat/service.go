@@ -3,6 +3,8 @@ package chat
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
+	"math"
 	"sync"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 const (
 	cacheBucketMs           = int64(60 * time.Minute / time.Millisecond)
 	liveBucketRefreshWindow = 30 * time.Second
+	bucketLockStripes       = 128
 )
 
 // Service coordinates cached PostgreSQL reads with the plug-and-play Provider.
@@ -19,8 +22,8 @@ type Service struct {
 	store    db.Store
 	provider Provider
 
-	locksMu       sync.Mutex
-	locks         map[string]*sync.Mutex
+	bucketLocks   [bucketLockStripes]sync.Mutex
+	recentMu      sync.Mutex
 	recentFetched map[string]time.Time
 }
 
@@ -28,7 +31,6 @@ func NewService(store db.Store, provider Provider) *Service {
 	return &Service{
 		store:         store,
 		provider:      provider,
-		locks:         make(map[string]*sync.Mutex),
 		recentFetched: make(map[string]time.Time),
 	}
 }
@@ -51,10 +53,18 @@ func (s *Service) GetMessages(ctx context.Context, startMs, endMs int64, limit i
 	firstBucket := (startMs / cacheBucketMs) * cacheBucketMs
 	lastBucket := (endMs / cacheBucketMs) * cacheBucketMs
 
-	for b := firstBucket; b <= lastBucket; b += cacheBucketMs {
-		if err := s.ensureBucketCached(ctx, b, b+cacheBucketMs-1); err != nil {
+	for b := firstBucket; b <= lastBucket; {
+		bEnd := b + cacheBucketMs - 1
+		if b > math.MaxInt64-(cacheBucketMs-1) {
+			bEnd = math.MaxInt64
+		}
+		if err := s.ensureBucketCached(ctx, b, bEnd); err != nil {
 			return nil, err
 		}
+		if b > lastBucket-cacheBucketMs {
+			break
+		}
+		b += cacheBucketMs
 	}
 
 	return s.store.GetChatMessages(ctx, startMs, endMs, limit, after)
@@ -78,10 +88,18 @@ func (s *Service) SearchMessages(ctx context.Context, startMs, endMs int64, quer
 		}
 		firstBucket := (fStart / cacheBucketMs) * cacheBucketMs
 		lastBucket := (fEnd / cacheBucketMs) * cacheBucketMs
-		for b := firstBucket; b <= lastBucket; b += cacheBucketMs {
-			if err := s.ensureBucketCached(ctx, b, b+cacheBucketMs-1); err != nil {
+		for b := firstBucket; b <= lastBucket; {
+			bEnd := b + cacheBucketMs - 1
+			if b > math.MaxInt64-(cacheBucketMs-1) {
+				bEnd = math.MaxInt64
+			}
+			if err := s.ensureBucketCached(ctx, b, bEnd); err != nil {
 				return nil, err
 			}
+			if b > lastBucket-cacheBucketMs {
+				break
+			}
+			b += cacheBucketMs
 		}
 	}
 	return s.store.SearchChatMessages(ctx, startMs, endMs, query, nick, aroundMs, limit)
@@ -145,15 +163,15 @@ func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) er
 }
 
 func (s *Service) wasRecentlyFetched(key string) bool {
-	s.locksMu.Lock()
-	defer s.locksMu.Unlock()
+	s.recentMu.Lock()
+	defer s.recentMu.Unlock()
 	ts, ok := s.recentFetched[key]
 	return ok && time.Since(ts) < liveBucketRefreshWindow
 }
 
 func (s *Service) markRecentlyFetched(key string) {
-	s.locksMu.Lock()
-	defer s.locksMu.Unlock()
+	s.recentMu.Lock()
+	defer s.recentMu.Unlock()
 	now := time.Now()
 	s.recentFetched[key] = now
 	if len(s.recentFetched) > 256 {
@@ -166,18 +184,13 @@ func (s *Service) markRecentlyFetched(key string) {
 }
 
 func (s *Service) clearRecentlyFetched(key string) {
-	s.locksMu.Lock()
-	defer s.locksMu.Unlock()
+	s.recentMu.Lock()
+	defer s.recentMu.Unlock()
 	delete(s.recentFetched, key)
 }
 
 func (s *Service) bucketLock(key string) *sync.Mutex {
-	s.locksMu.Lock()
-	defer s.locksMu.Unlock()
-	if mu, ok := s.locks[key]; ok {
-		return mu
-	}
-	mu := &sync.Mutex{}
-	s.locks[key] = mu
-	return mu
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(key))
+	return &s.bucketLocks[h.Sum32()%bucketLockStripes]
 }

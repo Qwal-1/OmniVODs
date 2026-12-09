@@ -74,9 +74,24 @@ func (s *Syncer) updateBackfill(fn func(*BackfillStatus)) {
 	s.backfillMu.Unlock()
 }
 
+func (s *Syncer) isBackfillRunning() bool {
+	s.backfillMu.Lock()
+	defer s.backfillMu.Unlock()
+	return s.backfillStatus.Running
+}
+
 func (s *Syncer) runBackfill(target string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
+	s.backfillMu.Lock()
+	parent := s.baseCtx
+	s.backfillMu.Unlock()
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, 45*time.Minute)
 	defer cancel()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	defer func() {
 		now := time.Now().UTC()
@@ -345,16 +360,9 @@ func (s *Syncer) DeduplicateAndCleanVODs(ctx context.Context) (int64, int, error
 				if partW != "" && partL != "" && partW != partL {
 					continue
 				}
-				if loser.FromYouTubeRSS {
-					if err := s.store.DeleteVOD(ctx, loser.ID); err != nil {
-						slog.Warn("deduplicate delete failed", "id", loser.ID, "winner", winner.ID, "err", err)
-						continue
-					}
-				} else {
-					if err := s.store.MergeVODInto(ctx, loser.ID, winner.ID); err != nil {
-						slog.Warn("deduplicate merge failed", "from", loser.ID, "to", winner.ID, "err", err)
-						continue
-					}
+				if err := s.store.MergeVODInto(ctx, loser.ID, winner.ID); err != nil {
+					slog.Warn("deduplicate merge failed", "from", loser.ID, "to", winner.ID, "err", err)
+					continue
 				}
 				removed[loser.ID] = true
 				mergedDups++

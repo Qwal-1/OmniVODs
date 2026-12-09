@@ -17,27 +17,30 @@ type ipBucket struct {
 
 // RateLimiter implements a lightweight per-IP token bucket with bounded memory.
 type RateLimiter struct {
-	mu            sync.Mutex
-	buckets       map[string]*ipBucket
-	ratePerSec    float64
-	burst         float64
-	trustProxy    bool
-	lastSweepTime time.Time
+	mu              sync.Mutex
+	buckets         map[string]*ipBucket
+	ratePerSec      float64
+	burst           float64
+	trustProxy      bool
+	trustCloudflare bool
+	lastSweepTime   time.Time
 }
 
-func NewRateLimiter(requestsPerMinute int, burst int, trustProxy bool) *RateLimiter {
+func NewRateLimiter(requestsPerMinute int, burst int, trustProxy bool, trustCloudflare ...bool) *RateLimiter {
 	if requestsPerMinute <= 0 {
 		requestsPerMinute = 60
 	}
 	if burst <= 0 {
 		burst = 10
 	}
+	cf := len(trustCloudflare) > 0 && trustCloudflare[0]
 	return &RateLimiter{
-		buckets:       map[string]*ipBucket{},
-		ratePerSec:    float64(requestsPerMinute) / 60.0,
-		burst:         float64(burst),
-		trustProxy:    trustProxy,
-		lastSweepTime: time.Now(),
+		buckets:         map[string]*ipBucket{},
+		ratePerSec:      float64(requestsPerMinute) / 60.0,
+		burst:           float64(burst),
+		trustProxy:      trustProxy,
+		trustCloudflare: cf,
+		lastSweepTime:   time.Now(),
 	}
 }
 
@@ -98,7 +101,7 @@ func (rl *RateLimiter) Allow(ip string) (bool, int) {
 
 func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip := clientIP(r, rl.trustProxy)
+		ip := clientIPWithCloudflare(r, rl.trustProxy, rl.trustCloudflare)
 		ok, retryAfter := rl.Allow(ip)
 		if !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
@@ -109,25 +112,58 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 	})
 }
 
+func parseValidIP(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(raw); err == nil {
+		raw = host
+	}
+	ip := net.ParseIP(raw)
+	if ip == nil {
+		return ""
+	}
+	return ip.String()
+}
+
 func clientIP(r *http.Request, trustProxy bool) string {
-	if trustProxy {
-		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
+	return clientIPWithCloudflare(r, trustProxy, false)
+}
+
+func clientIPWithCloudflare(r *http.Request, trustProxy bool, trustCloudflare bool) string {
+	if trustCloudflare {
+		if cf := parseValidIP(r.Header.Get("CF-Connecting-IP")); cf != "" {
 			return cf
 		}
-		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			if idx := strings.IndexByte(xff, ','); idx >= 0 {
-				xff = strings.TrimSpace(xff[:idx])
-			}
-			if xff != "" {
-				return xff
-			}
-		}
-		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+	}
+	if trustProxy {
+		if xri := parseValidIP(r.Header.Get("X-Real-IP")); xri != "" {
 			return xri
 		}
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			// Parse from right to left so client-prepended spoofed IPs are ignored.
+			parts := strings.Split(xff, ",")
+			var fallback string
+			for i := len(parts) - 1; i >= 0; i-- {
+				candidate := parseValidIP(parts[i])
+				if candidate == "" {
+					continue
+				}
+				if fallback == "" {
+					fallback = candidate
+				}
+				ip := net.ParseIP(candidate)
+				if ip != nil && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() {
+					return candidate
+				}
+			}
+			if fallback != "" {
+				return fallback
+			}
+		}
 	}
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err == nil && host != "" {
+	if host := parseValidIP(r.RemoteAddr); host != "" {
 		return host
 	}
 	return strings.TrimSpace(r.RemoteAddr)

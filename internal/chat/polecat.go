@@ -83,6 +83,17 @@ func (p *PolecatProvider) FetchRange(ctx context.Context, startMs, endMs int64) 
 func (p *PolecatProvider) recordHint(dayStr string, offset int, tsMs int64) {
 	p.hintMu.Lock()
 	defer p.hintMu.Unlock()
+	if _, exists := p.dayHints[dayStr]; !exists && len(p.dayHints) >= 64 {
+		// Evict oldest calendar days to keep memory bounded across arbitrary date queries.
+		days := make([]string, 0, len(p.dayHints))
+		for k := range p.dayHints {
+			days = append(days, k)
+		}
+		sort.Strings(days)
+		for _, k := range days[:len(days)/2] {
+			delete(p.dayHints, k)
+		}
+	}
 	hints := p.dayHints[dayStr]
 	for i := range hints {
 		if hints[i].offset == offset {
@@ -182,7 +193,7 @@ func (p *PolecatProvider) fetchDayRange(ctx context.Context, dayStr string, star
 
 	var out []db.ChatMessage
 	offset := startOffset
-	for page := 0; page < 60; page++ {
+	for page := 0; page < 150; page++ {
 		msgs, err := p.fetchPage(ctx, dayStr, pageSize, offset)
 		if err != nil {
 			return nil, err

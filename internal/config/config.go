@@ -43,7 +43,8 @@ type Config struct {
 	SessionSecret     string
 	CookieSecure      bool
 	AllowedOrigin     string
-	TrustProxyHeaders bool
+	TrustProxyHeaders      bool
+	TrustCloudflareHeaders bool
 	DGG               OAuthProviderConfig
 	Discord           OAuthProviderConfig
 	Google            OAuthProviderConfig
@@ -81,12 +82,8 @@ func Load() (Config, error) {
 		}
 	}
 
-	trustProxy := false
-	if rawTrust := strings.TrimSpace(os.Getenv("TRUST_PROXY_HEADERS")); rawTrust != "" {
-		if b, err := strconv.ParseBool(rawTrust); err == nil {
-			trustProxy = b
-		}
-	}
+	trustProxy := envBool("TRUST_PROXY_HEADERS", false)
+	trustCloudflare := envBool("TRUST_CLOUDFLARE_HEADERS", false)
 
 	adminIDs := map[string]bool{}
 	for _, part := range strings.Split(os.Getenv("ADMIN_IDENTITIES"), ",") {
@@ -129,7 +126,8 @@ func Load() (Config, error) {
 		SessionSecret:     strings.TrimSpace(os.Getenv("SESSION_SECRET")),
 		CookieSecure:      cookieSecure,
 		AllowedOrigin:     strings.TrimRight(strings.TrimSpace(os.Getenv("ALLOWED_ORIGIN")), "/"),
-		TrustProxyHeaders: trustProxy,
+		TrustProxyHeaders:      trustProxy,
+		TrustCloudflareHeaders: trustCloudflare,
 		DGG: OAuthProviderConfig{
 			ClientID:     strings.TrimSpace(os.Getenv("DGG_CLIENT_ID")),
 			ClientSecret: strings.TrimSpace(os.Getenv("DGG_CLIENT_SECRET")),

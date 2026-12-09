@@ -262,7 +262,7 @@ func (m *syncMemStore) MergeVODInto(ctx context.Context, fromID, targetID string
 	}
 	from, ok1 := m.vods[fromID]
 	target, ok2 := m.vods[targetID]
-	if !ok1 || !ok2 || from.FromYouTubeRSS {
+	if !ok1 || !ok2 || (from.FromYouTubeRSS && !target.FromYouTubeRSS) {
 		return nil
 	}
 	if target.SheetID == "" && from.SheetID != "" {

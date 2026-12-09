@@ -95,18 +95,52 @@ func CompileSearchQuery(rawQuery string, params ListVODsParams, startArgIdx int)
 		tokens = tokens[:24]
 	}
 
-	// Pre-collect positive category filters (both explicit UI chips and inline cat: operators)
+	// Pre-collect top-level positive AND-ed category filters (explicit UI chips + inline cat: operators)
 	// so that when combined with text terms (e.g. "cat:debate trump"), text terms match
 	// within a chapter of that category rather than an unrelated chapter on the same VOD.
+	// Skip inline cat: pre-collection if there is a top-level OR or preceding NOT.
 	activeCatPats := append([]string{}, explicitCatPats...)
+	hasTopLevelOr := false
+	depth := 0
 	for _, tok := range tokens {
-		if tok.kind == tokWord && !tok.negated {
-			if idx := strings.IndexByte(tok.val, ':'); idx > 0 {
-				op := strings.ToLower(tok.val[:idx])
-				if op == "cat" || op == "category" || op == "subject" {
-					activeCatPats = append(activeCatPats, expandCategoryPatterns(tok.val[idx+1:])...)
+		if tok.kind == tokLParen {
+			depth++
+		} else if tok.kind == tokRParen && depth > 0 {
+			depth--
+		} else if depth == 0 && tok.kind == tokOr {
+			hasTopLevelOr = true
+			break
+		}
+	}
+	if !hasTopLevelOr {
+		depth = 0
+		prevNot := false
+		for _, tok := range tokens {
+			if tok.kind == tokLParen {
+				depth++
+				prevNot = false
+				continue
+			}
+			if tok.kind == tokRParen {
+				if depth > 0 {
+					depth--
+				}
+				prevNot = false
+				continue
+			}
+			if tok.kind == tokNot {
+				prevNot = true
+				continue
+			}
+			if depth == 0 && tok.kind == tokWord && !tok.negated && !tok.quoted && !prevNot {
+				if idx := strings.IndexByte(tok.val, ':'); idx > 0 {
+					op := strings.ToLower(tok.val[:idx])
+					if op == "cat" || op == "category" || op == "subject" {
+						activeCatPats = append(activeCatPats, expandCategoryPatterns(tok.val[idx+1:])...)
+					}
 				}
 			}
+			prevNot = false
 		}
 	}
 
@@ -238,7 +272,7 @@ func tokenizeSearch(input string) []searchToken {
 				continue
 			}
 		}
-		out = append(out, searchToken{kind: tokWord, val: word, quoted: quotedVal, negated: negated})
+		out = append(out, searchToken{kind: tokWord, val: word, quoted: false, negated: negated})
 	}
 	return out
 }
@@ -350,7 +384,7 @@ func (p *searchParser) compileLeaf(tok searchToken) string {
 	}
 
 	// Check inline operators (key:value) unless the entire token was a quoted phrase.
-	if !tok.quoted || strings.Contains(tok.val, ":") {
+	if !tok.quoted {
 		if idx := strings.IndexByte(tok.val, ':'); idx > 0 {
 			op := strings.ToLower(tok.val[:idx])
 			val := strings.TrimSpace(tok.val[idx+1:])
