@@ -40,7 +40,11 @@ function loadTwitchAPI(): Promise<void> {
     script.src = 'https://player.twitch.tv/js/embed/v1.js';
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Failed to load Twitch Embed SDK'));
+    script.onerror = () => {
+      twitchApiPromise = null;
+      script.remove();
+      reject(new Error('Failed to load Twitch Embed SDK'));
+    };
     document.head.appendChild(script);
   });
   return twitchApiPromise;

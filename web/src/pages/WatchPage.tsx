@@ -45,7 +45,7 @@ export function WatchPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const hasExplicitTime = searchParams.has('t');
-  const querySec = Number(searchParams.get('t') || '0') || 0;
+  const querySec = Math.max(0, Number(searchParams.get('t') || '0') || 0);
   const isCustomRoute = location.pathname.startsWith('/watch/custom');
   const customUrl = searchParams.get('url');
   const customStartMsRaw = searchParams.get('startMs');
@@ -56,7 +56,7 @@ export function WatchPage() {
   const libraryRoute = !isCustomRoute
     ? resolveLibraryVodFromRoute(routeSource, routeExternalId)
     : null;
-  const apiVodId = libraryRoute ? libraryRoute.apiId : id;
+  const apiVodId = isCustomRoute ? undefined : libraryRoute ? libraryRoute.apiId : id;
   const preferKick = libraryRoute
     ? libraryRoute.routePreferKick
     : searchParams.get('player') === 'kick';
@@ -98,9 +98,30 @@ export function WatchPage() {
   const lastSaveTimeRef = useRef<number>(0);
   const latestSecRef = useRef<number>(0);
   const dirtyProgressRef = useRef<boolean>(false);
+  const dirtyOwnerRef = useRef<string | null>(null);
+  const prevLoadCtxRef = useRef<{
+    userId: string | undefined;
+    progressVersion: number;
+    hasExplicitTime: boolean;
+    querySec: number;
+  }>({
+    userId: user?.id,
+    progressVersion,
+    hasExplicitTime,
+    querySec,
+  });
 
   useEffect(() => {
-    if (!apiVodId && !isCustomVod) return;
+    if (!apiVodId && !isCustomVod) {
+      setError(isCustomRoute ? 'Missing custom video URL' : 'Invalid VOD URL');
+      setLoading(false);
+      return;
+    }
+
+    const prevCtx = prevLoadCtxRef.current;
+    const authChanged = prevCtx.userId !== user?.id || prevCtx.progressVersion !== progressVersion;
+    const timeParamChanged = prevCtx.hasExplicitTime !== hasExplicitTime || prevCtx.querySec !== querySec;
+    prevLoadCtxRef.current = { userId: user?.id, progressVersion, hasExplicitTime, querySec };
 
     // When switching between YouTube <-> Kick on the same canonical VOD, keep existing state & chat intact.
     const existing = vodRef.current;
@@ -109,8 +130,26 @@ export function WatchPage() {
         existing.id === apiVodId ||
         (apiVodId.startsWith('kick:') &&
           (existing.kickVodId === apiVodId.slice(5) || existing.linkedKick?.uuid === apiVodId.slice(5)));
-      if (sameCanonical) {
+      if (sameCanonical && !authChanged) {
+        if (timeParamChanged && hasExplicitTime) {
+          playerRef.current?.seekTo(querySec);
+          setCurrentTimeSec(querySec);
+          latestSecRef.current = querySec;
+        }
         return;
+      }
+      // Flush pending progress for the previous VOD before switching to a different VOD.
+      if (!sameCanonical && !authChanged && dirtyProgressRef.current) {
+        const targetSec = latestSecRef.current;
+        if (targetSec >= 3 && Math.abs(targetSec - lastSavedSecRef.current) >= 1) {
+          dirtyProgressRef.current = false;
+          lastSavedSecRef.current = targetSec;
+          if (user && dirtyOwnerRef.current === user.id) {
+            void api.updateVODProgress(existing.id, targetSec);
+          } else if (!user && dirtyOwnerRef.current === null) {
+            localStore.setProgress(existing.id, targetSec);
+          }
+        }
       }
     }
 
@@ -373,6 +412,7 @@ export function WatchPage() {
         Math.abs(targetSec - lastSavedSecRef.current) >= 1
       ) {
         if (user) {
+          if (userRef.current?.id !== user.id || dirtyOwnerRef.current !== user.id) return;
           void api.updateVODProgress(vod.id, targetSec).then((ok) => {
             if (!ok) return;
             lastSavedSecRef.current = targetSec;
@@ -380,7 +420,7 @@ export function WatchPage() {
               dirtyProgressRef.current = false;
             }
           });
-        } else {
+        } else if (dirtyOwnerRef.current === null) {
           dirtyProgressRef.current = false;
           lastSavedSecRef.current = targetSec;
           localStore.setProgress(vod.id, targetSec);
@@ -403,9 +443,11 @@ export function WatchPage() {
       if (playing) {
         if (delta >= 1) {
           dirtyProgressRef.current = true;
+          dirtyOwnerRef.current = userRef.current?.id ?? null;
         }
         persistProgress(sec, false);
       } else if (dirtyProgressRef.current || delta >= 3) {
+        dirtyOwnerRef.current = userRef.current?.id ?? null;
         persistProgress(sec, true);
       }
     },
@@ -550,20 +592,16 @@ export function WatchPage() {
   }, []);
 
   const toggleChapterBarPos = useCallback(() => {
-    setChapterBarPos((prev) => {
-      const next = prev === 'video' ? 'sidebar' : 'video';
-      void updatePreferences({ chapterBarPos: next });
-      return next;
-    });
-  }, [updatePreferences]);
+    const next = chapterBarPos === 'video' ? 'sidebar' : 'video';
+    setChapterBarPos(next);
+    void updatePreferences({ chapterBarPos: next });
+  }, [chapterBarPos, updatePreferences]);
 
   const toggleChatSide = useCallback(() => {
-    setChatSide((prev) => {
-      const next = prev === 'left' ? 'right' : 'left';
-      void updatePreferences({ chatSide: next });
-      return next;
-    });
-  }, [updatePreferences]);
+    const next = chatSide === 'left' ? 'right' : 'left';
+    setChatSide(next);
+    void updatePreferences({ chatSide: next });
+  }, [chatSide, updatePreferences]);
 
   useEffect(() => {
     return () => {
@@ -1237,6 +1275,7 @@ export function WatchPage() {
             {!isCustomVod && (
               <div className={rightTab === 'chapters' ? 'h-full' : 'hidden'}>
                 <ChapterList
+                  key={vod.id}
                   chapters={vod.chapters}
                   currentTimeSec={currentTimeSec}
                   incompleteLwod={incompleteLwod}

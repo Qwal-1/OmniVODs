@@ -70,16 +70,17 @@ export function resolveCustomUrlFromRoute(
   queryUrl?: string | null
 ): string | null {
   if (source && externalId) {
+    const safeId = encodeURIComponent(externalId);
     switch (source.toLowerCase()) {
       case 'youtube':
       case 'yt':
-        return `https://youtu.be/${externalId}`;
+        return `https://youtu.be/${safeId}`;
       case 'kick':
-        return `https://kick.com/destiny/videos/${externalId}`;
+        return `https://kick.com/destiny/videos/${safeId}`;
       case 'twitch':
-        return `https://www.twitch.tv/videos/${externalId}`;
+        return `https://www.twitch.tv/videos/${safeId}`;
       case 'rumble':
-        return `https://rumble.com/embed/${externalId}/`;
+        return `https://rumble.com/embed/${safeId}/`;
     }
   }
   return queryUrl || null;

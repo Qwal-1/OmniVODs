@@ -12,26 +12,37 @@ const KICK_INTERVAL_SEC = 60;
 
 type SheetStatus = 'loading' | 'loaded' | 'error';
 
-const sheetStatusCache = new Map<string, SheetStatus>();
+const ERROR_RETRY_TTL_MS = 30_000;
+const sheetStatusCache = new Map<string, { status: SheetStatus; ts: number }>();
 const sheetListeners = new Map<string, Set<() => void>>();
 
 function notifySheet(url: string) {
   sheetListeners.get(url)?.forEach((fn) => fn());
 }
 
+function getSheetStatus(url: string): SheetStatus | undefined {
+  const ent = sheetStatusCache.get(url);
+  if (!ent) return undefined;
+  if (ent.status === 'error' && Date.now() - ent.ts > ERROR_RETRY_TTL_MS) {
+    sheetStatusCache.delete(url);
+    return undefined;
+  }
+  return ent.status;
+}
+
 export function preloadThumbnailSheet(url: string): SheetStatus {
-  const existing = sheetStatusCache.get(url);
+  const existing = getSheetStatus(url);
   if (existing) return existing;
 
-  sheetStatusCache.set(url, 'loading');
+  sheetStatusCache.set(url, { status: 'loading', ts: Date.now() });
   const img = new Image();
   img.decoding = 'async';
   img.onload = () => {
-    sheetStatusCache.set(url, 'loaded');
+    sheetStatusCache.set(url, { status: 'loaded', ts: Date.now() });
     notifySheet(url);
   };
   img.onerror = () => {
-    sheetStatusCache.set(url, 'error');
+    sheetStatusCache.set(url, { status: 'error', ts: Date.now() });
     notifySheet(url);
   };
   img.src = url;
@@ -85,7 +96,7 @@ export function SeekbarTooltip({
     const col = indexInSheet % storyboard.cols;
     const row = Math.floor(indexInSheet / storyboard.cols);
     const url = resolveKickSpriteUrl(storyboard.urlTemplate, sheetIndex);
-    const status = preloadThumbnailSheet(url);
+    const status = getSheetStatus(url) ?? 'loading';
     const tileW = DISPLAY_W;
     const tileH = storyboard.tileWidth > 0 ? Math.round((DISPLAY_W * storyboard.tileHeight) / storyboard.tileWidth) : KICK_TILE_H;
     sprite = { url, col, row, tileW, tileH, sheetW: storyboard.cols * tileW, status };
@@ -100,15 +111,21 @@ export function SeekbarTooltip({
     const col = indexInSheet % KICK_COLS;
     const row = Math.floor(indexInSheet / KICK_COLS);
     const url = resolveKickSpriteUrl(thumbnailTemplate, sheetIndex);
-    const status = preloadThumbnailSheet(url);
+    const status = getSheetStatus(url) ?? 'loading';
     sprite = { url, col, row, tileW: DISPLAY_W, tileH: KICK_TILE_H, sheetW: KICK_COLS * DISPLAY_W, status };
   }
 
   const spriteUrl = sprite?.url;
+  const renderedStatus = sprite?.status;
   useEffect(() => {
     if (!spriteUrl) return;
-    const status = sheetStatusCache.get(spriteUrl);
-    if (status === 'loaded' || status === 'error') return;
+    const status = preloadThumbnailSheet(spriteUrl);
+    if (status === 'loaded' || status === 'error') {
+      if (status !== renderedStatus) {
+        setTick((t) => t + 1);
+      }
+      return;
+    }
 
     let set = sheetListeners.get(spriteUrl);
     if (!set) {
@@ -123,7 +140,7 @@ export function SeekbarTooltip({
         sheetListeners.delete(spriteUrl);
       }
     };
-  }, [spriteUrl]);
+  }, [spriteUrl, renderedStatus]);
 
   const showThumbnail = Boolean(sprite && sprite.status !== 'error');
 

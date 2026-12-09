@@ -322,6 +322,7 @@ export function ChatReplay({
       if (prefsSaveTimerRef.current !== null) {
         window.clearTimeout(prefsSaveTimerRef.current);
         prefsSaveTimerRef.current = null;
+        void updatePreferencesRef.current(chatPrefsSnapshotRef.current);
       }
     };
   }, [prefEditCount]);
@@ -425,9 +426,29 @@ export function ChatReplay({
         }
         cursor = res.nextCursor;
       } while (cursor);
-      sortedMsgsRef.current = buildSortedBuffer(msgMapRef.current);
       loadedChunksRef.current.add(chunkStartMs);
       failedUntilRef.current.delete(chunkStartMs);
+
+      // Evict chunks far outside the active window (> 45 min away) to keep memory & sort cost bounded.
+      const keepRadiusMs = 45 * 60_000;
+      let evicted = false;
+      for (const loadedStart of loadedChunksRef.current) {
+        if (Math.abs(loadedStart - chunkStartMs) > keepRadiusMs) {
+          loadedChunksRef.current.delete(loadedStart);
+          evicted = true;
+        }
+      }
+      if (evicted) {
+        const minKeep = chunkStartMs - keepRadiusMs;
+        const maxKeep = chunkStartMs + keepRadiusMs + CHUNK_MS;
+        for (const [id, m] of msgMapRef.current) {
+          if (m.timestamp < minKeep || m.timestamp > maxKeep) {
+            msgMapRef.current.delete(id);
+          }
+        }
+      }
+
+      sortedMsgsRef.current = buildSortedBuffer(msgMapRef.current);
       setBufferVersion((v) => v + 1);
     } catch (e) {
       if (inflight !== inflightChunksRef.current) return;
@@ -675,10 +696,15 @@ export function ChatReplay({
     if (savedOffsetSec !== defaultChatDelaySec) {
       const seq = ++saveSeqRef.current;
       setSavingOffset(true);
+      setSyncSearchError(null);
       try {
         await onSaveSyncRef.current({ manualOffsetSec: defaultChatDelaySec, scope: 'user' });
         if (seq === saveSeqRef.current) {
           showSavedToast();
+        }
+      } catch (err) {
+        if (seq === saveSeqRef.current) {
+          setSyncSearchError(err instanceof Error ? err.message : 'Failed to reset sync');
         }
       } finally {
         if (seq === saveSeqRef.current) {
@@ -691,21 +717,35 @@ export function ChatReplay({
   const handleApplyManualStart = async () => {
     const ms = Date.parse(manualIsoInput);
     if (Number.isNaN(ms)) return;
+    const seq = ++saveSeqRef.current;
     setSavingOffset(true);
+    setSyncSearchError(null);
     try {
-      await onSaveSync({ manualStartMs: ms, manualOffsetSec: 0, scope: 'user' });
-      setPendingOffset(null);
-      setShowManualInput(false);
+      await onSaveSyncRef.current({ manualStartMs: ms, manualOffsetSec: 0, scope: 'user' });
+      if (seq === saveSeqRef.current) {
+        setPendingOffset(null);
+        setShowManualInput(false);
+        showSavedToast();
+      }
+    } catch (err) {
+      if (seq === saveSeqRef.current) {
+        setSyncSearchError(err instanceof Error ? err.message : 'Failed to save stream start time');
+      }
     } finally {
-      setSavingOffset(false);
+      if (seq === saveSeqRef.current) {
+        setSavingOffset(false);
+      }
     }
   };
+
+  const searchSeqRef = useRef(0);
 
   const handleSearchForSync = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = syncQuery.trim();
     if (q.length < 2) return;
     const nick = syncNick.trim();
+    const seq = ++searchSeqRef.current;
     setSyncSearching(true);
     setSyncSearchError(null);
     setSyncSearchHadNick(Boolean(nick));
@@ -716,27 +756,41 @@ export function ChatReplay({
         aroundMs: playheadMs,
         date: playheadMs === undefined ? vodDate : undefined,
       });
+      if (seq !== searchSeqRef.current) return;
       setSyncResults(res.messages);
     } catch (err) {
+      if (seq !== searchSeqRef.current) return;
       setSyncSearchError(err instanceof Error ? err.message : 'Search failed');
       setSyncResults(null);
     } finally {
-      setSyncSearching(false);
+      if (seq === searchSeqRef.current) {
+        setSyncSearching(false);
+      }
     }
   };
 
   const handleSyncToMessage = async (msg: ChatMessage) => {
     // Align the message with the selected video time, then apply the display delay.
     const newStartMs = msg.timestamp - Math.floor(currentTimeSec * 1000) - syncDelaySec * 1000;
+    const seq = ++saveSeqRef.current;
     setSavingOffset(true);
+    setSyncSearchError(null);
     try {
-      await onSaveSync({ manualStartMs: newStartMs, manualOffsetSec: 0, scope: 'user' });
-      setPendingOffset(null);
-      setSyncResults(null);
-      setSyncQuery('');
-      showSavedToast();
+      await onSaveSyncRef.current({ manualStartMs: newStartMs, manualOffsetSec: 0, scope: 'user' });
+      if (seq === saveSeqRef.current) {
+        setPendingOffset(null);
+        setSyncResults(null);
+        setSyncQuery('');
+        showSavedToast();
+      }
+    } catch (err) {
+      if (seq === saveSeqRef.current) {
+        setSyncSearchError(err instanceof Error ? err.message : 'Failed to save sync');
+      }
     } finally {
-      setSavingOffset(false);
+      if (seq === saveSeqRef.current) {
+        setSavingOffset(false);
+      }
     }
   };
 

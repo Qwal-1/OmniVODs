@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, BarChart3, ChevronDown, ChevronRight, Clock, Database, Eye, Flame, HardDrive, RefreshCw, TrendingUp, Users, X } from 'lucide-react';
 import { api, type AdminStatsResponse } from '../api/client';
@@ -49,25 +49,43 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
   const [topTab, setTopTab] = useState<'alltime' | '7d'>('alltime');
   const [graphMetric, setGraphMetric] = useState<'visitors' | 'watchers' | 'views' | 'signups' | 'requests'>('visitors');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const reqSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const load = useCallback(async (isRefresh = false) => {
+    const seq = ++reqSeqRef.current;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
     try {
       const res = await api.getAdminStats();
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setData(res);
     } catch (e) {
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setError(e instanceof Error ? e.message : 'Failed to load stats');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     void load(false);
-    const id = window.setInterval(() => void load(true), 15_000);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void load(true);
+      }
+    }, 15_000);
     return () => window.clearInterval(id);
   }, [load]);
 

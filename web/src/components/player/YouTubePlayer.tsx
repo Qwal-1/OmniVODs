@@ -158,7 +158,7 @@ let ytApiPromise: Promise<void> | null = null;
 function loadYouTubeAPI(): Promise<void> {
   if (window.YT?.Player) return Promise.resolve();
   if (ytApiPromise) return ytApiPromise;
-  ytApiPromise = new Promise<void>((resolve) => {
+  ytApiPromise = new Promise<void>((resolve, reject) => {
     const prev = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       prev?.();
@@ -166,6 +166,11 @@ function loadYouTubeAPI(): Promise<void> {
     };
     const tag = document.createElement('script');
     tag.src = 'https://www.youtube.com/iframe_api';
+    tag.onerror = () => {
+      ytApiPromise = null;
+      tag.remove();
+      reject(new Error('Failed to load YouTube IFrame API'));
+    };
     document.head.appendChild(tag);
   });
   return ytApiPromise;
@@ -210,6 +215,12 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   const [embedError, setEmbedError] = useState<number | null>(null);
   const embedErrorRef = useRef<number | null>(null);
   const lastValidTimeRef = useRef<number>(initialTimeSec);
+  const prevInitKeyRef = useRef<{ externalId: string; initialTimeSec: number }>({
+    externalId: '',
+    initialTimeSec: -1,
+  });
+  const isLiveRef = useRef(isLive);
+  isLiveRef.current = isLive;
   const [retryNonce, setRetryNonce] = useState(0);
   const [bgTipVisible, setBgTipVisible] = useState(false);
   const playingRef = useRef(false);
@@ -329,40 +340,48 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   useEffect(() => {
     let cancelled = false;
     let pollTimer: number | null = null;
+    let playerReady = false;
     embedErrorRef.current = null;
     setEmbedError(null);
-    lastValidTimeRef.current = initialTimeSec;
+    const isRetry =
+      prevInitKeyRef.current.externalId === externalId &&
+      prevInitKeyRef.current.initialTimeSec === initialTimeSec;
+    prevInitKeyRef.current = { externalId, initialTimeSec };
+    const startSec = isRetry ? Math.max(0, lastValidTimeRef.current) : initialTimeSec;
+    lastValidTimeRef.current = startSec;
 
-    loadYouTubeAPI().then(() => {
-      if (cancelled || !iframeHostRef.current || !window.YT?.Player) return;
+    loadYouTubeAPI()
+      .then(() => {
+        if (cancelled || !iframeHostRef.current || !window.YT?.Player) return;
 
-      iframeHostRef.current.innerHTML = '';
-      const mount = document.createElement('div');
-      iframeHostRef.current.appendChild(mount);
+        iframeHostRef.current.innerHTML = '';
+        const mount = document.createElement('div');
+        iframeHostRef.current.appendChild(mount);
 
-      const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-      const playerVars: Record<string, string | number> = {
-        autoplay: isCoarsePointer ? 0 : 1,
-        playsinline: 1,
-        enablejsapi: 1,
-        rel: 0,
-        modestbranding: 1,
-        start: Math.floor(initialTimeSec),
-        origin: window.location.origin,
-        controls: 0,
-        disablekb: 0,
-        fs: 0,
-        iv_load_policy: 3,
-        cc_load_policy: 0,
-      };
+        const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+        const playerVars: Record<string, string | number> = {
+          autoplay: isCoarsePointer ? 0 : 1,
+          playsinline: 1,
+          enablejsapi: 1,
+          rel: 0,
+          modestbranding: 1,
+          start: Math.floor(startSec),
+          origin: window.location.origin,
+          controls: 0,
+          disablekb: 0,
+          fs: 0,
+          iv_load_policy: 3,
+          cc_load_policy: 0,
+        };
 
-      const player = new window.YT.Player(mount, {
-        videoId: externalId,
-        playerVars,
-        events: {
-          onReady: (e) => {
-            if (cancelled) return;
-            const iframe = iframeHostRef.current?.querySelector('iframe');
+        const player = new window.YT.Player(mount, {
+          videoId: externalId,
+          playerVars,
+          events: {
+            onReady: (e) => {
+              if (cancelled) return;
+              playerReady = true;
+              const iframe = iframeHostRef.current?.querySelector('iframe');
             if (iframe) {
               iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
               // Focus the YouTube iframe on desktop when nothing else is focused so browser
@@ -475,18 +494,26 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
         if (typeof vol === 'number' && !Number.isNaN(vol)) {
           setVolume(vol);
         }
-        const r = playerRef.current.getPlaybackRate?.();
-        if (typeof r === 'number' && !Number.isNaN(r) && r > 0) {
-          setRate(r);
+        if (playerReady) {
+          const r = playerRef.current.getPlaybackRate?.();
+          if (typeof r === 'number' && !Number.isNaN(r) && r > 0) {
+            setRate(r);
+          }
         }
-        if (isLive) {
+        if (isLiveRef.current) {
           const dur = playerRef.current.getDuration?.();
           if (typeof dur === 'number' && Number.isFinite(dur) && dur > 0) {
             setDuration(dur);
           }
         }
       }, 250);
-    });
+    })
+      .catch(() => {
+        if (!cancelled) {
+          embedErrorRef.current = -1;
+          setEmbedError(-1);
+        }
+      });
 
     return () => {
       cancelled = true;
@@ -494,7 +521,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
-  }, [externalId, initialTimeSec, isLive, retryNonce]);
+  }, [externalId, initialTimeSec, retryNonce]);
 
   const bumpControlsVisibility = useCallback(() => {
     setControlsVisible(true);
@@ -578,26 +605,24 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   }, []);
 
   const openSubtitlesMenu = useCallback(() => {
-    setOpenMenu((prev) => {
-      const next = prev === 'subtitles' ? null : 'subtitles';
-      if (next === 'subtitles' && playerRef.current) {
-        const existing = refreshCaptionTracks();
-        if (existing.length === 0) {
-          playerRef.current.loadModule?.('captions');
-          if (!selectedCaptionRef.current) {
-            playerRef.current.setOption?.('captions', 'track', {});
-          }
-          window.setTimeout(() => {
-            refreshCaptionTracks();
-            if (!selectedCaptionRef.current) {
-              playerRef.current?.setOption?.('captions', 'track', {});
-            }
-          }, 250);
+    const next = openMenu === 'subtitles' ? null : 'subtitles';
+    setOpenMenu(next);
+    if (next === 'subtitles' && playerRef.current) {
+      const existing = refreshCaptionTracks();
+      if (existing.length === 0) {
+        playerRef.current.loadModule?.('captions');
+        if (!selectedCaptionRef.current) {
+          playerRef.current.setOption?.('captions', 'track', {});
         }
+        window.setTimeout(() => {
+          refreshCaptionTracks();
+          if (!selectedCaptionRef.current) {
+            playerRef.current?.setOption?.('captions', 'track', {});
+          }
+        }, 250);
       }
-      return next;
-    });
-  }, [refreshCaptionTracks]);
+    }
+  }, [openMenu, refreshCaptionTracks]);
 
   const toggleCaptions = useCallback(() => {
     const p = playerRef.current;
@@ -638,9 +663,9 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
   const toggleFullscreen = useCallback(() => {
     if (!wrapperRef.current) return;
     if (document.fullscreenElement) {
-      void document.exitFullscreen();
+      void document.exitFullscreen().catch(() => undefined);
     } else {
-      void wrapperRef.current.requestFullscreen();
+      void wrapperRef.current.requestFullscreen().catch(() => undefined);
     }
   }, []);
 
@@ -648,13 +673,14 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
     (deltaSec: number) => {
       const p = playerRef.current;
       if (!p) return;
-      const cur = p.getCurrentTime?.() ?? currentTime;
+      const cur = p.getCurrentTime?.() ?? lastValidTimeRef.current;
       const next = Math.min(duration > 0 ? duration : Infinity, Math.max(0, cur + deltaSec));
       p.seekTo(next, true);
+      lastValidTimeRef.current = next;
       setCurrentTime(next);
       timeCbRef.current(next, p.getPlayerState?.() === 1);
     },
-    [currentTime, duration]
+    [duration]
   );
 
   // Keyboard shortcuts

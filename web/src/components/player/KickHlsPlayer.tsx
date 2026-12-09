@@ -160,7 +160,11 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
   // Subtitles state (default OFF)
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrackOption[]>([]);
   const [selectedSubtitle, setSelectedSubtitle] = useState<number>(-1); // -1 = Off
+  const selectedSubtitleRef = useRef<number>(-1);
+  selectedSubtitleRef.current = selectedSubtitle;
   const lastSubtitleRef = useRef<number>(-1);
+  const isLiveRef = useRef(isLive);
+  isLiveRef.current = isLive;
 
   // Menus
   const [openMenu, setOpenMenu] = useState<'quality' | 'speed' | 'subtitles' | null>(null);
@@ -337,7 +341,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
       const hls = new Hls({
         enableWorker: true,
         ...(opts.startTime > 0 ? { startPosition: opts.startTime } : {}),
-        ...(isLive ? { pLoader: createLivePlaylistLoader() } : {}),
+        ...(isLiveRef.current ? { pLoader: createLivePlaylistLoader() } : {}),
       });
       if (opts.stripVideo) {
         applyAudioOnlyFilter(hls);
@@ -345,6 +349,17 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
       hlsRef.current = hls;
       hls.loadSource(playbackUrl);
       hls.attachMedia(targetEl);
+
+      let networkRetries = 0;
+      let mediaRetries = 0;
+      let retryTimer: number | null = null;
+      const clearRetryTimer = () => {
+        if (retryTimer !== null) {
+          window.clearTimeout(retryTimer);
+          retryTimer = null;
+        }
+      };
+      hls.on(Hls.Events.DESTROYING, clearRetryTimer);
 
       const syncSubtitles = (tracks: { name?: string; lang?: string }[], preferredSub: number) => {
         const parsedSubs: SubtitleTrackOption[] = tracks.map((t, idx) => ({
@@ -364,6 +379,9 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
       };
 
       hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
+        networkRetries = 0;
+        mediaRetries = 0;
+        clearRetryTimer();
         const parsed: QualityLevel[] = data.levels
           .map((lvl, idx) => ({
             index: idx,
@@ -400,7 +418,8 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
       });
 
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_evt, data) => {
-        syncSubtitles(data.subtitleTracks || [], opts.restoreSubtitle ?? -1);
+        const preferred = selectedSubtitleRef.current >= 0 ? selectedSubtitleRef.current : (opts.restoreSubtitle ?? -1);
+        syncSubtitles(data.subtitleTracks || [], preferred);
       });
 
       hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
@@ -409,16 +428,34 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
 
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (!data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls.startLoad();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+          networkRetries += 1;
+          const delayMs = 1000 * Math.pow(2, networkRetries - 1);
+          clearRetryTimer();
+          retryTimer = window.setTimeout(() => {
+            retryTimer = null;
+            if (hlsRef.current === hls) {
+              hls.startLoad();
+            }
+          }, delayMs);
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+          mediaRetries += 1;
+          if (mediaRetries === 2) {
+            hls.swapAudioCodec();
+          }
           hls.recoverMediaError();
         } else {
+          clearRetryTimer();
+          switchingModeRef.current = false;
+          hls.destroy();
+          if (hlsRef.current === hls) {
+            hlsRef.current = null;
+          }
           setHlsError(`Playback error: ${data.details || data.type}`);
         }
       });
     },
-    [playbackUrl, isLive]
+    [playbackUrl]
   );
 
   useEffect(() => {
@@ -465,7 +502,16 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
         audio.load();
       }
     };
-  }, [playbackUrl, initialTimeSec, isLive, mountHls]);
+  }, [playbackUrl, initialTimeSec, mountHls]);
+
+  const nativeSwitchCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      nativeSwitchCleanupRef.current?.();
+      nativeSwitchCleanupRef.current = null;
+    };
+  }, []);
 
   const toggleAudioOnly = useCallback(() => {
     const nextAudioOnly = !audioOnlyRef.current;
@@ -508,12 +554,21 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
         },
       });
     } else if (playbackUrl) {
+      nativeSwitchCleanupRef.current?.();
+      nativeSwitchCleanupRef.current = null;
       fromEl.removeAttribute('src');
       fromEl.load();
       toEl.src = playbackUrl;
 
-      const onMeta = () => {
+      const cleanupListeners = () => {
         toEl.removeEventListener('loadedmetadata', onMeta);
+        toEl.removeEventListener('error', onErr);
+        if (nativeSwitchCleanupRef.current === cleanupListeners) {
+          nativeSwitchCleanupRef.current = null;
+        }
+      };
+      const onMeta = () => {
+        cleanupListeners();
         if (curTime > 0) {
           toEl.currentTime = curTime;
         }
@@ -522,7 +577,13 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
         toEl.playbackRate = curRate;
         switchingModeRef.current = false;
       };
+      const onErr = () => {
+        cleanupListeners();
+        switchingModeRef.current = false;
+      };
+      nativeSwitchCleanupRef.current = cleanupListeners;
       toEl.addEventListener('loadedmetadata', onMeta);
+      toEl.addEventListener('error', onErr);
       if (wasPlaying) {
         // Call synchronously inside click handler so iOS Safari accepts the user gesture
         void toEl.play().catch(() => {
@@ -570,9 +631,9 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
   const toggleFullscreen = useCallback(() => {
     if (!containerRef.current) return;
     if (document.fullscreenElement) {
-      void document.exitFullscreen();
+      void document.exitFullscreen().catch(() => undefined);
     } else {
-      void containerRef.current.requestFullscreen();
+      void containerRef.current.requestFullscreen().catch(() => undefined);
     }
   }, []);
 

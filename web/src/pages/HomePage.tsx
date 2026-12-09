@@ -426,25 +426,52 @@ export function HomePage() {
     };
   }, [user?.isAdmin]);
 
+  const loadVODsRef = useRef(loadVODs);
+  loadVODsRef.current = loadVODs;
+  const syncToastTimerRef = useRef<number | null>(null);
+  const showSyncToast = (msg: string, ms = 3500) => {
+    if (syncToastTimerRef.current !== null) {
+      window.clearTimeout(syncToastTimerRef.current);
+    }
+    setSyncToast(msg);
+    syncToastTimerRef.current = window.setTimeout(() => {
+      syncToastTimerRef.current = null;
+      setSyncToast(null);
+    }, ms);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (syncToastTimerRef.current !== null) {
+        window.clearTimeout(syncToastTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!user?.isAdmin || !backfill?.running) return;
+    let cancelled = false;
     const id = window.setInterval(() => {
       api.getSyncStatus().then((st) => {
+        if (cancelled) return;
         setBackfill(st);
         if (prevBackfillRunningRef.current && !st.running) {
           prevBackfillRunningRef.current = false;
-          void loadVODs(query, page);
+          chapterPreviewCache.clear();
+          void loadVODsRef.current();
           const parts: string[] = [];
           if (st.youtubeVods > 0) parts.push(`${st.youtubeVods} OmniBased`);
           if (st.sheetsVods > 0) parts.push(`${st.sheetsVods} LWOD`);
           if (st.matched > 0) parts.push(`${st.matched} matched`);
-          setSyncToast(`Backfill complete: ${parts.join(', ') || 'done'}`);
-          window.setTimeout(() => setSyncToast(null), 6000);
+          showSyncToast(`Backfill complete: ${parts.join(', ') || 'done'}`, 6000);
         }
       }).catch(() => {});
     }, 2000);
-    return () => window.clearInterval(id);
-  }, [user?.isAdmin, backfill?.running, query]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [user?.isAdmin, backfill?.running]);
 
   const handleSync = async (target: SyncTarget = 'all') => {
     setSyncingTarget(target);
@@ -459,23 +486,27 @@ export function HomePage() {
       if (target === 'all' || target === 'assets') {
         resetDggAssetsCache();
       }
+      if (target === 'all' || target === 'sheets') {
+        chapterPreviewCache.clear();
+      }
       if (target !== 'assets') {
-        await loadVODs(query);
+        await loadVODsRef.current();
       }
       if (target === 'assets') {
-        setSyncToast('DGG emotes & flairs refreshed');
+        showSyncToast('DGG emotes & flairs refreshed');
       } else if (target === 'sheets' && res.stats) {
-        setSyncToast(`Synced ${res.stats.sheetsVods} sheet VODs`);
+        showSyncToast(`Synced ${res.stats.sheetsVods} sheet VODs`);
       } else if (target === 'youtube' && res.stats) {
-        setSyncToast(`Synced ${res.stats.youtubeVods} YouTube VODs`);
+        showSyncToast(`Synced ${res.stats.youtubeVods} YouTube VODs`);
       } else if (target === 'kick' && res.stats) {
-        setSyncToast(`Synced ${res.stats.kickVods} Kick VODs`);
+        showSyncToast(`Synced ${res.stats.kickVods} Kick VODs`);
       } else if (res.stats) {
-        setSyncToast(
+        showSyncToast(
           `Synced ${res.stats.youtubeVods} YouTube, ${res.stats.kickVods} Kick, ${res.stats.sheetsVods} sheet VODs`
         );
       }
-      window.setTimeout(() => setSyncToast(null), 3500);
+    } catch (err) {
+      showSyncToast(err instanceof Error ? `Sync failed: ${err.message}` : 'Sync failed', 5000);
     } finally {
       setSyncingTarget(null);
     }
@@ -1575,6 +1606,14 @@ function CustomVODModal({
   const [startIso, setStartIso] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1590,11 +1629,15 @@ function CustomVODModal({
         url: trimmedUrl,
         startMs,
       });
+      if (!mountedRef.current) return;
       onResolved(vod, trimmedUrl, startMs);
     } catch (error) {
+      if (!mountedRef.current) return;
       setErr(error instanceof Error ? error.message : 'Failed to open URL');
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -1704,6 +1747,10 @@ function ChapterPreviewModal({
       .then((res) => {
         if (cancelled) return;
         const list = res.chapters ?? [];
+        if (chapterPreviewCache.size >= 100) {
+          const oldestKey = chapterPreviewCache.keys().next().value;
+          if (oldestKey !== undefined) chapterPreviewCache.delete(oldestKey);
+        }
         chapterPreviewCache.set(vod.id, list);
         setChapters(list);
       })

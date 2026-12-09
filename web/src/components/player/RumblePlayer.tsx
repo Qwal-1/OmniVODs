@@ -33,7 +33,11 @@ function loadRumbleEmbedAPI(): Promise<void> {
     script.src = 'https://rumble.com/embedJS/u3/';
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Failed to load Rumble Embed API'));
+    script.onerror = () => {
+      rumbleScriptPromise = null;
+      script.remove();
+      reject(new Error('Failed to load Rumble Embed API'));
+    };
     document.head.appendChild(script);
   });
   return rumbleScriptPromise;

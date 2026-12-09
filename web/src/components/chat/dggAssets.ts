@@ -13,10 +13,20 @@ export function resetDggAssetsCache(): void {
 
 export function loadDggAssets(): Promise<DggAssetMaps> {
   if (cachedPromise) return cachedPromise;
+  let hadError = false;
   cachedPromise = Promise.all([
-    api.getEmotes().catch(() => [] as DggEmote[]),
-    api.getFlairs().catch(() => [] as DggFlair[]),
+    api.getEmotes().catch(() => {
+      hadError = true;
+      return [] as DggEmote[];
+    }),
+    api.getFlairs().catch(() => {
+      hadError = true;
+      return [] as DggFlair[];
+    }),
   ]).then(([emotesList, flairsList]) => {
+    if (hadError) {
+      cachedPromise = null;
+    }
     const emotes = new Map<string, DggEmote>();
     for (const e of emotesList) {
       if (e.prefix && e.image?.length) {

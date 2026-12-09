@@ -69,6 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const guestEditSeqRef = useRef(0);
+
   const refreshAuth = useCallback(async () => {
     try {
       const res = await api.getMe();
@@ -90,10 +92,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           // First sign-in with no saved server preferences: migrate only genuine guest preferences,
           // then clear guest storage so a subsequent account on a shared browser cannot inherit them.
+          const seqBefore = guestEditSeqRef.current;
           const localGuestPrefs = readGuestPreferences();
           if (Object.keys(localGuestPrefs).length > 0) {
             const merged = await api.updatePreferences(localGuestPrefs).catch(() => null);
-            if (merged) {
+            if (merged && guestEditSeqRef.current === seqBefore) {
               clearGuestPreferences();
               setGuestPrefs({});
             }
@@ -121,6 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updatePreferences = useCallback(async (patch: Partial<UserPreferences>) => {
     if (!userRef.current) {
+      guestEditSeqRef.current += 1;
       const next = writeGuestPreferences(patch);
       setGuestPrefs(next);
       return;
@@ -136,10 +140,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await api.logout();
-    setUser(null);
-    setGuestPrefs(readGuestPreferences());
-    setProgressVersion((v) => v + 1);
+    try {
+      await api.logout();
+    } catch {
+      // Clear local auth state even if network request fails.
+    } finally {
+      setUser(null);
+      setGuestPrefs(readGuestPreferences());
+      setProgressVersion((v) => v + 1);
+    }
   }, []);
 
   const preferences = user ? (user.preferences ?? {}) : guestPrefs;
