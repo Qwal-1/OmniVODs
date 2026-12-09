@@ -28,6 +28,7 @@ function sanitizePreferences(raw: unknown): UserPreferences {
   if (typeof rec.hideNsfw === 'boolean') out.hideNsfw = rec.hideNsfw;
   if (typeof rec.hideNsfl === 'boolean') out.hideNsfl = rec.hideNsfl;
   if (typeof rec.ignoredUsers === 'string') out.ignoredUsers = rec.ignoredUsers;
+  if (typeof rec.ignoredKeywords === 'string') out.ignoredKeywords = rec.ignoredKeywords;
   if (typeof rec.harshIgnore === 'boolean') out.harshIgnore = rec.harshIgnore;
   if (typeof rec.maxLines === 'number' && Number.isFinite(rec.maxLines)) out.maxLines = rec.maxLines;
   if (rec.chapterBarPos === 'video' || rec.chapterBarPos === 'sidebar') {

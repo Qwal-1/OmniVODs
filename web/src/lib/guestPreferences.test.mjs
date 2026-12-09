@@ -41,13 +41,14 @@ test('genuine guest edits persist across reloads, survive failed migration, and 
   const storage = createMemoryStorage();
 
   // Guest changes preferences
-  writeGuestPreferences({ ignoredUsers: 'troll1', hideNsfw: true }, storage);
+  writeGuestPreferences({ ignoredUsers: 'troll1', ignoredKeywords: 'spoiler, YEE', hideNsfw: true }, storage);
   writeGuestPreferences({ chapterBarPos: 'video' }, storage);
 
   // Simulated reload reads the versioned key
   const reloaded = readGuestPreferences(storage);
   assert.deepEqual(reloaded, {
     ignoredUsers: 'troll1',
+    ignoredKeywords: 'spoiler, YEE',
     hideNsfw: true,
     chapterBarPos: 'video',
   });
