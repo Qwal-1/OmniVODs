@@ -124,8 +124,8 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 	var firstErr error
 	var activeKickUUIDs map[string]struct{}
 
-	// 1. Fetch Kick VODs when target is "all" or "kick".
-	if (target == "all" || target == "kick") && s.cfg.KickChannel != "" {
+	// 1. Fetch Kick VODs when target is "all", "kick", or "recent_sheets" (5m live check).
+	if (target == "all" || target == "kick" || target == "recent_sheets") && s.cfg.KickChannel != "" {
 		kickVODs, err := kick.FetchChannelVODs(ctx, s.httpClient, s.cfg.KickChannel)
 		if err != nil {
 			slog.Warn("kick sync failed (keeping cached kick vods)", "channel", s.cfg.KickChannel, "err", err)
@@ -181,8 +181,8 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 		}
 	}
 
-	// 2. Sync YouTube RSS feed (@OmniBased) when target is "all" or "youtube".
-	if (target == "all" || target == "youtube") && s.cfg.YouTubeChannelID != "" {
+	// 2. Sync YouTube RSS feed (@OmniBased) when target is "all", "youtube", or "recent_sheets" (5m tick).
+	if (target == "all" || target == "youtube" || target == "recent_sheets") && s.cfg.YouTubeChannelID != "" {
 		ytVODs, err := youtube.FetchChannelRSS(ctx, s.httpClient, s.cfg.YouTubeChannelID)
 		if err != nil {
 			slog.Warn("youtube rss sync failed", "channel_id", s.cfg.YouTubeChannelID, "err", err)
@@ -208,6 +208,48 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 					continue
 				}
 				s.handoverToOmniBased(ctx, v, allKick)
+				stats.YouTubeVODs++
+			}
+		}
+	}
+
+	// 2b. Check main YouTube channel (/live) for an active livestream so live YouTube streams
+	// appear immediately and link with the live Kick stream even before LWOD logs them.
+	if (target == "all" || target == "youtube" || target == "kick" || target == "recent_sheets") && s.cfg.YouTubeLiveChannel != "" {
+		liveInfo, err := youtube.FetchChannelLiveStream(ctx, s.httpClient, s.cfg.YouTubeLiveChannel)
+		if err != nil {
+			slog.Warn("youtube live check failed", "channel", s.cfg.YouTubeLiveChannel, "err", err)
+		} else if liveInfo != nil {
+			liveDate := time.Now().UTC().Format("2006-01-02")
+			if liveInfo.StartMs != nil {
+				liveDate = time.UnixMilli(*liveInfo.StartMs).UTC().Format("2006-01-02")
+			}
+			v := db.VOD{
+				ID:             "yt:" + liveInfo.VideoID,
+				Source:         "youtube",
+				ExternalID:     liveInfo.VideoID,
+				Title:          liveInfo.Title,
+				Date:           liveDate,
+				ThumbnailURL:   liveInfo.ThumbnailURL,
+				SheetStartMs:   liveInfo.StartMs,
+				FromYouTubeRSS: false,
+			}
+			if match := MatchKickVOD(v, allKick); match != nil {
+				startMs := match.StartMs
+				v.KickStartMs = &startMs
+				v.KickVODID = match.UUID
+				if isPlaceholderTitle(v.Title) && match.Title != "" {
+					v.Title = match.Title
+				}
+				stats.Matched++
+			}
+			if v.Title == "" {
+				v.Title = fmt.Sprintf("Destiny Live (%s)", liveDate)
+			}
+			if err := s.store.UpsertVODWithChapters(ctx, v, nil); err != nil {
+				slog.Warn("upsert live youtube vod failed", "id", v.ID, "err", err)
+			} else {
+				slog.Info("synced live youtube stream", "id", v.ID, "kick_vod_id", v.KickVODID, "title", v.Title)
 				stats.YouTubeVODs++
 			}
 		}

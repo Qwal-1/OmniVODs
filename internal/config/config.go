@@ -32,8 +32,9 @@ type Config struct {
 	DBMaxConns        int32
 	Sheets            []SheetConfig
 	LWODFolderID      string
-	KickChannel       string
-	YouTubeChannelID  string
+	KickChannel        string
+	YouTubeChannelID   string
+	YouTubeLiveChannel string
 	ChatProvider      string
 	PolecatBaseURL    string
 	ChatRetentionDays  int
@@ -117,8 +118,9 @@ func Load() (Config, error) {
 		DatabaseURL:       resolveDatabaseURL(),
 		DBMaxConns:        dbMaxConns,
 		LWODFolderID:      envOr("LWOD_DRIVE_FOLDER_ID", "1aRv251i5bZIk223SDssmdvksKvrEYHdK"),
-		KickChannel:       envOr("KICK_CHANNEL", "destiny"),
-		YouTubeChannelID:  envOr("YOUTUBE_CHANNEL_ID", "UClt_id2lCH-wIFjiMWSMCWA"),
+		KickChannel:        envOr("KICK_CHANNEL", "destiny"),
+		YouTubeChannelID:   envOr("YOUTUBE_CHANNEL_ID", "UClt_id2lCH-wIFjiMWSMCWA"),
+		YouTubeLiveChannel: envOr("YOUTUBE_LIVE_CHANNEL", "@destiny"),
 		ChatProvider:      strings.ToLower(envOr("CHAT_PROVIDER", "polecat")),
 		PolecatBaseURL:    strings.TrimRight(envOr("POLECAT_BASE_URL", "https://polecat.me/api"), "/"),
 		ChatRetentionDays: chatRetentionDays,
