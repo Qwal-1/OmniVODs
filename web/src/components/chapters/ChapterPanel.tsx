@@ -50,11 +50,11 @@ export function detectIncompleteLwod(
   durationSec: number,
   isLive = false
 ): IncompleteLwodInfo | null {
-  if (chapters.length === 0 || durationSec <= 0) return null;
+  if (chapters.length === 0 || (durationSec <= 0 && !isLive)) return null;
   const last = chapters[chapters.length - 1];
   const parsedLen = parseLengthLabelSec(last.lengthLabel);
   const coveredUntilSec = last.startSec + (parsedLen ?? 0);
-  const missingSec = Math.max(0, Math.round(durationSec - coveredUntilSec));
+  const missingSec = durationSec > 0 ? Math.max(0, Math.round(durationSec - coveredUntilSec)) : 0;
 
   const upperTopic = (last.topic || '').trim().toUpperCase();
   if (upperTopic.startsWith('END') || upperTopic.includes('SWITCH TO PART')) {

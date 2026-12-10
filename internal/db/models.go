@@ -125,6 +125,7 @@ type VODListItem struct {
 	ChatStartMs     *int64    `json:"chatStartMs,omitempty"`
 	StartTimeSource string    `json:"startTimeSource"`
 	MatchedChapters []Chapter `json:"matchedChapters,omitempty"`
+	LastChapter     *Chapter  `json:"lastChapter,omitempty"`
 	LinkedKick      *KickVOD  `json:"linkedKick,omitempty"`
 	IsLive          bool      `json:"isLive,omitempty"`
 	ViewCount       *int64    `json:"viewCount,omitempty"`

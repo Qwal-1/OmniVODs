@@ -46,6 +46,7 @@ export interface VOD {
 
 export interface VODListItem extends VOD {
   matchedChapters?: Chapter[];
+  lastChapter?: Chapter;
   linkedKick?: KickVOD;
   isLive?: boolean;
   viewCount?: number;

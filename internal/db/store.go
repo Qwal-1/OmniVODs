@@ -786,6 +786,39 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 		}
 	}
 
+	// Attach the final chapter per VOD so the homepage can detect incomplete/in-progress LWOD coverage
+	// without fetching the full chapter list on pageload.
+	var vodIDsWithChapters []string
+	for _, it := range items {
+		if it.ChapterCount > 0 {
+			vodIDsWithChapters = append(vodIDsWithChapters, it.ID)
+		}
+	}
+	if len(vodIDsWithChapters) > 0 {
+		lastRows, err := s.pool.Query(ctx, `
+			SELECT DISTINCT ON (vod_id) id, vod_id, start_sec, length_label, subject, topic, position
+			FROM chapters
+			WHERE vod_id = ANY($1)
+			ORDER BY vod_id, position DESC, id DESC
+		`, vodIDsWithChapters)
+		if err == nil {
+			defer lastRows.Close()
+			lastByVOD := make(map[string]Chapter, len(vodIDsWithChapters))
+			for lastRows.Next() {
+				var c Chapter
+				if err := lastRows.Scan(&c.ID, &c.VODID, &c.StartSec, &c.LengthLabel, &c.Subject, &c.Topic, &c.Position); err == nil {
+					lastByVOD[c.VODID] = c
+				}
+			}
+			for i := range items {
+				if c, ok := lastByVOD[items[i].ID]; ok {
+					copyC := c
+					items[i].LastChapter = &copyC
+				}
+			}
+		}
+	}
+
 	// Attach admin-only all-time view counts from vod_stats.
 	if params.IncludeStats && len(vodIDs) > 0 {
 		viewsByVOD := make(map[string]int64, len(vodIDs))
