@@ -360,7 +360,7 @@ export function ChatOnlyModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
+        className="w-full max-w-lg rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
@@ -386,8 +386,8 @@ export function ChatOnlyModal({
 
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="chat-only-datetime" className="font-medium text-zinc-700 dark:text-zinc-300">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="chat-only-datetime" className="min-w-0 truncate font-medium text-zinc-700 dark:text-zinc-300">
                 Start Date &amp; Time{' '}
                 <span className="font-normal text-zinc-500 dark:text-zinc-400">
                   (
