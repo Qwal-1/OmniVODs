@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, Bug, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, Play, Radio, RefreshCw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
+import { BarChart3, Bug, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, MessageSquare, Play, Radio, RefreshCw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
 import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODDetail, type VODListItem } from '../api/client';
 import { AdminStatsModal } from '../components/AdminStatsModal';
 import { AuthMenu } from '../components/AuthMenu';
 import { GitHubLogo, KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
+import { ChatOnlyModal } from '../components/chat/ChatOnlyModal';
 import { resetDggAssetsCache } from '../components/chat/dggAssets';
 import { SearchSyntaxModal } from '../components/SearchSyntaxModal';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -217,6 +218,7 @@ export function HomePage() {
   const [backfill, setBackfill] = useState<BackfillStatus | null>(null);
   const prevBackfillRunningRef = useRef(false);
   const [showCustomModal, setShowCustomModal] = useState(false);
+  const [showChatOnlyModal, setShowChatOnlyModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -607,6 +609,15 @@ export function HomePage() {
             >
               <Play className="w-3.5 h-3.5" />
               Custom VOD
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowChatOnlyModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer"
+              title="Replay DGG chat logs from a specific date and time"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              Chat Only
             </button>
             {user?.isAdmin && (
               <button
@@ -1312,6 +1323,16 @@ export function HomePage() {
           onResolved={(vod, rawUrl, startMs) => {
             setShowCustomModal(false);
             navigate(buildCustomVodPath(vod, rawUrl, startMs), { state: { customVod: vod } });
+          }}
+        />
+      )}
+
+      {showChatOnlyModal && (
+        <ChatOnlyModal
+          onClose={() => setShowChatOnlyModal(false)}
+          onSelect={(startMs) => {
+            setShowChatOnlyModal(false);
+            navigate(`/chat?t=${Math.floor(startMs)}`);
           }}
         />
       )}

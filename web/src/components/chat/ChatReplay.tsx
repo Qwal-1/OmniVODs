@@ -96,6 +96,7 @@ interface ChatReplayProps {
   onSettingsOpenChange?: (open: boolean) => void;
   externalSettingsBtnRef?: RefObject<HTMLButtonElement | null>;
   hideInternalSettingsButton?: boolean;
+  hideSyncControls?: boolean;
   chatSide?: 'left' | 'right';
   onToggleChatSide?: () => void;
   onSeekToTime?: (vodSec: number) => void;
@@ -128,6 +129,7 @@ export function ChatReplay({
   onSettingsOpenChange,
   externalSettingsBtnRef,
   hideInternalSettingsButton = false,
+  hideSyncControls = false,
   chatSide = 'right',
   onToggleChatSide,
   onSeekToTime,
@@ -1113,6 +1115,8 @@ export function ChatReplay({
           </div>
 
           {/* Delay / Offset Sync Controls */}
+          {!hideSyncControls && (
+            <>
           <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-zinc-800 dark:text-zinc-200">Chat Delay / Offset</span>
@@ -1359,6 +1363,8 @@ export function ChatReplay({
               </div>
             )}
           </div>
+            </>
+          )}
         </div>
       )}
 
