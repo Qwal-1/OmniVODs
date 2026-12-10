@@ -342,16 +342,6 @@ export function ChatOnlyPage() {
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowTimeModal(true)}
-            className="inline-flex items-center gap-1.5 h-7 px-2 sm:px-2.5 rounded border text-xs bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-800 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 cursor-pointer transition-colors"
-            title="Choose a different date & time"
-          >
-            <CalendarClock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-            <span className="hidden sm:inline">Jump to Time</span>
-          </button>
-
           {currentPlayheadMs !== null && (
             <button
               type="button"
@@ -582,7 +572,7 @@ export function ChatOnlyPage() {
             <button
               type="button"
               onClick={() => setShowTimeModal(true)}
-              className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 font-mono text-[11px] cursor-pointer transition-colors"
+              className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1 rounded-md border border-zinc-200 hover:border-sky-500/60 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-700/80 dark:hover:border-sky-500/60 dark:bg-[#0e1015] dark:hover:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 font-mono text-[11px] cursor-pointer transition-colors shadow-2xs"
               title={`Local (${localTzFull}) / UTC — Click to jump to another date & time`}
             >
               <span className="inline-flex items-center gap-1.5">
@@ -660,7 +650,8 @@ export function ChatOnlyPage() {
       {showTimeModal && (
         <ChatOnlyModal
           initialMs={currentPlayheadMs ?? undefined}
-          title={baseStartMs !== null ? 'Jump to Date & Time' : 'Chat Only Replay'}
+          title={baseStartMs !== null ? 'Jump to Date & Time' : 'Chat Replay'}
+          subtitle={baseStartMs !== null ? null : undefined}
           submitLabel={baseStartMs !== null ? 'Jump to Time' : 'Open Chat Replay'}
           onClose={() => setShowTimeModal(false)}
           onSelect={jumpToTimestamp}

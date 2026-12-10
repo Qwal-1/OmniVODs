@@ -225,13 +225,15 @@ function defaultStartMs(): number {
 
 export function ChatOnlyModal({
   initialMs,
-  title = 'Chat Only Replay',
+  title = 'Chat Replay',
+  subtitle = 'Replay DGG chat logs from a specific date and time.',
   submitLabel = 'Open Chat Replay',
   onClose,
   onSelect,
 }: {
   initialMs?: number;
   title?: string;
+  subtitle?: string | null;
   submitLabel?: string;
   onClose: () => void;
   onSelect: (startMs: number) => void;
@@ -376,9 +378,11 @@ export function ChatOnlyModal({
           </button>
         </div>
 
-        <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-          Replay DGG chat logs from a specific date and time with no video player or chapters.
-        </p>
+        {subtitle && (
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+            {subtitle}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           <div className="space-y-1.5">
@@ -502,7 +506,7 @@ export function ChatOnlyModal({
             <div className="space-y-1 pt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
               {inputTz !== 'utc' && (
                 <div className="flex items-center justify-between gap-2">
-                  <span>UTC reference</span>
+                  <span>UTC</span>
                   <span className="font-mono text-zinc-700 dark:text-zinc-300">
                     {Number.isFinite(parsedMs)
                       ? `${new Date(parsedMs).toISOString().replace('T', ' ').slice(0, 19)} UTC`
@@ -523,8 +527,8 @@ export function ChatOnlyModal({
             </div>
 
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 pt-0.5">
-              DGG chat logs are retained for ~1 year (earliest available:{' '}
-              <span className="font-mono">{new Date(minMs).toISOString().slice(0, 10)}</span>).
+              Chat logs are available from{' '}
+              <span className="font-mono">{new Date(minMs).toISOString().slice(0, 10)}</span>.
             </p>
           </div>
 
