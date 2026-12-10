@@ -185,6 +185,7 @@ func NewRouter(
 			g.Use(applyRL(upstreamRL))
 			g.With(maxBodyBytesMiddleware(16<<10)).Post("/vods/custom", s.handleCreateCustomVOD)
 			g.Get("/kick/{uuid}/playback", s.handleKickPlayback)
+			g.Get("/kick/{uuid}/storyboard", s.handleKickStoryboard)
 			g.Get("/kick/{uuid}/manifest.m3u8", s.handleKickManifest)
 			g.Get("/youtube/{id}/storyboard", s.handleYouTubeStoryboard)
 		})
@@ -1030,6 +1031,26 @@ func (s *Server) handleKickPlayback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) handleKickStoryboard(w http.ResponseWriter, r *http.Request) {
+	uuid := strings.TrimSpace(chi.URLParam(r, "uuid"))
+	if !kickUUIDPattern.MatchString(uuid) {
+		writeErr(w, http.StatusBadRequest, "valid uuid is required")
+		return
+	}
+	storyboard, err := s.kickCache.FetchStoryboard(r.Context(), uuid)
+	if err != nil {
+		slog.Warn("kick storyboard fetch failed", "uuid", uuid, "err", err)
+		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
+		return
+	}
+	if storyboard == nil {
+		writeErr(w, http.StatusNotFound, "storyboard unavailable")
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	writeJSON(w, http.StatusOK, storyboard)
 }
 
 func (s *Server) handleKickManifest(w http.ResponseWriter, r *http.Request) {

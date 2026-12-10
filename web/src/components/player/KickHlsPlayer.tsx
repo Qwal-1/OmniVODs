@@ -14,7 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { Chapter } from '../../api/client';
+import type { Chapter, KickStoryboardSpec } from '../../api/client';
 import { formatHMS } from '../../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
@@ -24,6 +24,7 @@ import type { PlayerHandle, PlayerProps } from './types';
 
 interface KickHlsProps extends PlayerProps {
   chapters?: Chapter[];
+  storyboard?: KickStoryboardSpec;
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
   posterUrl?: string;
@@ -118,6 +119,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
     initialTimeSec = 0,
     isLive = false,
     chapters = [],
+    storyboard,
     thumbnailTemplate,
     thumbnailDurationSec,
     posterUrl,
@@ -1152,6 +1154,7 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
               hoverTimeSec={hoverTimeSec}
               duration={duration}
               hoverChapter={hoverChapter}
+              storyboard={storyboard}
               thumbnailTemplate={thumbnailTemplate}
               thumbnailDurationSec={thumbnailDurationSec}
             />

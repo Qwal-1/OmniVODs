@@ -24,7 +24,7 @@ type Storyboard struct {
 }
 
 var (
-	storyboardSpecRe = regexp.MustCompile(`"playerStoryboardSpecRenderer":\{"spec":"([^"]+)"`)
+	storyboardSpecRe = regexp.MustCompile(`"playerStoryboardSpecRenderer"\s*:\s*\{\s*"spec"\s*:\s*"([^"]+)"`)
 	validVideoIDRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 )
 
@@ -76,7 +76,6 @@ func ParseStoryboardSpec(rawSpec string, durationSec int) (*Storyboard, error) {
 		if w <= 0 || h <= 0 || cols <= 0 || rows <= 0 || count <= 0 || name == "" || sigh == "" {
 			continue
 		}
-		// Skip L0 default single-sheet low-res thumbnails when higher multi-sheet levels exist.
 		c := &levelCand{
 			idx: i, w: w, h: h, count: count, cols: cols, rows: rows,
 			intervalMs: intervalMs, name: name, sigh: sigh,
@@ -137,13 +136,26 @@ func FetchStoryboard(ctx context.Context, client *http.Client, videoID string) (
 		client = &http.Client{Timeout: 15 * time.Second}
 	}
 
-	endpoint := "https://www.youtube.com/watch?v=" + url.QueryEscape(videoID)
+	sb, desktopErr := fetchWatchStoryboard(ctx, client, "www.youtube.com", videoID)
+	if sb != nil || ctx.Err() != nil {
+		return sb, desktopErr
+	}
+	sb, mobileErr := fetchWatchStoryboard(ctx, client, "m.youtube.com", videoID)
+	if sb == nil && desktopErr != nil {
+		return nil, desktopErr
+	}
+	return sb, mobileErr
+}
+
+func fetchWatchStoryboard(ctx context.Context, client *http.Client, host, videoID string) (*Storyboard, error) {
+	endpoint := "https://" + host + "/watch?v=" + url.QueryEscape(videoID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	req.Header.Set("Cookie", ytConsentCookie)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -154,7 +166,7 @@ func FetchStoryboard(ctx context.Context, client *http.Client, videoID string) (
 		return nil, fmt.Errorf("youtube watch page returned status %d", resp.StatusCode)
 	}
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
 	if err != nil {
 		return nil, err
 	}

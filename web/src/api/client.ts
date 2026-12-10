@@ -227,6 +227,10 @@ export interface StoryboardSpec {
   intervalSec: number;
 }
 
+export interface KickStoryboardSpec extends Omit<StoryboardSpec, 'urlTemplate'> {
+  sheets: string[];
+}
+
 export interface ChatMessage {
   id: number;
   timestamp: number;
@@ -400,6 +404,10 @@ export const api = {
       thumbnailTemplate?: string;
       durationSec?: number;
     }>(`/api/kick/${encodeURIComponent(uuid)}/playback`);
+  },
+
+  getKickStoryboard(uuid: string) {
+    return fetchJSON<KickStoryboardSpec>(`/api/kick/${encodeURIComponent(uuid)}/storyboard`);
   },
 
   getYouTubeStoryboard(videoId: string) {

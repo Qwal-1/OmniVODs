@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Chapter, StoryboardSpec } from '../../api/client';
+import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { formatHMS, subjectColor } from '../../lib/format';
 
 // Kick VOD sprite sheets are 5 columns x up to 50 rows of 180x101 WebP tiles (1 frame per 60s).
@@ -58,7 +58,7 @@ interface SeekbarTooltipProps {
   hoverTimeSec: number;
   duration: number;
   hoverChapter: Chapter | null;
-  storyboard?: StoryboardSpec;
+  storyboard?: StoryboardSpec | KickStoryboardSpec;
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
 }
@@ -87,20 +87,27 @@ export function SeekbarTooltip({
     status: SheetStatus;
   } | null = null;
 
-  if (storyboard && storyboard.urlTemplate.includes('{index}') && storyboard.cols > 0 && storyboard.rows > 0 && storyboard.intervalSec > 0) {
+  if (storyboard && storyboard.cols > 0 && storyboard.rows > 0 && storyboard.intervalSec > 0) {
     const tilesPerSheet = storyboard.cols * storyboard.rows;
-    const maxFrame = storyboard.count > 0 ? storyboard.count - 1 : Number.POSITIVE_INFINITY;
-    const frameIndex = Math.min(maxFrame, Math.max(0, Math.floor(hoverTimeSec / storyboard.intervalSec)));
+    const frame = hoverTimeSec / storyboard.intervalSec;
+    const kick = 'sheets' in storyboard;
+    const maxFrame = !kick && !storyboard.urlTemplate.includes('{index}')
+      ? Math.min(storyboard.count || tilesPerSheet, tilesPerSheet) - 1
+      : (storyboard.count > 0 ? storyboard.count - 1 : Number.POSITIVE_INFINITY);
+    const frameIndex = Math.min(maxFrame, Math.max(0, kick ? Math.round(frame) : Math.floor(frame)));
     const sheetIndex = Math.floor(frameIndex / tilesPerSheet);
     const indexInSheet = frameIndex % tilesPerSheet;
     const col = indexInSheet % storyboard.cols;
     const row = Math.floor(indexInSheet / storyboard.cols);
-    const url = resolveKickSpriteUrl(storyboard.urlTemplate, sheetIndex);
-    const status = getSheetStatus(url) ?? 'loading';
-    const tileW = DISPLAY_W;
-    const tileH = storyboard.tileWidth > 0 ? Math.round((DISPLAY_W * storyboard.tileHeight) / storyboard.tileWidth) : KICK_TILE_H;
-    sprite = { url, col, row, tileW, tileH, sheetW: storyboard.cols * tileW, status };
-  } else if (thumbnailTemplate && thumbnailTemplate.includes('{index}')) {
+    const url = kick ? storyboard.sheets[sheetIndex] : resolveKickSpriteUrl(storyboard.urlTemplate, sheetIndex);
+    if (url) {
+      const status = getSheetStatus(url) ?? 'loading';
+      const tileW = DISPLAY_W;
+      const tileH = storyboard.tileWidth > 0 ? Math.round((DISPLAY_W * storyboard.tileHeight) / storyboard.tileWidth) : KICK_TILE_H;
+      sprite = { url, col, row, tileW, tileH, sheetW: storyboard.cols * tileW, status };
+    }
+  }
+  if (!sprite && thumbnailTemplate?.includes('{index}')) {
     const maxFrame =
       effectiveDuration > 0
         ? Math.max(0, Math.floor((effectiveDuration - 1) / KICK_INTERVAL_SEC))

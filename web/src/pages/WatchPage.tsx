@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FileSpreadsheet, ListVideo, Loader2, MessageSquare, Settings, Share2 } from 'lucide-react';
-import { api, type StoryboardSpec, type VODDetail } from '../api/client';
+import { api, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { ActiveChapterBar, ChapterList, detectIncompleteLwod } from '../components/chapters/ChapterPanel';
@@ -86,6 +86,7 @@ export function WatchPage() {
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
+  const [kickStoryboard, setKickStoryboard] = useState<KickStoryboardSpec | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
   const [ytStoryboard, setYtStoryboard] = useState<StoryboardSpec | undefined>(undefined);
   const [syncingChapters, setSyncingChapters] = useState(false);
@@ -687,21 +688,29 @@ export function WatchPage() {
 
   useEffect(() => {
     setKickThumbTemplate(undefined);
+    setKickStoryboard(undefined);
     setKickThumbDurationSec(undefined);
     if (!needsSeekbarThumbnails || !kickUUID) return;
 
     let cancelled = false;
-    api
-      .getKickPlayback(kickUUID)
-      .then((info) => {
-        if (cancelled) return;
-        if (info.thumbnailTemplate) {
-          setKickThumbTemplate(info.thumbnailTemplate);
-          setKickThumbDurationSec(info.durationSec || vod?.linkedKick?.durationSec || vod?.durationSec);
-          preloadThumbnailSheet(resolveKickSpriteUrl(info.thumbnailTemplate, 0));
-        }
-      })
-      .catch(() => undefined);
+    async function loadKickThumbnails() {
+      const info = await api.getKickPlayback(kickUUID).catch(() => undefined);
+      if (cancelled) return;
+      if (info?.thumbnailTemplate?.includes('{index}')) {
+        setKickThumbTemplate(info.thumbnailTemplate);
+        setKickThumbDurationSec(info.durationSec || vod?.linkedKick?.durationSec || vod?.durationSec);
+        preloadThumbnailSheet(resolveKickSpriteUrl(info.thumbnailTemplate, 0));
+        return;
+      }
+
+      const storyboard = await api.getKickStoryboard(kickUUID).catch(() => undefined);
+      if (cancelled || !storyboard) return;
+      setKickStoryboard(storyboard);
+      if (storyboard.sheets[0]) {
+        preloadThumbnailSheet(storyboard.sheets[0]);
+      }
+    }
+    void loadKickThumbnails();
 
     return () => {
       cancelled = true;
@@ -718,9 +727,7 @@ export function WatchPage() {
       .then((sb) => {
         if (cancelled) return;
         setYtStoryboard(sb);
-        if (sb.urlTemplate.includes('{index}')) {
-          preloadThumbnailSheet(resolveKickSpriteUrl(sb.urlTemplate, 0));
-        }
+        preloadThumbnailSheet(resolveKickSpriteUrl(sb.urlTemplate, 0));
       })
       .catch(() => undefined);
 
@@ -1061,7 +1068,7 @@ export function WatchPage() {
                 initialTimeSec={startSec}
                 isLive={Boolean(vod.isLive)}
                 chapters={isCustomVod ? [] : vod.chapters}
-                storyboard={ytStoryboard}
+                storyboard={ytStoryboard ?? kickStoryboard}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
                 onSwitchToKick={
@@ -1080,6 +1087,7 @@ export function WatchPage() {
                 chapters={isCustomVod ? [] : vod.chapters}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
+                storyboard={kickStoryboard}
                 posterUrl={vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl}
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}

@@ -14,7 +14,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { Chapter, StoryboardSpec } from '../../api/client';
+import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { formatHMS } from '../../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
 import { KickLogo } from '../BrandLogos';
@@ -70,7 +70,7 @@ interface YTPlayerInstance {
 
 interface YouTubePlayerProps extends PlayerProps {
   chapters?: Chapter[];
-  storyboard?: StoryboardSpec;
+  storyboard?: StoryboardSpec | KickStoryboardSpec;
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
   onSwitchToKick?: () => void;
