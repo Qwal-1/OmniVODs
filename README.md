@@ -91,6 +91,10 @@ To run a pre-built image instead of building locally, replace `build: .` in [doc
 - **Admin Controls**: `POST /api/sync`, `GET /api/sync/status`, and `GET /api/admin/stats` require an identity listed in `ADMIN_IDENTITIES` (or `Authorization: Bearer <ADMIN_SECRET>` for `POST /api/sync`).
 - **Hardening**: Built-in per-IP tiered rate limiting, short-TTL Kick playback/manifest caching, gzip compression, security headers, request body limits, and server timeouts. Set `TRUST_PROXY_HEADERS=true` when running behind Nginx, Caddy, Cloudflare, or a Kubernetes Gateway/Ingress.
 
+## Live stream and VOD matching
+
+[Matching rules, fallbacks, duplicate handling and troubleshooting](docs/vod-matching.md)
+
 ## Development
 
 ```bash
