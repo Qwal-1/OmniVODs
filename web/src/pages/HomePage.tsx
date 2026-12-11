@@ -1796,6 +1796,38 @@ function ChapterPreviewModal({
   const [error, setError] = useState<string | null>(null);
   const [filterText, setFilterText] = useState('');
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // A wheel gesture can keep its original event target after the cursor moves.
+    // Hit-test each delta so the current hover position selects the scroll area.
+    const routeWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || !event.deltaY || !event.cancelable) return;
+      const hovered = document.elementFromPoint(event.clientX, event.clientY);
+      const list = listRef.current;
+      const page = document.scrollingElement;
+      if (!hovered || !list || !page) return;
+      const inPreview = panelRef.current?.contains(hovered);
+      if (inPreview && (!list.contains(hovered) || list.scrollHeight <= list.clientHeight)) {
+        event.preventDefault();
+        return;
+      }
+      const origin = event.target;
+      if (!(origin instanceof Node)) return;
+      if (inPreview ? list.contains(origin) : !panelRef.current?.contains(origin)) return;
+
+      // Redirect only a gesture still targeting the previous scroll area.
+      const target = inPreview ? list : page;
+      event.preventDefault();
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? target.clientHeight
+        : event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+      target.scrollBy({ top: event.deltaY * unit, behavior: 'instant' });
+    };
+    window.addEventListener('wheel', routeWheel, { passive: false, capture: true });
+    return () => window.removeEventListener('wheel', routeWheel, true);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -1860,6 +1892,7 @@ function ChapterPreviewModal({
       onClick={onClose}
     >
       <div
+        ref={panelRef}
         className="w-full max-w-xl max-h-[82vh] flex flex-col rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -1935,7 +1968,7 @@ function ChapterPreviewModal({
         )}
 
         {/* Chapter list */}
-        <div className="flex-1 overflow-y-auto divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
+        <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
           {loading ? (
             <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800/70" aria-busy="true" aria-label="Loading chapters">
               {Array.from({ length: Math.min(8, Math.max(4, vod.chapterCount || 6)) }).map((_, idx) => (
