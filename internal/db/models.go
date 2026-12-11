@@ -2,13 +2,21 @@ package db
 
 import "time"
 
+const (
+	DurationEstimate = iota
+	DurationYouTubeListing
+	DurationYouTubePlayer
+)
+
 type VOD struct {
-	ID              string     `json:"id"`
-	Source          string     `json:"source"` // "youtube" | "kick"
-	ExternalID      string     `json:"externalId"`
-	Title           string     `json:"title"`
-	Date            string     `json:"date"` // YYYY-MM-DD
-	DurationSec     int        `json:"durationSec"`
+	ID          string `json:"id"`
+	Source      string `json:"source"` // "youtube" | "kick"
+	ExternalID  string `json:"externalId"`
+	Title       string `json:"title"`
+	Date        string `json:"date"` // YYYY-MM-DD
+	DurationSec int    `json:"durationSec"`
+	// DurationSource ranks exact-video runtimes above estimates during writes.
+	DurationSource  int        `json:"-"`
 	ThumbnailURL    string     `json:"thumbnailUrl"`
 	PlaybackURL     string     `json:"playbackUrl,omitempty"`
 	SheetStartMs    *int64     `json:"sheetStartMs,omitempty"`

@@ -173,6 +173,9 @@ func (s *Syncer) runOmniBasedBackfill(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if v.DurationSec > 0 {
+			v.DurationSource = db.DurationYouTubeListing
+		}
 		matchedKick := false
 		if match := MatchKickVOD(v, allKick); match != nil {
 			startMs := match.StartMs

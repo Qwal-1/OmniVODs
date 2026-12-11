@@ -54,6 +54,13 @@ func (m *memStore) GetOrCreateVisitorSalt(ctx context.Context) ([]byte, error) {
 	return make([]byte, 16), nil
 }
 func (m *memStore) Close() {}
+func (m *memStore) PlayerDuration(ctx context.Context, id string) (int, error) {
+	if v := m.vods[id]; v.DurationSource == db.DurationYouTubePlayer {
+		return v.DurationSec, nil
+	}
+	return 0, nil
+}
+
 func (m *memStore) UpsertVODWithChapters(ctx context.Context, v db.VOD, ch []db.Chapter) error {
 	m.vods[v.ID] = v
 	if len(ch) > 0 {

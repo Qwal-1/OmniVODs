@@ -2,6 +2,7 @@ package youtube
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"html"
 	"io"
@@ -14,8 +15,9 @@ import (
 )
 
 type VideoMetadata struct {
-	Title       string
-	DurationSec int
+	PlayerDurationSec int
+	Title             string
+	DurationSec       int
 	// LiveStartMs is populated only for genuine YouTube livestream VODs (liveBroadcastDetails.startTimestamp).
 	// Regular uploads/reuploads do not have startTimestamp, so LiveStartMs remains nil.
 	LiveStartMs *int64
@@ -55,7 +57,7 @@ func FetchVideoMetadata(ctx context.Context, client *http.Client, videoID string
 	}
 	body := string(raw)
 
-	meta := &VideoMetadata{}
+	meta := &VideoMetadata{PlayerDurationSec: playerDuration(body, videoID)}
 	if m := metaTitleRe.FindStringSubmatch(body); len(m) == 2 {
 		meta.Title = strings.TrimSpace(html.UnescapeString(m[1]))
 	}
@@ -71,6 +73,35 @@ func FetchVideoMetadata(ctx context.Context, client *http.Client, videoID string
 		}
 	}
 	return meta, nil
+}
+
+// playerDuration only trusts the requested video's player details. Other objects on a
+// watch page can contain durations for recommendations or an ongoing livestream.
+func playerDuration(body, videoID string) int {
+	_, data, ok := strings.Cut(body, "ytInitialPlayerResponse = ")
+	if !ok {
+		return 0
+	}
+	var player struct {
+		VideoDetails struct {
+			VideoID       string
+			LengthSeconds string
+			IsLive        bool
+		}
+		Microformat struct {
+			PlayerMicroformatRenderer struct{ LiveBroadcastDetails struct{ IsLiveNow bool } }
+		}
+	}
+	if json.NewDecoder(strings.NewReader(data)).Decode(&player) != nil ||
+		player.VideoDetails.VideoID != videoID || player.VideoDetails.IsLive ||
+		player.Microformat.PlayerMicroformatRenderer.LiveBroadcastDetails.IsLiveNow {
+		return 0
+	}
+	sec, err := strconv.Atoi(player.VideoDetails.LengthSeconds)
+	if err != nil || sec <= 0 {
+		return 0
+	}
+	return sec
 }
 
 // CheckVideoAvailable checks YouTube's oEmbed endpoint to determine whether a video is

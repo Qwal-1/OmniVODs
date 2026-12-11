@@ -25,6 +25,7 @@ type Store interface {
 	Ping(ctx context.Context) error
 	Close()
 
+	PlayerDuration(ctx context.Context, id string) (int, error)
 	UpsertVODWithChapters(ctx context.Context, v VOD, chapters []Chapter) error
 	UpsertKickVOD(ctx context.Context, k KickVOD) error
 	ListKickVODs(ctx context.Context) ([]KickVOD, error)
@@ -112,6 +113,12 @@ func (s *PostgresStore) Close() {
 	s.pool.Close()
 }
 
+func (s *PostgresStore) PlayerDuration(ctx context.Context, id string) (int, error) {
+	var verified int
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE((SELECT duration_sec FROM vods WHERE id=$1 AND duration_source=$2), 0)`, id, DurationYouTubePlayer).Scan(&verified)
+	return verified, err
+}
+
 func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapters []Chapter) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -123,8 +130,8 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 		INSERT INTO vods (
 			id, source, external_id, title, date, duration_sec, thumbnail_url,
 			playback_url, sheet_start_ms, kick_start_ms, kick_vod_id, manual_start_ms, manual_offset_sec,
-			sheet_id, sheet_gid, sheet_row, from_youtube_rss, updated_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NOW())
+			sheet_id, sheet_gid, sheet_row, from_youtube_rss, duration_source, updated_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,NOW())
 		ON CONFLICT (id) DO UPDATE SET
 			title = CASE
 				WHEN EXCLUDED.title <> '' AND EXCLUDED.title NOT LIKE 'Destiny VOD (%' THEN EXCLUDED.title
@@ -132,7 +139,12 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 				ELSE vods.title
 			END,
 			date = CASE WHEN EXCLUDED.date <> '' THEN EXCLUDED.date ELSE vods.date END,
-			duration_sec = GREATEST(vods.duration_sec, EXCLUDED.duration_sec),
+			duration_sec = CASE
+                WHEN EXCLUDED.duration_source > 0 AND EXCLUDED.duration_source >= vods.duration_source THEN EXCLUDED.duration_sec
+                WHEN vods.duration_source > 0 THEN vods.duration_sec
+                ELSE GREATEST(vods.duration_sec, EXCLUDED.duration_sec)
+            END,
+            duration_source = GREATEST(vods.duration_source, EXCLUDED.duration_source),
 			thumbnail_url = CASE WHEN EXCLUDED.thumbnail_url <> '' THEN EXCLUDED.thumbnail_url ELSE vods.thumbnail_url END,
 			playback_url = CASE WHEN EXCLUDED.playback_url <> '' THEN EXCLUDED.playback_url ELSE vods.playback_url END,
 			sheet_start_ms = COALESCE(EXCLUDED.sheet_start_ms, vods.sheet_start_ms),
@@ -146,7 +158,7 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 	`,
 		v.ID, v.Source, v.ExternalID, v.Title, v.Date, v.DurationSec, v.ThumbnailURL,
 		v.PlaybackURL, v.SheetStartMs, v.KickStartMs, v.KickVODID, v.ManualStartMs, v.ManualOffsetSec,
-		v.SheetID, v.SheetGID, v.SheetRow, v.FromYouTubeRSS,
+		v.SheetID, v.SheetGID, v.SheetRow, v.FromYouTubeRSS, v.DurationSource,
 	)
 	if err != nil {
 		return fmt.Errorf("upsert vod %s: %w", v.ID, err)
@@ -551,7 +563,7 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 			sheet_start_ms = $5,
 			kick_vod_id = $6,
 			kick_start_ms = $7,
-			duration_sec = $8,
+			duration_sec = CASE WHEN duration_source > 0 THEN duration_sec ELSE $8 END,
 			manual_start_ms = $9,
 			manual_offset_sec = $10,
 			updated_at = NOW()

@@ -191,6 +191,17 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 			}
 		} else {
 			for _, v := range ytVODs {
+				verified, err := s.store.PlayerDuration(ctx, v.ID)
+				if err == nil && verified == 0 {
+					meta, err := youtube.FetchVideoMetadata(ctx, s.httpClient, v.ExternalID)
+					if err == nil && meta.PlayerDurationSec > 0 {
+						verified = meta.PlayerDurationSec
+					}
+				}
+				if verified > 0 {
+					v.DurationSec = verified
+					v.DurationSource = db.DurationYouTubePlayer
+				}
 				if match := MatchKickVOD(v, allKick); match != nil {
 					startMs := match.StartMs
 					v.KickStartMs = &startMs
