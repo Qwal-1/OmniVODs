@@ -190,6 +190,7 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 				firstErr = err
 			}
 		} else {
+			var listingDurations map[string]int
 			for _, v := range ytVODs {
 				verified, err := s.store.PlayerDuration(ctx, v.ID)
 				if err == nil && verified == 0 {
@@ -201,6 +202,21 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 				if verified > 0 {
 					v.DurationSec = verified
 					v.DurationSource = db.DurationYouTubePlayer
+				} else {
+					if listingDurations == nil {
+						listingDurations = make(map[string]int)
+						uploads, err := youtube.FetchRecentChannelVideos(ctx, s.httpClient, s.cfg.YouTubeChannelID)
+						if err != nil {
+							slog.Warn("youtube uploads listing unavailable", "err", err)
+						}
+						for _, upload := range uploads {
+							listingDurations[upload.ExternalID] = upload.DurationSec
+						}
+					}
+					if duration := listingDurations[v.ExternalID]; duration > 0 {
+						v.DurationSec = duration
+						v.DurationSource = db.DurationYouTubeListing
+					}
 				}
 				if match := MatchKickVOD(v, allKick); match != nil {
 					startMs := match.StartMs

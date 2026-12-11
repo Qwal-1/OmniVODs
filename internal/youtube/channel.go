@@ -38,6 +38,15 @@ type innerTubeClient struct {
 // using YouTube's public InnerTube browse API (no API key required).
 // onPage, if non-nil, is called after each page with (pageNum, totalVideosSoFar).
 func FetchAllChannelVideos(ctx context.Context, client *http.Client, channelID string, onPage func(page, total int)) ([]db.VOD, error) {
+	return fetchChannelVideos(ctx, client, channelID, maxChannelPages, onPage)
+}
+
+// FetchRecentChannelVideos reads a single uploads page for the regular sync.
+func FetchRecentChannelVideos(ctx context.Context, client *http.Client, channelID string) ([]db.VOD, error) {
+	return fetchChannelVideos(ctx, client, channelID, 1, nil)
+}
+
+func fetchChannelVideos(ctx context.Context, client *http.Client, channelID string, pages int, onPage func(int, int)) ([]db.VOD, error) {
 	channelID = strings.TrimSpace(channelID)
 	if channelID == "" {
 		return nil, fmt.Errorf("channelID is required")
@@ -66,7 +75,7 @@ func FetchAllChannelVideos(ctx context.Context, client *http.Client, channelID s
 	var out []db.VOD
 	continuation := ""
 
-	for page := 1; page <= maxChannelPages; page++ {
+	for page := 1; page <= pages; page++ {
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
@@ -111,7 +120,7 @@ func FetchAllChannelVideos(ctx context.Context, client *http.Client, channelID s
 		}
 
 		nextTok := findContinuationToken(root)
-		if nextTok == "" || nextTok == continuation || len(pageVideos) == 0 {
+		if page == pages || nextTok == "" || nextTok == continuation || len(pageVideos) == 0 {
 			break
 		}
 		continuation = nextTok
