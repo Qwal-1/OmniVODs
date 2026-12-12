@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AlertTriangle, ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
 import { api, type ChatMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -378,7 +378,7 @@ export function ChatReplay({
   );
 
   // Sub-second smooth playhead interpolation so messages & combos arrive one-by-one between player ticks
-  const [smoothPlayheadMs, setSmoothPlayheadMs] = useState<number | undefined>(playheadMs);
+  const [smoothState, setSmoothState] = useState<{ base: number; est: number } | null>(null);
   const basePlayheadRef = useRef<{ ms: number | undefined; at: number }>({
     ms: playheadMs,
     at: performance.now(),
@@ -386,7 +386,6 @@ export function ChatReplay({
 
   useEffect(() => {
     basePlayheadRef.current = { ms: playheadMs, at: performance.now() };
-    setSmoothPlayheadMs(playheadMs);
   }, [playheadMs]);
 
   useEffect(() => {
@@ -398,13 +397,14 @@ export function ChatReplay({
       const estMs = base.ms + elapsed;
       const nextMsg = sortedMsgsRef.current[lastEndIdxRef.current + 1];
       if (nextMsg && nextMsg.displayTs <= estMs) {
-        setSmoothPlayheadMs(estMs);
+        setSmoothState({ base: base.ms, est: estMs });
       }
     }, 50);
     return () => window.clearInterval(timer);
   }, [isPlaying, playheadMs !== undefined]);
 
-  const activePlayheadMs = smoothPlayheadMs ?? playheadMs;
+  const activePlayheadMs =
+    playheadMs !== undefined && smoothState?.base === playheadMs ? smoothState.est : playheadMs;
 
   const ensureChunkLoaded = useCallback(async (chunkStartMs: number) => {
     if (loadedChunksRef.current.has(chunkStartMs) || inflightChunksRef.current.has(chunkStartMs)) {
@@ -526,33 +526,43 @@ export function ChatReplay({
     });
   }, []);
 
-  // Binary search up to activePlayheadMs and slice last maxLines rendered items, collapsing emote combos
-  const visibleItems = useMemo<RenderedItem[]>(() => {
-    if (activePlayheadMs === undefined) {
-      lastEndIdxRef.current = -1;
-      return [];
-    }
-    const all = sortedMsgsRef.current;
-    if (all.length === 0) {
-      lastEndIdxRef.current = -1;
-      return [];
-    }
+  const handleSeekTimestamp = useCallback(
+    (timestampMs: number) => {
+      if (onSeekToTime && effectiveStartMs !== undefined) {
+        const sec = Math.max(0, (timestampMs - effectiveStartMs) / 1000);
+        onSeekToTime(sec);
+      }
+    },
+    [onSeekToTime, effectiveStartMs]
+  );
 
-    // Find upper bound (last index with displayTs <= activePlayheadMs)
+  // Binary search up to activePlayheadMs; only recompute visibleItems when endIdx or filters actually change
+  const endIdx = useMemo(() => {
+    if (activePlayheadMs === undefined) return -1;
+    const all = sortedMsgsRef.current;
+    if (all.length === 0) return -1;
     let lo = 0;
     let hi = all.length - 1;
-    let endIdx = -1;
+    let idx = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       if (all[mid].displayTs <= activePlayheadMs) {
-        endIdx = mid;
+        idx = mid;
         lo = mid + 1;
       } else {
         hi = mid - 1;
       }
     }
-    lastEndIdxRef.current = endIdx;
+    return idx;
+  }, [activePlayheadMs, bufferVersion]);
+
+  lastEndIdxRef.current = endIdx;
+
+  // Slice last maxLines rendered items, collapsing consecutive pure-emote combos like DGG chat
+  const visibleItems = useMemo<RenderedItem[]>(() => {
     if (endIdx < 0) return [];
+    const all = sortedMsgsRef.current;
+    if (all.length === 0) return [];
 
     // Take a generous raw slice so combo collapsing still yields up to maxLines rendered items
     const rawWindow = Math.min(all.length, maxLines * 2 + 40);
@@ -599,7 +609,7 @@ export function ChatReplay({
     }
     return out.length > maxLines ? out.slice(out.length - maxLines) : out;
   }, [
-    activePlayheadMs,
+    endIdx,
     bufferVersion,
     assets,
     maxLines,
@@ -1452,128 +1462,31 @@ export function ChatReplay({
           </div>
         ) : (
           <div className="mt-auto space-y-1">
-          {visibleItems.map((item) => {
-            if (item.kind === 'combo' && item.comboEmote) {
-              const hasEmote = assets?.emotes.has(item.comboEmote);
-              return (
-                <div
+            {visibleItems.map((item) =>
+              item.kind === 'combo' && item.comboEmote ? (
+                <ChatComboRow
                   key={item.key}
-                  className={`msg-chat msg-emote flex items-center gap-1.5 py-1 text-zinc-700 dark:text-zinc-300 transition-opacity ${
-                    hasHighlight ? 'opacity-35' : ''
-                  }`}
-                >
-                  {hasEmote ? (
-                    <span
-                      className={`emote ${item.comboEmote}`}
-                      title={item.comboEmote}
-                      style={{ marginTop: 0, top: 0 }}
-                    >
-                      {item.comboEmote}
-                    </span>
-                  ) : (
-                    <span>{item.comboEmote}</span>
-                  )}
-                  <span
-                    key={item.comboCount}
-                    className={`dgg-combo-pop inline-block leading-none ${comboCountClass(item.comboCount ?? 2)}`}
-                  >
-                    {item.comboCount}x
-                  </span>
-                  <span className="text-[11px] text-zinc-500 uppercase tracking-wide">Combo</span>
-                </div>
-              );
-            }
-
-            const { msg } = item;
-            const { icons, nickColor } = assets
-              ? resolveUserFlairs(msg.flairs, assets.flairs)
-              : { icons: [], nickColor: '' };
-            const isMeAction = /^\/me(?:\s+|$)/i.test(msg.text);
-            const displayText = isMeAction ? msg.text.replace(/^\/me\s*/i, '') : msg.text;
-            const isGreentext = !isMeAction && isGreentextMessage(displayText);
-            const isDestinyMsg = highlightDestiny && msg.nick.toLowerCase() === 'destiny';
-
-            const highlightIdx = hasHighlight
-              ? highlightedLower.indexOf(msg.nick.toLowerCase())
-              : -1;
-            const isHighlighted = highlightIdx >= 0;
-            const mentionsHighlighted =
-              hasHighlight && !isHighlighted
-                ? messageMentionsHighlighted(displayText, highlightedLower, assets?.emotes)
-                : false;
-
-            const rowHighlightClass = isHighlighted
-              ? highlightIdx === 0
-                ? 'bg-sky-500/15 border-l-2 border-sky-500 dark:border-sky-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
-                : 'bg-amber-500/15 border-l-2 border-amber-500 dark:border-amber-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
-              : hasHighlight && !mentionsHighlighted
-                ? 'opacity-35 hover:opacity-85 px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]'
-                : isDestinyMsg
-                  ? 'bg-sky-500/12 dark:bg-sky-500/15 border-l-2 border-sky-500/80 dark:border-sky-400/80 pl-1.5 -ml-1.5 pr-1 -mr-1'
-                  : 'px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]';
-
-            return (
-              <div
-                key={item.key}
-                className={`msg-chat py-0.5 rounded transition-opacity ${rowHighlightClass}`}
-              >
-                {showTimestamps && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onSeekToTime && effectiveStartMs !== undefined) {
-                        const sec = Math.max(0, (msg.timestamp - effectiveStartMs) / 1000);
-                        onSeekToTime(sec);
-                      }
-                    }}
-                    className="text-[10px] font-mono text-zinc-400 dark:text-zinc-600 hover:text-sky-600 dark:hover:text-sky-400 mr-1.5 cursor-pointer"
-                    title="Jump video to this message"
-                  >
-                    {formatClock(msg.timestamp)}
-                  </button>
-                )}
-                {icons.map((f) => (
-                  <img
-                    key={f.name}
-                    src={f.image![0].url}
-                    alt={f.label}
-                    title={f.label}
-                    className="dgg-flair"
-                    loading="lazy"
-                  />
-                ))}
-                <button
-                  type="button"
-                  onClick={() => handleAuthorClick(msg.nick)}
-                  className={`font-semibold mr-1 hover:underline cursor-pointer text-left text-zinc-800 dark:text-[#d4d6dc] ${
-                    isMeAction ? 'italic' : ''
-                  }`}
-                  style={nickColor ? { color: nickColor } : undefined}
-                  title={`Highlight messages from ${msg.nick}`}
-                >
-                  {isMeAction ? msg.nick : `${msg.nick}:`}
-                </button>
-                <span
-                  className={
-                    isMeAction
-                      ? 'italic text-zinc-700 dark:text-[#d4d6dc]'
-                      : isGreentext
-                        ? 'text-emerald-700 dark:text-[#789922]'
-                        : 'text-zinc-800 dark:text-[#e2e4e9]'
-                  }
-                >
-                  <MessageText
-                    text={displayText}
-                    authorNick={msg.nick}
-                    assets={assets}
-                    knownNicks={knownNicks}
-                    highlightedLower={highlightedLower}
-                    onMentionClick={handleMentionClick}
-                  />
-                </span>
-              </div>
-            );
-          })}
+                  comboEmote={item.comboEmote}
+                  comboCount={item.comboCount ?? 2}
+                  hasEmote={Boolean(assets?.emotes.has(item.comboEmote))}
+                  hasHighlight={hasHighlight}
+                />
+              ) : (
+                <ChatMessageRow
+                  key={item.key}
+                  msg={item.msg}
+                  assets={assets}
+                  knownNicks={knownNicks}
+                  showTimestamps={showTimestamps}
+                  highlightDestiny={highlightDestiny}
+                  hasHighlight={hasHighlight}
+                  highlightedLower={highlightedLower}
+                  onSeekTimestamp={handleSeekTimestamp}
+                  onAuthorClick={handleAuthorClick}
+                  onMentionClick={handleMentionClick}
+                />
+              )
+            )}
           </div>
         )}
 
@@ -1857,7 +1770,151 @@ function renderMessageTokens(
   });
 }
 
-function MessageText({
+const ChatComboRow = memo(function ChatComboRow({
+  comboEmote,
+  comboCount,
+  hasEmote,
+  hasHighlight,
+}: {
+  comboEmote: string;
+  comboCount: number;
+  hasEmote: boolean;
+  hasHighlight: boolean;
+}) {
+  return (
+    <div
+      className={`msg-chat msg-emote flex items-center gap-1.5 py-1 text-zinc-700 dark:text-zinc-300 transition-opacity ${
+        hasHighlight ? 'opacity-35' : ''
+      }`}
+    >
+      {hasEmote ? (
+        <span
+          className={`emote ${comboEmote}`}
+          title={comboEmote}
+          style={{ marginTop: 0, top: 0 }}
+        >
+          {comboEmote}
+        </span>
+      ) : (
+        <span>{comboEmote}</span>
+      )}
+      <span
+        key={comboCount}
+        className={`dgg-combo-pop inline-block leading-none ${comboCountClass(comboCount)}`}
+      >
+        {comboCount}x
+      </span>
+      <span className="text-[11px] text-zinc-500 uppercase tracking-wide">Combo</span>
+    </div>
+  );
+});
+
+const ChatMessageRow = memo(function ChatMessageRow({
+  msg,
+  assets,
+  knownNicks,
+  showTimestamps,
+  highlightDestiny,
+  hasHighlight,
+  highlightedLower,
+  onSeekTimestamp,
+  onAuthorClick,
+  onMentionClick,
+}: {
+  msg: ChatMessage;
+  assets: DggAssetMaps | null;
+  knownNicks: Map<string, string>;
+  showTimestamps: boolean;
+  highlightDestiny: boolean;
+  hasHighlight: boolean;
+  highlightedLower: string[];
+  onSeekTimestamp: (timestampMs: number) => void;
+  onAuthorClick: (nick: string) => void;
+  onMentionClick: (authorNick: string, mentionedNick: string) => void;
+}) {
+  const { icons, nickColor } = assets
+    ? resolveUserFlairs(msg.flairs, assets.flairs)
+    : { icons: [], nickColor: '' };
+  const isMeAction = /^\/me(?:\s+|$)/i.test(msg.text);
+  const displayText = isMeAction ? msg.text.replace(/^\/me\s*/i, '') : msg.text;
+  const isGreentext = !isMeAction && isGreentextMessage(displayText);
+  const isDestinyMsg = highlightDestiny && msg.nick.toLowerCase() === 'destiny';
+
+  const highlightIdx = hasHighlight
+    ? highlightedLower.indexOf(msg.nick.toLowerCase())
+    : -1;
+  const isHighlighted = highlightIdx >= 0;
+  const mentionsHighlighted =
+    hasHighlight && !isHighlighted
+      ? messageMentionsHighlighted(displayText, highlightedLower, assets?.emotes)
+      : false;
+
+  const rowHighlightClass = isHighlighted
+    ? highlightIdx === 0
+      ? 'bg-sky-500/15 border-l-2 border-sky-500 dark:border-sky-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
+      : 'bg-amber-500/15 border-l-2 border-amber-500 dark:border-amber-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
+    : hasHighlight && !mentionsHighlighted
+      ? 'opacity-35 hover:opacity-85 px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]'
+      : isDestinyMsg
+        ? 'bg-sky-500/12 dark:bg-sky-500/15 border-l-2 border-sky-500/80 dark:border-sky-400/80 pl-1.5 -ml-1.5 pr-1 -mr-1'
+        : 'px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]';
+
+  return (
+    <div className={`msg-chat py-0.5 rounded transition-opacity ${rowHighlightClass}`}>
+      {showTimestamps && (
+        <button
+          type="button"
+          onClick={() => onSeekTimestamp(msg.timestamp)}
+          className="text-[10px] font-mono text-zinc-400 dark:text-zinc-600 hover:text-sky-600 dark:hover:text-sky-400 mr-1.5 cursor-pointer"
+          title="Jump video to this message"
+        >
+          {formatClock(msg.timestamp)}
+        </button>
+      )}
+      {icons.map((f) => (
+        <img
+          key={f.name}
+          src={f.image![0].url}
+          alt={f.label}
+          title={f.label}
+          className="dgg-flair"
+          loading="lazy"
+        />
+      ))}
+      <button
+        type="button"
+        onClick={() => onAuthorClick(msg.nick)}
+        className={`font-semibold mr-1 hover:underline cursor-pointer text-left text-zinc-800 dark:text-[#d4d6dc] ${
+          isMeAction ? 'italic' : ''
+        }`}
+        style={nickColor ? { color: nickColor } : undefined}
+        title={`Highlight messages from ${msg.nick}`}
+      >
+        {isMeAction ? msg.nick : `${msg.nick}:`}
+      </button>
+      <span
+        className={
+          isMeAction
+            ? 'italic text-zinc-700 dark:text-[#d4d6dc]'
+            : isGreentext
+              ? 'text-emerald-700 dark:text-[#789922]'
+              : 'text-zinc-800 dark:text-[#e2e4e9]'
+        }
+      >
+        <MessageText
+          text={displayText}
+          authorNick={msg.nick}
+          assets={assets}
+          knownNicks={knownNicks}
+          highlightedLower={highlightedLower}
+          onMentionClick={onMentionClick}
+        />
+      </span>
+    </div>
+  );
+});
+
+const MessageText = memo(function MessageText({
   text,
   authorNick,
   assets,
@@ -1925,4 +1982,4 @@ function MessageText({
       })}
     </>
   );
-}
+});

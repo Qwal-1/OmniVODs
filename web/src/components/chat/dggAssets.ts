@@ -58,11 +58,23 @@ export function loadDggAssets(): Promise<DggAssetMaps> {
   return cachedPromise;
 }
 
+type ResolvedFlairs = { icons: DggFlair[]; nickColor: string };
+const EMPTY_FLAIRS: ResolvedFlairs = { icons: [], nickColor: '' };
+const resolvedFlairsCache = new WeakMap<Map<string, DggFlair>, Map<string, ResolvedFlairs>>();
+
 export function resolveUserFlairs(
   rawFlairs: string,
   flairsMap: Map<string, DggFlair>
-): { icons: DggFlair[]; nickColor: string } {
-  if (!rawFlairs) return { icons: [], nickColor: '' };
+): ResolvedFlairs {
+  if (!rawFlairs) return EMPTY_FLAIRS;
+  let byRaw = resolvedFlairsCache.get(flairsMap);
+  if (!byRaw) {
+    byRaw = new Map<string, ResolvedFlairs>();
+    resolvedFlairsCache.set(flairsMap, byRaw);
+  }
+  const cached = byRaw.get(rawFlairs);
+  if (cached) return cached;
+
   const keys = rawFlairs
     .split(',')
     .map((s) => s.trim())
@@ -92,5 +104,7 @@ export function resolveUserFlairs(
       f.image[0].url &&
       !(hasTierSubFlair && f.name === 'subscriber')
   );
-  return { icons, nickColor };
+  const result: ResolvedFlairs = { icons, nickColor };
+  byRaw.set(rawFlairs, result);
+  return result;
 }
