@@ -66,7 +66,8 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     provider TEXT NOT NULL DEFAULT 'polecat'
 );
 
-CREATE INDEX IF NOT EXISTS idx_chat_messages_timestamp_ms ON chat_messages(timestamp_ms ASC);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_ts_id ON chat_messages(timestamp_ms ASC, id ASC);
+DROP INDEX IF EXISTS idx_chat_messages_timestamp_ms;
 
 CREATE TABLE IF NOT EXISTS chat_cache_windows (
     window_key TEXT PRIMARY KEY,

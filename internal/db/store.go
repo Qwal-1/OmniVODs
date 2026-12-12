@@ -1367,23 +1367,33 @@ func (s *PostgresStore) SaveChatMessages(ctx context.Context, windowKey string, 
 	}
 	defer tx.Rollback(ctx)
 
-	if len(msgs) > 0 {
-		batch := &pgx.Batch{}
-		for _, m := range msgs {
-			batch.Queue(`
-				INSERT INTO chat_messages (id, timestamp_ms, nick, flairs, text, provider)
-				VALUES ($1,$2,$3,$4,$5,$6)
-				ON CONFLICT (id) DO NOTHING
-			`, m.ID, m.TimestampMs, m.Nick, m.Flairs, m.Text, m.Provider)
+	const chunkSize = 4000
+	for start := 0; start < len(msgs); start += chunkSize {
+		end := start + chunkSize
+		if end > len(msgs) {
+			end = len(msgs)
 		}
-		br := tx.SendBatch(ctx, batch)
-		for range msgs {
-			if _, err := br.Exec(); err != nil {
-				br.Close()
-				return err
-			}
+		chunk := msgs[start:end]
+		n := len(chunk)
+		ids := make([]int64, n)
+		timestamps := make([]int64, n)
+		nicks := make([]string, n)
+		flairs := make([]string, n)
+		texts := make([]string, n)
+		providers := make([]string, n)
+		for i, m := range chunk {
+			ids[i] = m.ID
+			timestamps[i] = m.TimestampMs
+			nicks[i] = m.Nick
+			flairs[i] = m.Flairs
+			texts[i] = m.Text
+			providers[i] = m.Provider
 		}
-		if err := br.Close(); err != nil {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO chat_messages (id, timestamp_ms, nick, flairs, text, provider)
+			SELECT * FROM UNNEST($1::bigint[], $2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[])
+			ON CONFLICT (id) DO NOTHING
+		`, ids, timestamps, nicks, flairs, texts, providers); err != nil {
 			return err
 		}
 	}
