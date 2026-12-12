@@ -2,6 +2,8 @@ package chat
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,9 +22,16 @@ type AssetsCache struct {
 
 	mu           sync.RWMutex
 	emotesRaw    []byte
+	emotesETag   string
 	emotesExpiry time.Time
 	flairsRaw    []byte
+	flairsETag   string
 	flairsExpiry time.Time
+}
+
+func computeETag(data []byte) string {
+	sum := sha256.Sum256(data)
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
 }
 
 func NewAssetsCache() *AssetsCache {
@@ -33,43 +42,57 @@ func NewAssetsCache() *AssetsCache {
 }
 
 func (a *AssetsCache) Emotes(ctx context.Context) ([]byte, error) {
+	data, _, err := a.EmotesWithETag(ctx)
+	return data, err
+}
+
+func (a *AssetsCache) EmotesWithETag(ctx context.Context) ([]byte, string, error) {
 	a.mu.RLock()
 	if len(a.emotesRaw) > 0 && time.Now().Before(a.emotesExpiry) {
-		data := a.emotesRaw
+		data, etag := a.emotesRaw, a.emotesETag
 		a.mu.RUnlock()
-		return data, nil
+		return data, etag, nil
 	}
 	a.mu.RUnlock()
 
 	data, err := a.fetch(ctx, dggEmotesURL)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	etag := computeETag(data)
 	a.mu.Lock()
 	a.emotesRaw = data
+	a.emotesETag = etag
 	a.emotesExpiry = time.Now().Add(a.ttl)
 	a.mu.Unlock()
-	return data, nil
+	return data, etag, nil
 }
 
 func (a *AssetsCache) Flairs(ctx context.Context) ([]byte, error) {
+	data, _, err := a.FlairsWithETag(ctx)
+	return data, err
+}
+
+func (a *AssetsCache) FlairsWithETag(ctx context.Context) ([]byte, string, error) {
 	a.mu.RLock()
 	if len(a.flairsRaw) > 0 && time.Now().Before(a.flairsExpiry) {
-		data := a.flairsRaw
+		data, etag := a.flairsRaw, a.flairsETag
 		a.mu.RUnlock()
-		return data, nil
+		return data, etag, nil
 	}
 	a.mu.RUnlock()
 
 	data, err := a.fetch(ctx, dggFlairsURL)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	etag := computeETag(data)
 	a.mu.Lock()
 	a.flairsRaw = data
+	a.flairsETag = etag
 	a.flairsExpiry = time.Now().Add(a.ttl)
 	a.mu.Unlock()
-	return data, nil
+	return data, etag, nil
 }
 
 func (a *AssetsCache) Refresh(ctx context.Context) error {
@@ -78,10 +101,12 @@ func (a *AssetsCache) Refresh(ctx context.Context) error {
 	a.mu.Lock()
 	if err1 == nil {
 		a.emotesRaw = emotes
+		a.emotesETag = computeETag(emotes)
 		a.emotesExpiry = time.Now().Add(a.ttl)
 	}
 	if err2 == nil {
 		a.flairsRaw = flairs
+		a.flairsETag = computeETag(flairs)
 		a.flairsExpiry = time.Now().Add(a.ttl)
 	}
 	a.mu.Unlock()

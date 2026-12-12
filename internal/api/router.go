@@ -488,10 +488,37 @@ func (s *Server) handleListVODs(w http.ResponseWriter, r *http.Request) {
 	if items == nil {
 		items = []db.VODListItem{}
 	}
+	setPublicOrPrivateVODCache(w, r, userID != "")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items": items,
 		"total": total,
 	})
+}
+
+func setPublicOrPrivateVODCache(w http.ResponseWriter, r *http.Request, authenticated bool) {
+	if authenticated {
+		w.Header().Set("Cache-Control", "private, no-store")
+		return
+	}
+	if cookie, err := r.Cookie(auth.SessionCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
+		w.Header().Set("Cache-Control", "private, no-store")
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=30, stale-while-revalidate=60")
+	w.Header().Add("Vary", "Cookie")
+}
+
+func ifNoneMatchMatches(headerVal, etag string) bool {
+	if headerVal == "" || etag == "" {
+		return false
+	}
+	for _, part := range strings.Split(headerVal, ",") {
+		cand := strings.TrimSpace(part)
+		if cand == "*" || cand == etag || strings.TrimPrefix(cand, "W/") == etag {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) handleGetVOD(w http.ResponseWriter, r *http.Request) {
@@ -527,6 +554,7 @@ func (s *Server) handleGetVOD(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	setPublicOrPrivateVODCache(w, r, userID != "")
 	writeJSON(w, http.StatusOK, detail)
 }
 
@@ -900,6 +928,15 @@ func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {
 		last := msgs[limit-1]
 		next = strconv.FormatInt(last.TimestampMs, 10) + ":" + strconv.FormatInt(last.ID, 10)
 	}
+	if endMs < time.Now().Add(-2*time.Minute).UnixMilli() {
+		if len(msgs) > 0 {
+			w.Header().Set("Cache-Control", "public, max-age=86400, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=300")
+		}
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=15")
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Messages   []db.ChatMessage `json:"messages"`
 		NextCursor string           `json:"nextCursor,omitempty"`
@@ -996,24 +1033,34 @@ func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleEmotes(w http.ResponseWriter, r *http.Request) {
-	data, err := s.assets.Emotes(r.Context())
+	data, etag, err := s.assets.EmotesWithETag(r.Context())
 	if err != nil {
 		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 		return
 	}
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400")
+	if ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "public, max-age=300")
 	_, _ = w.Write(data)
 }
 
 func (s *Server) handleFlairs(w http.ResponseWriter, r *http.Request) {
-	data, err := s.assets.Flairs(r.Context())
+	data, etag, err := s.assets.FlairsWithETag(r.Context())
 	if err != nil {
 		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 		return
 	}
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400")
+	if ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "public, max-age=300")
 	_, _ = w.Write(data)
 }
 
@@ -1031,6 +1078,7 @@ func (s *Server) handleKickPlayback(w http.ResponseWriter, r *http.Request) {
 		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
 		return
 	}
+	w.Header().Set("Cache-Control", "public, max-age=60")
 	writeJSON(w, http.StatusOK, info)
 }
 
