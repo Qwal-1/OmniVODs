@@ -1005,7 +1005,7 @@ export function ChatReplay({
                   setPrefEditCount((c) => c + 1);
                 }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  hideNsfw ? 'bg-amber-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                  hideNsfw ? 'bg-red-500' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
               >
                 <span
@@ -1027,7 +1027,7 @@ export function ChatReplay({
                   setPrefEditCount((c) => c + 1);
                 }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  hideNsfl ? 'bg-red-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                  hideNsfl ? 'bg-amber-500' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
               >
                 <span
@@ -1688,9 +1688,9 @@ function renderFlaggedLink(
 ) {
   const linkClass =
     linkFlag === 'nsfl'
-      ? 'px-1 py-px rounded bg-red-500/20 border border-red-500/60 text-red-700 dark:text-red-300 underline decoration-red-500 dark:decoration-red-400 decoration-2 underline-offset-2 break-all'
+      ? 'px-1 py-px rounded bg-amber-500/20 border border-amber-500/60 text-amber-700 dark:text-amber-300 underline decoration-amber-500 dark:decoration-amber-400 decoration-2 underline-offset-2 break-all'
       : linkFlag === 'nsfw'
-        ? 'px-1 py-px rounded bg-amber-500/15 border border-amber-500/50 text-amber-700 dark:text-amber-300 underline decoration-amber-500 dark:decoration-amber-400 decoration-dashed underline-offset-2 break-all'
+        ? 'px-1 py-px rounded bg-red-500/15 border border-red-500/50 text-red-700 dark:text-red-300 underline decoration-red-500 dark:decoration-red-400 decoration-dashed underline-offset-2 break-all'
         : linkFlag === 'spoiler'
           ? 'px-1 py-px rounded bg-violet-500/15 border border-violet-500/50 text-violet-700 dark:text-violet-300 underline decoration-violet-500 dark:decoration-violet-400 decoration-dotted underline-offset-2 break-all'
           : `${defaultColorClass} visited:text-purple-700 dark:visited:text-purple-400 hover:underline break-all`;
@@ -1714,12 +1714,12 @@ function renderFlaggedLink(
       className={linkClass}
     >
       {linkFlag === 'nsfl' && (
-        <span className="mr-1 px-1 py-px rounded bg-red-600 text-white text-[9px] font-bold uppercase tracking-wide align-middle no-underline inline-block">
+        <span className="mr-1 px-1 py-px rounded bg-amber-500 text-zinc-950 text-[9px] font-bold uppercase tracking-wide align-middle no-underline inline-block">
           NSFL
         </span>
       )}
       {linkFlag === 'nsfw' && (
-        <span className="mr-1 px-1 py-px rounded bg-amber-500 text-zinc-950 text-[9px] font-bold uppercase tracking-wide align-middle no-underline inline-block">
+        <span className="mr-1 px-1 py-px rounded bg-red-600 text-white text-[9px] font-bold uppercase tracking-wide align-middle no-underline inline-block">
           NSFW
         </span>
       )}
