@@ -5,13 +5,27 @@ export interface DggAssetMaps {
   flairs: Map<string, DggFlair>;
 }
 
+const EMOTES_CSS_ID = 'dgg-emotes-css';
+const EMOTES_CSS_URL = 'https://r2cdn.destiny.gg/emotes/emotes.css';
+
 let cachedPromise: Promise<DggAssetMaps> | null = null;
+
+export function ensureEmotesStylesheet(): void {
+  if (typeof document === 'undefined') return;
+  if (document.getElementById(EMOTES_CSS_ID)) return;
+  const link = document.createElement('link');
+  link.id = EMOTES_CSS_ID;
+  link.rel = 'stylesheet';
+  link.href = EMOTES_CSS_URL;
+  document.head.appendChild(link);
+}
 
 export function resetDggAssetsCache(): void {
   cachedPromise = null;
 }
 
 export function loadDggAssets(): Promise<DggAssetMaps> {
+  ensureEmotesStylesheet();
   if (cachedPromise) return cachedPromise;
   let hadError = false;
   cachedPromise = Promise.all([

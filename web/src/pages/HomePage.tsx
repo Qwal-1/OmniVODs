@@ -1,19 +1,32 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BarChart3, Bug, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, MessageSquare, Play, Radio, RefreshCw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
 import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODDetail, type VODListItem } from '../api/client';
-import { AdminStatsModal } from '../components/AdminStatsModal';
 import { AuthMenu } from '../components/AuthMenu';
 import { GitHubLogo, KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { detectIncompleteLwod, formatApproxDuration } from '../components/chapters/ChapterPanel';
-import { ChatOnlyModal } from '../components/chat/ChatOnlyModal';
 import { resetDggAssetsCache } from '../components/chat/dggAssets';
-import { SearchSyntaxModal } from '../components/SearchSyntaxModal';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS, subjectColor } from '../lib/format';
 import { localStore } from '../lib/localStore';
+import {
+  importAdminStatsModal,
+  importChatOnlyModal,
+  importSearchSyntaxModal,
+  scheduleBackgroundPreload,
+} from '../lib/preload';
+
+const AdminStatsModal = lazy(() =>
+  importAdminStatsModal().then((m) => ({ default: m.AdminStatsModal }))
+);
+const ChatOnlyModal = lazy(() =>
+  importChatOnlyModal().then((m) => ({ default: m.ChatOnlyModal }))
+);
+const SearchSyntaxModal = lazy(() =>
+  importSearchSyntaxModal().then((m) => ({ default: m.SearchSyntaxModal }))
+);
 
 const PAGE_SIZE = 30;
 const chapterPreviewCache = new Map<string, Chapter[]>();
@@ -351,6 +364,10 @@ export function HomePage() {
   }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, sortBy, page, user?.id, progressVersion]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  useEffect(() => {
+    scheduleBackgroundPreload();
+  }, []);
 
   useEffect(() => {
     if (!loading && !searchFailed && page > totalPages) {
@@ -1320,18 +1337,30 @@ export function HomePage() {
         {import.meta.env.VITE_APP_VERSION && <span>OmniVODs {import.meta.env.VITE_APP_VERSION}</span>}
       </footer>
 
-      {showStatsModal && <AdminStatsModal onClose={() => setShowStatsModal(false)} />}
+      <Suspense fallback={null}>
+        {showStatsModal && <AdminStatsModal onClose={() => setShowStatsModal(false)} />}
 
-      {showSyntaxModal && (
-        <SearchSyntaxModal
-          onClose={() => setShowSyntaxModal(false)}
-          onUseExample={(example) => {
-            setQuery(example);
-            setPage(1);
-            searchInputRef.current?.focus();
-          }}
-        />
-      )}
+        {showSyntaxModal && (
+          <SearchSyntaxModal
+            onClose={() => setShowSyntaxModal(false)}
+            onUseExample={(example) => {
+              setQuery(example);
+              setPage(1);
+              searchInputRef.current?.focus();
+            }}
+          />
+        )}
+
+        {showChatOnlyModal && (
+          <ChatOnlyModal
+            onClose={() => setShowChatOnlyModal(false)}
+            onSelect={(startMs) => {
+              setShowChatOnlyModal(false);
+              navigate(`/chat?t=${Math.floor(startMs)}`);
+            }}
+          />
+        )}
+      </Suspense>
 
       {showCustomModal && (
         <CustomVODModal
@@ -1339,16 +1368,6 @@ export function HomePage() {
           onResolved={(vod, rawUrl, startMs) => {
             setShowCustomModal(false);
             navigate(buildCustomVodPath(vod, rawUrl, startMs), { state: { customVod: vod } });
-          }}
-        />
-      )}
-
-      {showChatOnlyModal && (
-        <ChatOnlyModal
-          onClose={() => setShowChatOnlyModal(false)}
-          onSelect={(startMs) => {
-            setShowChatOnlyModal(false);
-            navigate(`/chat?t=${Math.floor(startMs)}`);
           }}
         />
       )}

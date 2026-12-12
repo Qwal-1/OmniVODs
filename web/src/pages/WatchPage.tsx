@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FileSpreadsheet, ListVideo, Loader2, MessageSquare, Settings, Share2 } from 'lucide-react';
 import { api, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
@@ -6,7 +6,6 @@ import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { ActiveChapterBar, ChapterList, detectIncompleteLwod } from '../components/chapters/ChapterPanel';
 import { ChatReplay } from '../components/chat/ChatReplay';
-import { KickHlsPlayer } from '../components/player/KickHlsPlayer';
 import { RumblePlayer } from '../components/player/RumblePlayer';
 import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/player/SeekbarTooltip';
 import { TwitchPlayer } from '../components/player/TwitchPlayer';
@@ -22,6 +21,11 @@ import {
 } from '../lib/customVodUrl';
 import { formatHMS } from '../lib/format';
 import { localStore } from '../lib/localStore';
+import { importKickHlsPlayer, scheduleBackgroundPreload } from '../lib/preload';
+
+const KickHlsPlayer = lazy(() =>
+  importKickHlsPlayer().then((m) => ({ default: m.KickHlsPlayer }))
+);
 
 const MIN_CHAT_WIDTH = 180;
 const MAX_CHAT_WIDTH = 1600;
@@ -48,6 +52,10 @@ export function WatchPage() {
   const querySec = Math.max(0, Number(searchParams.get('t') || '0') || 0);
   const isCustomRoute = location.pathname.startsWith('/watch/custom');
   const customUrl = searchParams.get('url');
+
+  useEffect(() => {
+    scheduleBackgroundPreload();
+  }, []);
   const customStartMsRaw = searchParams.get('startMs');
   const resolvedCustomUrl = isCustomRoute
     ? resolveCustomUrlFromRoute(routeSource, routeExternalId, customUrl)
@@ -1078,20 +1086,28 @@ export function WatchPage() {
                 onDuration={handleDuration}
               />
             ) : kickPlaybackUrl ? (
-              <KickHlsPlayer
-                ref={playerRef}
-                externalId={kickUUID}
-                playbackUrl={kickPlaybackUrl}
-                initialTimeSec={startSec}
-                isLive={Boolean(vod.isLive)}
-                chapters={isCustomVod ? [] : vod.chapters}
-                thumbnailTemplate={kickThumbTemplate}
-                thumbnailDurationSec={kickThumbDurationSec}
-                storyboard={kickStoryboard}
-                posterUrl={vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl}
-                onTimeUpdate={handleTimeUpdate}
-                onDuration={handleDuration}
-              />
+              <Suspense
+                fallback={
+                  <div className="w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black flex items-center justify-center">
+                    <Loader2 className="w-6 h-6 text-zinc-400 animate-spin" />
+                  </div>
+                }
+              >
+                <KickHlsPlayer
+                  ref={playerRef}
+                  externalId={kickUUID}
+                  playbackUrl={kickPlaybackUrl}
+                  initialTimeSec={startSec}
+                  isLive={Boolean(vod.isLive)}
+                  chapters={isCustomVod ? [] : vod.chapters}
+                  thumbnailTemplate={kickThumbTemplate}
+                  thumbnailDurationSec={kickThumbDurationSec}
+                  storyboard={kickStoryboard}
+                  posterUrl={vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl}
+                  onTimeUpdate={handleTimeUpdate}
+                  onDuration={handleDuration}
+                />
+              </Suspense>
             ) : (
               <div className="w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-zinc-300">
                 <p className="text-zinc-400">Could not resolve Kick HLS playback URL.</p>
