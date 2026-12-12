@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -88,6 +88,7 @@ export function findActiveChapterIndex(chapters: Chapter[], currentTimeSec: numb
 interface ActiveChapterBarProps {
   chapters: Chapter[];
   currentTimeSec: number;
+  activeIdx?: number;
   durationSec?: number;
   incompleteLwod?: IncompleteLwodInfo | null;
   isLive?: boolean;
@@ -96,9 +97,10 @@ interface ActiveChapterBarProps {
   onSeek: (sec: number) => void;
 }
 
-export function ActiveChapterBar({
+export const ActiveChapterBar = memo(function ActiveChapterBar({
   chapters,
   currentTimeSec,
+  activeIdx: activeIdxProp,
   durationSec = 0,
   incompleteLwod = null,
   isLive = false,
@@ -107,8 +109,8 @@ export function ActiveChapterBar({
   onSeek,
 }: ActiveChapterBarProps) {
   const activeIdx = useMemo(
-    () => findActiveChapterIndex(chapters, currentTimeSec),
-    [chapters, currentTimeSec]
+    () => (activeIdxProp !== undefined ? activeIdxProp : findActiveChapterIndex(chapters, currentTimeSec)),
+    [activeIdxProp, chapters, currentTimeSec]
   );
   if (chapters.length === 0) return null;
 
@@ -306,11 +308,12 @@ export function ActiveChapterBar({
       </p>
     </div>
   );
-}
+});
 
 interface ChapterListProps {
   chapters: Chapter[];
-  currentTimeSec: number;
+  activeIdx?: number;
+  currentTimeSec?: number;
   incompleteLwod?: IncompleteLwodInfo | null;
   isLive?: boolean;
   lwodUrl?: string;
@@ -318,9 +321,10 @@ interface ChapterListProps {
   onSeek: (sec: number) => void;
 }
 
-export function ChapterList({
+export const ChapterList = memo(function ChapterList({
   chapters,
-  currentTimeSec,
+  activeIdx: activeIdxProp,
+  currentTimeSec = 0,
   incompleteLwod = null,
   isLive = false,
   lwodUrl,
@@ -333,8 +337,8 @@ export function ChapterList({
   const pendingScrollRef = useRef(false);
 
   const activeIdx = useMemo(
-    () => findActiveChapterIndex(chapters, currentTimeSec),
-    [chapters, currentTimeSec]
+    () => (activeIdxProp !== undefined ? activeIdxProp : findActiveChapterIndex(chapters, currentTimeSec)),
+    [activeIdxProp, chapters, currentTimeSec]
   );
 
   // Auto-scroll to the currently playing chapter whenever the Chapters tab becomes visible
@@ -527,4 +531,4 @@ export function ChapterList({
       </div>
     </div>
   );
-}
+});

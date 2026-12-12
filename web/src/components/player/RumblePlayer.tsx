@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useImperativeHandle, useRef } from 'react';
+import { forwardRef, memo, useEffect, useId, useImperativeHandle, useRef } from 'react';
 import type { PlayerHandle, PlayerProps } from './types';
 
 interface RumbleAPI {
@@ -43,7 +43,7 @@ function loadRumbleEmbedAPI(): Promise<void> {
   return rumbleScriptPromise;
 }
 
-export const RumblePlayer = forwardRef<PlayerHandle, PlayerProps>(function RumblePlayer(
+export const RumblePlayer = memo(forwardRef<PlayerHandle, PlayerProps>(function RumblePlayer(
   { externalId, initialTimeSec = 0, onTimeUpdate, onDuration },
   ref
 ) {
@@ -122,4 +122,4 @@ export const RumblePlayer = forwardRef<PlayerHandle, PlayerProps>(function Rumbl
       <div id={mountId} className="w-full h-full [&>div]:w-full [&>div]:h-full [&_iframe]:w-full [&_iframe]:h-full" />
     </div>
   );
-});
+}));

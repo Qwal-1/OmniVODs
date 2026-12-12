@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Hls, { type HlsConfig } from 'hls.js';
 import {
   Check,
@@ -113,7 +113,7 @@ function applyAudioOnlyFilter(hls: Hls) {
   }) as typeof hls.trigger;
 }
 
-export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function KickHlsPlayer(
+export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(function KickHlsPlayer(
   {
     playbackUrl,
     initialTimeSec = 0,
@@ -1445,4 +1445,4 @@ export const KickHlsPlayer = forwardRef<PlayerHandle, KickHlsProps>(function Kic
       </div>
     </div>
   );
-});
+}));

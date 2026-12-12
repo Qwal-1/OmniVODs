@@ -1,10 +1,10 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FileSpreadsheet, ListVideo, Loader2, MessageSquare, Settings, Share2 } from 'lucide-react';
-import { api, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
+import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
-import { ActiveChapterBar, ChapterList, detectIncompleteLwod } from '../components/chapters/ChapterPanel';
+import { ActiveChapterBar, ChapterList, detectIncompleteLwod, findActiveChapterIndex } from '../components/chapters/ChapterPanel';
 import { ChatReplay } from '../components/chat/ChatReplay';
 import { RumblePlayer } from '../components/player/RumblePlayer';
 import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/player/SeekbarTooltip';
@@ -30,6 +30,7 @@ const KickHlsPlayer = lazy(() =>
 const MIN_CHAT_WIDTH = 180;
 const MAX_CHAT_WIDTH = 1600;
 const MIN_PLAYER_WIDTH = 160;
+const EMPTY_CHAPTERS: Chapter[] = [];
 
 function resolvePrefChatWidth(val?: number): number | null {
   if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return null;
@@ -757,22 +758,39 @@ export function WatchPage() {
     [vod, searchParams, navigate]
   );
 
+  const handleSwitchToKick = useCallback(() => {
+    switchPlayer(true);
+  }, [switchPlayer]);
+
   const handleEnterPictureInPicture = useCallback(() => {
     playerRef.current?.enterPictureInPicture?.();
   }, []);
 
+  const vodChapters = useMemo(
+    () => (isCustomVod ? EMPTY_CHAPTERS : (vod?.chapters ?? EMPTY_CHAPTERS)),
+    [isCustomVod, vod?.chapters]
+  );
+  const wholeTimeSec = Math.floor(currentTimeSec);
+  const activeChapterIdx = useMemo(
+    () => findActiveChapterIndex(vodChapters, wholeTimeSec),
+    [vodChapters, wholeTimeSec]
+  );
   const effectiveDurationSec = playerDurationSec || vod?.durationSec || kickThumbDurationSec || 0;
-  const incompleteLwod =
-    !isCustomVod && vod
-      ? detectIncompleteLwod(vod.chapters, effectiveDurationSec, Boolean(vod.isLive))
-      : null;
+  const incompleteLwod = useMemo(
+    () =>
+      !isCustomVod && vod
+        ? detectIncompleteLwod(vodChapters, effectiveDurationSec, Boolean(vod.isLive))
+        : null,
+    [isCustomVod, vod, vodChapters, effectiveDurationSec]
+  );
 
   useMediaSession({
     title: vod?.title,
     date: vod?.date,
     thumbnailUrl: vod?.thumbnailUrl || vod?.linkedKick?.thumbnailUrl,
-    chapters: isCustomVod ? [] : (vod?.chapters ?? []),
-    currentTimeSec,
+    chapters: vodChapters,
+    currentTimeSec: wholeTimeSec,
+    activeChapterIdx,
     durationSec: effectiveDurationSec,
     isPlaying,
     playbackRate: playerRef.current?.getPlaybackRate?.() ?? 1,
@@ -1075,12 +1093,12 @@ export function WatchPage() {
                 externalId={vod.externalId}
                 initialTimeSec={startSec}
                 isLive={Boolean(vod.isLive)}
-                chapters={isCustomVod ? [] : vod.chapters}
+                chapters={vodChapters}
                 storyboard={ytStoryboard ?? kickStoryboard}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
                 onSwitchToKick={
-                  vod.source === 'youtube' && vod.linkedKick ? () => switchPlayer(true) : undefined
+                  vod.source === 'youtube' && vod.linkedKick ? handleSwitchToKick : undefined
                 }
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
@@ -1099,7 +1117,7 @@ export function WatchPage() {
                   playbackUrl={kickPlaybackUrl}
                   initialTimeSec={startSec}
                   isLive={Boolean(vod.isLive)}
-                  chapters={isCustomVod ? [] : vod.chapters}
+                  chapters={vodChapters}
                   thumbnailTemplate={kickThumbTemplate}
                   thumbnailDurationSec={kickThumbDurationSec}
                   storyboard={kickStoryboard}
@@ -1126,8 +1144,9 @@ export function WatchPage() {
 
           {!isCustomVod && chapterBarPos === 'video' && (
             <ActiveChapterBar
-              chapters={vod.chapters}
-              currentTimeSec={currentTimeSec}
+              chapters={vodChapters}
+              currentTimeSec={wholeTimeSec}
+              activeIdx={activeChapterIdx}
               durationSec={effectiveDurationSec}
               incompleteLwod={incompleteLwod}
               isLive={Boolean(vod.isLive)}
@@ -1169,8 +1188,9 @@ export function WatchPage() {
         >
           {!isCustomVod && chapterBarPos === 'sidebar' && (
             <ActiveChapterBar
-              chapters={vod.chapters}
-              currentTimeSec={currentTimeSec}
+              chapters={vodChapters}
+              currentTimeSec={wholeTimeSec}
+              activeIdx={activeChapterIdx}
               durationSec={effectiveDurationSec}
               incompleteLwod={incompleteLwod}
               isLive={Boolean(vod.isLive)}
@@ -1300,15 +1320,13 @@ export function WatchPage() {
               <div className={rightTab === 'chapters' ? 'h-full' : 'hidden'}>
                 <ChapterList
                   key={vod.id}
-                  chapters={vod.chapters}
-                  currentTimeSec={currentTimeSec}
+                  chapters={vodChapters}
+                  activeIdx={activeChapterIdx}
                   incompleteLwod={incompleteLwod}
                   isLive={Boolean(vod.isLive)}
                   lwodUrl={vod.sheetUrl}
                   isOpen={rightTab === 'chapters'}
-                  onSeek={(sec) => {
-                    handleSeek(sec);
-                  }}
+                  onSeek={handleSeek}
                 />
               </div>
             )}

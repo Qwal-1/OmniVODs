@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, memo, useEffect, useImperativeHandle, useRef } from 'react';
 import type { PlayerHandle, PlayerProps } from './types';
 
 interface TwitchPlayerInstance {
@@ -58,7 +58,7 @@ function formatTwitchTime(sec: number): string {
   return `${h}h${m}m${s}s`;
 }
 
-export const TwitchPlayer = forwardRef<PlayerHandle, PlayerProps>(function TwitchPlayer(
+export const TwitchPlayer = memo(forwardRef<PlayerHandle, PlayerProps>(function TwitchPlayer(
   { externalId, initialTimeSec = 0, onTimeUpdate, onDuration },
   ref
 ) {
@@ -139,4 +139,4 @@ export const TwitchPlayer = forwardRef<PlayerHandle, PlayerProps>(function Twitc
       <div ref={hostRef} className="w-full h-full [&>div>iframe]:w-full [&>div>iframe]:h-full" />
     </div>
   );
-});
+}));

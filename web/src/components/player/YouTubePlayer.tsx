@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ExternalLink,
@@ -176,7 +176,7 @@ function loadYouTubeAPI(): Promise<void> {
   return ytApiPromise;
 }
 
-export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(function YouTubePlayer(
+export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(function YouTubePlayer(
   {
     externalId,
     initialTimeSec = 0,
@@ -1337,4 +1337,4 @@ export const YouTubePlayer = forwardRef<PlayerHandle, YouTubePlayerProps>(functi
           </div>
     </div>
   );
-});
+}));

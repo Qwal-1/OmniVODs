@@ -244,7 +244,7 @@ export function ChatOnlyPage() {
         }
         return next;
       });
-    }, 100);
+    }, 250);
     return () => window.clearInterval(timer);
   }, [isPlaying, baseStartMs, playbackRate]);
 

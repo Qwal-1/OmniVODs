@@ -8,6 +8,7 @@ interface UseMediaSessionOptions {
   thumbnailUrl?: string;
   chapters: Chapter[];
   currentTimeSec: number;
+  activeChapterIdx?: number;
   durationSec: number;
   isPlaying: boolean;
   playbackRate?: number;
@@ -55,6 +56,7 @@ export function useMediaSession({
   thumbnailUrl,
   chapters,
   currentTimeSec,
+  activeChapterIdx: activeChapterIdxProp,
   durationSec,
   isPlaying,
   playbackRate = 1,
@@ -64,8 +66,13 @@ export function useMediaSession({
   onEnterPictureInPicture,
 }: UseMediaSessionOptions) {
   const activeChapterIdx = useMemo(
-    () => (chapters.length > 0 ? findActiveChapterIndex(chapters, currentTimeSec) : -1),
-    [chapters, currentTimeSec]
+    () =>
+      activeChapterIdxProp !== undefined
+        ? activeChapterIdxProp
+        : chapters.length > 0
+          ? findActiveChapterIndex(chapters, currentTimeSec)
+          : -1,
+    [activeChapterIdxProp, chapters, currentTimeSec]
   );
   const activeChapter = activeChapterIdx >= 0 ? chapters[activeChapterIdx] : null;
   const activeChapterLabel = formatChapterLabel(activeChapter);
