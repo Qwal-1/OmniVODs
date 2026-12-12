@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Qwal-1/omnivods/internal/config"
@@ -21,11 +22,18 @@ import (
 )
 
 const (
-	SessionCookieName    = "omnivods_session"
-	OAuthStateCookieName = "omnivods_oauth_state"
-	SessionTTL           = 30 * 24 * time.Hour
-	OAuthStateTTL        = 10 * time.Minute
+	SessionCookieName      = "omnivods_session"
+	OAuthStateCookieName   = "omnivods_oauth_state"
+	SessionTTL             = 30 * 24 * time.Hour
+	OAuthStateTTL          = 10 * time.Minute
+	sessionCacheTTL        = 45 * time.Second
+	sessionCacheMaxEntries = 4096
 )
+
+type cachedSession struct {
+	user      *User
+	expiresAt time.Time
+}
 
 var (
 	ErrProviderNotFound = errors.New("oauth provider not enabled")
@@ -60,6 +68,9 @@ type Manager struct {
 	adminIdentities map[string]bool
 	adminSecret     string
 	httpClient      *http.Client
+
+	sessionCacheMu sync.RWMutex
+	sessionCache   map[string]cachedSession
 }
 
 func NewManager(store db.Store, cfg config.Config) *Manager {
@@ -73,6 +84,7 @@ func NewManager(store db.Store, cfg config.Config) *Manager {
 		adminIdentities: cfg.AdminIdentities,
 		adminSecret:     cfg.AdminSecret,
 		httpClient:      client,
+		sessionCache:    make(map[string]cachedSession),
 	}
 
 	if cfg.DGG.Enabled() {
@@ -104,6 +116,7 @@ func (m *Manager) StartCleanup(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				m.sweepSessionCache(time.Now())
 				if err := m.store.CleanupExpiredSessions(ctx); err != nil {
 					slog.Warn("session cleanup failed", "err", err)
 				}
@@ -263,6 +276,8 @@ func (m *Manager) CompleteCallback(w http.ResponseWriter, r *http.Request, provi
 		SameSite: http.SameSiteLaxMode,
 	})
 
+	m.InvalidateUserSessions(dbUser.ID)
+
 	user := &User{
 		ID:             dbUser.ID,
 		DisplayName:    dbUser.DisplayName,
@@ -279,11 +294,26 @@ func (m *Manager) AuthenticateRequest(r *http.Request) *User {
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
 		return nil
 	}
-	su, err := m.store.GetSessionUser(r.Context(), HashToken(cookie.Value))
+	tokenHash := HashToken(cookie.Value)
+	now := time.Now()
+
+	m.sessionCacheMu.RLock()
+	entry, ok := m.sessionCache[tokenHash]
+	m.sessionCacheMu.RUnlock()
+	if ok && now.Before(entry.expiresAt) {
+		return entry.user
+	}
+
+	su, err := m.store.GetSessionUser(r.Context(), tokenHash)
 	if err != nil || su == nil {
+		if ok {
+			m.sessionCacheMu.Lock()
+			delete(m.sessionCache, tokenHash)
+			m.sessionCacheMu.Unlock()
+		}
 		return nil
 	}
-	return &User{
+	user := &User{
 		ID:             su.ID,
 		DisplayName:    su.DisplayName,
 		AvatarURL:      su.AvatarURL,
@@ -292,11 +322,59 @@ func (m *Manager) AuthenticateRequest(r *http.Request) *User {
 		IsAdmin:        m.IsAdminIdentity(su.Provider, su.ProviderUserID),
 		Preferences:    su.Preferences,
 	}
+	cacheUntil := now.Add(sessionCacheTTL)
+	if !su.ExpiresAt.IsZero() && su.ExpiresAt.Before(cacheUntil) {
+		cacheUntil = su.ExpiresAt
+	}
+	m.sessionCacheMu.Lock()
+	if len(m.sessionCache) >= sessionCacheMaxEntries {
+		m.sweepSessionCacheLocked(now)
+		if len(m.sessionCache) >= sessionCacheMaxEntries {
+			// Bound memory even if all entries are still fresh.
+			clear(m.sessionCache)
+		}
+	}
+	m.sessionCache[tokenHash] = cachedSession{user: user, expiresAt: cacheUntil}
+	m.sessionCacheMu.Unlock()
+	return user
+}
+
+// InvalidateUserSessions evicts all cached sessions belonging to userID so
+// preference updates or profile changes take effect immediately.
+func (m *Manager) InvalidateUserSessions(userID string) {
+	if userID == "" {
+		return
+	}
+	m.sessionCacheMu.Lock()
+	for k, v := range m.sessionCache {
+		if v.user != nil && v.user.ID == userID {
+			delete(m.sessionCache, k)
+		}
+	}
+	m.sessionCacheMu.Unlock()
+}
+
+func (m *Manager) sweepSessionCache(now time.Time) {
+	m.sessionCacheMu.Lock()
+	m.sweepSessionCacheLocked(now)
+	m.sessionCacheMu.Unlock()
+}
+
+func (m *Manager) sweepSessionCacheLocked(now time.Time) {
+	for k, v := range m.sessionCache {
+		if !now.Before(v.expiresAt) {
+			delete(m.sessionCache, k)
+		}
+	}
 }
 
 func (m *Manager) Logout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(SessionCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
-		_ = m.store.DeleteSession(r.Context(), HashToken(cookie.Value))
+		tokenHash := HashToken(cookie.Value)
+		m.sessionCacheMu.Lock()
+		delete(m.sessionCache, tokenHash)
+		m.sessionCacheMu.Unlock()
+		_ = m.store.DeleteSession(r.Context(), tokenHash)
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookieName,

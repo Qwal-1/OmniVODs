@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -65,8 +66,15 @@ type Store interface {
 	GetOrCreateVisitorSalt(ctx context.Context) ([]byte, error)
 }
 
+const (
+	sessionTouchInterval   = 5 * time.Minute
+	sessionTouchMaxEntries = 8192
+)
+
 type PostgresStore struct {
-	pool *pgxpool.Pool
+	pool           *pgxpool.Pool
+	sessionTouchMu sync.Mutex
+	sessionTouched map[string]time.Time
 }
 
 func NewPostgresStore(ctx context.Context, databaseURL string, maxConns int32) (*PostgresStore, error) {
@@ -1265,12 +1273,43 @@ func (s *PostgresStore) GetSessionUser(ctx context.Context, tokenHash string) (*
 			su.Preferences = prefs
 		}
 	}
-	// Throttled touch so Admin active-session stats reflect actual activity, not just login time.
-	_, _ = s.pool.Exec(ctx, `
-		UPDATE sessions SET last_seen_at = NOW()
-		WHERE token_hash = $1 AND last_seen_at < NOW() - INTERVAL '5 minutes'
-	`, tokenHash)
+	// Throttled async touch so Admin active-session stats reflect actual activity without
+	// adding a synchronous write round-trip to every authenticated read.
+	s.touchSessionAsync(tokenHash)
 	return &su, nil
+}
+
+func (s *PostgresStore) touchSessionAsync(tokenHash string) {
+	now := time.Now()
+	s.sessionTouchMu.Lock()
+	if s.sessionTouched == nil {
+		s.sessionTouched = make(map[string]time.Time)
+	}
+	if last, ok := s.sessionTouched[tokenHash]; ok && now.Sub(last) < sessionTouchInterval {
+		s.sessionTouchMu.Unlock()
+		return
+	}
+	if len(s.sessionTouched) >= sessionTouchMaxEntries {
+		for k, t := range s.sessionTouched {
+			if now.Sub(t) >= sessionTouchInterval {
+				delete(s.sessionTouched, k)
+			}
+		}
+		if len(s.sessionTouched) >= sessionTouchMaxEntries {
+			clear(s.sessionTouched)
+		}
+	}
+	s.sessionTouched[tokenHash] = now
+	s.sessionTouchMu.Unlock()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_, _ = s.pool.Exec(ctx, `
+			UPDATE sessions SET last_seen_at = NOW()
+			WHERE token_hash = $1 AND last_seen_at < NOW() - INTERVAL '5 minutes'
+		`, tokenHash)
+	}()
 }
 
 func (s *PostgresStore) UpdateUserPreferences(ctx context.Context, userID string, patch map[string]any) (map[string]any, error) {
@@ -1297,6 +1336,9 @@ func (s *PostgresStore) UpdateUserPreferences(ctx context.Context, userID string
 }
 
 func (s *PostgresStore) DeleteSession(ctx context.Context, tokenHash string) error {
+	s.sessionTouchMu.Lock()
+	delete(s.sessionTouched, tokenHash)
+	s.sessionTouchMu.Unlock()
 	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, tokenHash)
 	return err
 }

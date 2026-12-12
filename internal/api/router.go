@@ -144,14 +144,13 @@ func NewRouter(
 
 	r.Route("/api", func(api chi.Router) {
 		api.Use(s.trafficMiddleware)
-		api.Use(s.optionalAuthMiddleware)
 
 		api.Get("/health", s.handleHealth)
 
 		// Auth endpoints
 		api.Group(func(g chi.Router) {
 			g.Use(applyRL(authRL))
-			g.Get("/auth/me", s.handleAuthMe)
+			g.With(s.optionalAuthMiddleware).Get("/auth/me", s.handleAuthMe)
 			g.Get("/auth/login/{provider}", s.handleAuthLogin)
 			g.Get("/auth/callback/{provider}", s.handleAuthCallback)
 			g.Post("/auth/logout", s.handleAuthLogout)
@@ -160,17 +159,17 @@ func NewRouter(
 		// General VOD reads & DGG assets
 		api.Group(func(g chi.Router) {
 			g.Use(applyRL(readRL))
-			g.Get("/vods", s.handleListVODs)
-			g.Get("/vods/{id}", s.handleGetVOD)
+			g.With(s.optionalAuthMiddleware).Get("/vods", s.handleListVODs)
+			g.With(s.optionalAuthMiddleware).Get("/vods/{id}", s.handleGetVOD)
 			g.Get("/vods/{id}/chapters", s.handleGetVODChapters)
 			g.Get("/dgg/emotes", s.handleEmotes)
 			g.Get("/dgg/flairs", s.handleFlairs)
 
 			// Per-user mutations (authenticated; body size capped at 64 KB)
-			g.With(maxBodyBytesMiddleware(64<<10)).Patch("/vods/{id}/progress", s.handleUpdateVODProgress)
-			g.With(maxBodyBytesMiddleware(256<<10)).Post("/user/progress/merge", s.handleMergeUserProgress)
-			g.With(maxBodyBytesMiddleware(64<<10)).Patch("/vods/{id}/sync", s.handleUpdateVODSync)
-			g.With(maxBodyBytesMiddleware(16<<10)).Put("/me/preferences", s.handleUpdatePreferences)
+			g.With(s.optionalAuthMiddleware, maxBodyBytesMiddleware(64<<10)).Patch("/vods/{id}/progress", s.handleUpdateVODProgress)
+			g.With(s.optionalAuthMiddleware, maxBodyBytesMiddleware(256<<10)).Post("/user/progress/merge", s.handleMergeUserProgress)
+			g.With(s.optionalAuthMiddleware, maxBodyBytesMiddleware(64<<10)).Patch("/vods/{id}/sync", s.handleUpdateVODSync)
+			g.With(s.optionalAuthMiddleware, maxBodyBytesMiddleware(16<<10)).Put("/me/preferences", s.handleUpdatePreferences)
 		})
 
 		// Chat & search
@@ -193,6 +192,7 @@ func NewRouter(
 		// Admin-only endpoints (rate-limited to protect ADMIN_SECRET)
 		api.Group(func(g chi.Router) {
 			g.Use(applyRL(authRL))
+			g.Use(s.optionalAuthMiddleware)
 			g.Use(s.requireAdminMiddleware)
 			g.Post("/sync", s.handleTriggerSync)
 			g.Get("/sync/status", s.handleSyncStatus)
@@ -325,6 +325,7 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 		writeServerErr(w, http.StatusInternalServerError, "failed to update preferences", err)
 		return
 	}
+	s.authMgr.InvalidateUserSessions(user.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"preferences": merged})
 }
 
