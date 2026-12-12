@@ -178,7 +178,11 @@ function getPaginationPages(current: number, totalPages: number): (number | 'ell
 export function HomePage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, progressVersion, siteContact, siteContactUrl } = useAuth();
+  const { user, loading: authLoading, authRevision, progressVersion, siteContact, siteContactUrl } = useAuth();
+  const userRef = useRef(user);
+  userRef.current = user;
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
   const safeContactUrl = /^(https?:\/\/|mailto:)/i.test(siteContactUrl) ? siteContactUrl : '';
   const repoUrl = (import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '');
   const issuesUrl = `${repoUrl}/issues/new/choose`;
@@ -307,7 +311,10 @@ export function HomePage() {
         offset,
       });
       if (reqId !== requestIdRef.current) return;
-      const nextItems = user ? res.items : localStore.applyGuestProgressToList(res.items);
+      const nextItems =
+        !authLoadingRef.current && !userRef.current
+          ? localStore.applyGuestProgressToList(res.items)
+          : res.items;
       setItems(nextItems);
       setTotal(res.total);
     } catch {
@@ -361,7 +368,14 @@ export function HomePage() {
       window.clearTimeout(t);
       requestIdRef.current++;
     };
-  }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, sortBy, page, user?.id, progressVersion]);
+  }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, sortBy, page, authRevision, progressVersion]);
+
+  // If initial listVODs resolved before /api/auth/me finished and the visitor turns out to be a guest,
+  // overlay local guest progress in-memory without issuing a second network request.
+  useEffect(() => {
+    if (authLoading || user) return;
+    setItems((prev) => (prev.length > 0 ? localStore.applyGuestProgressToList(prev) : prev));
+  }, [authLoading, user]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 

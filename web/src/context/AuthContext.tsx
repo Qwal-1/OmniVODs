@@ -25,6 +25,7 @@ interface AuthContextValue {
   siteContact: string;
   siteContactUrl: string;
   loading: boolean;
+  authRevision: number;
   loginModalOpen: boolean;
   openLoginModal: () => void;
   closeLoginModal: () => void;
@@ -46,6 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [siteContact, setSiteContact] = useState('');
   const [siteContactUrl, setSiteContactUrl] = useState('');
   const [loading, setLoading] = useState(true);
+  const [authRevision, setAuthRevision] = useState(0);
+  const hasHydratedRef = useRef(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [progressVersion, setProgressVersion] = useState(0);
 
@@ -72,6 +75,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const guestEditSeqRef = useRef(0);
 
   const refreshAuth = useCallback(async () => {
+    const prevUserId = userRef.current?.id ?? null;
+    let nextUserId: string | null = null;
     try {
       const res = await api.getMe();
       setProviders(res.providers ?? []);
@@ -85,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
       }
       if (res.user) {
+        nextUserId = res.user.id;
         const serverPrefs = res.user.preferences ?? {};
         if (Object.keys(serverPrefs).length > 0) {
           // Never overwrite guest localStorage with signed-in account preferences.
@@ -114,6 +120,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setProviders([]);
     } finally {
+      if (hasHydratedRef.current && prevUserId !== nextUserId) {
+        setAuthRevision((v) => v + 1);
+      }
+      hasHydratedRef.current = true;
       setLoading(false);
     }
   }, [syncGuestProgressIfPresent]);
@@ -147,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setUser(null);
       setGuestPrefs(readGuestPreferences());
+      setAuthRevision((v) => v + 1);
       setProgressVersion((v) => v + 1);
     }
   }, []);
@@ -163,6 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         siteContact,
         siteContactUrl,
         loading,
+        authRevision,
         loginModalOpen,
         openLoginModal: () => setLoginModalOpen(true),
         closeLoginModal: () => setLoginModalOpen(false),

@@ -43,9 +43,11 @@ export function WatchPage() {
     source?: string;
     externalId?: string;
   }>();
-  const { user, preferences, defaults, progressVersion, updatePreferences } = useAuth();
+  const { user, loading: authLoading, authRevision, preferences, defaults, progressVersion, updatePreferences } = useAuth();
   const userRef = useRef(user);
   userRef.current = user;
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -110,12 +112,12 @@ export function WatchPage() {
   const dirtyProgressRef = useRef<boolean>(false);
   const dirtyOwnerRef = useRef<string | null>(null);
   const prevLoadCtxRef = useRef<{
-    userId: string | undefined;
+    authRevision: number;
     progressVersion: number;
     hasExplicitTime: boolean;
     querySec: number;
   }>({
-    userId: user?.id,
+    authRevision,
     progressVersion,
     hasExplicitTime,
     querySec,
@@ -129,9 +131,10 @@ export function WatchPage() {
     }
 
     const prevCtx = prevLoadCtxRef.current;
-    const authChanged = prevCtx.userId !== user?.id || prevCtx.progressVersion !== progressVersion;
+    const authChanged =
+      prevCtx.authRevision !== authRevision || prevCtx.progressVersion !== progressVersion;
     const timeParamChanged = prevCtx.hasExplicitTime !== hasExplicitTime || prevCtx.querySec !== querySec;
-    prevLoadCtxRef.current = { userId: user?.id, progressVersion, hasExplicitTime, querySec };
+    prevLoadCtxRef.current = { authRevision, progressVersion, hasExplicitTime, querySec };
 
     // When switching between YouTube <-> Kick on the same canonical VOD, keep existing state & chat intact.
     const existing = vodRef.current;
@@ -169,7 +172,10 @@ export function WatchPage() {
 
     const applyDetail = (rawDetail: VODDetail) => {
       if (cancelled) return;
-      const detail = !isCustomVod && !user ? localStore.applyGuestStateToDetail(rawDetail) : rawDetail;
+      const detail =
+        !isCustomVod && !authLoadingRef.current && !userRef.current
+          ? localStore.applyGuestStateToDetail(rawDetail)
+          : rawDetail;
       setVod(detail);
       durationRef.current = detail.durationSec || 0;
       setPlayerDurationSec(detail.durationSec || 0);
@@ -239,7 +245,32 @@ export function WatchPage() {
     return () => {
       cancelled = true;
     };
-  }, [apiVodId, isCustomVod, resolvedCustomUrl, customStartMsRaw, location.state, hasExplicitTime, querySec, user?.id, progressVersion]);
+  }, [apiVodId, isCustomVod, resolvedCustomUrl, customStartMsRaw, location.state, hasExplicitTime, querySec, authRevision, progressVersion]);
+
+  // If getVOD resolved before /api/auth/me finished and the visitor turns out to be a guest,
+  // apply local guest progress/sync in-memory without refetching or flashing the skeleton.
+  useEffect(() => {
+    if (authLoading || user || isCustomVod) return;
+    const current = vodRef.current;
+    if (!current) return;
+    const guestProgress = localStore.getProgress(current.id);
+    const guestSync = localStore.getSyncOverride(current.id);
+    if (!guestProgress && !guestSync) return;
+    const next = localStore.applyGuestStateToDetail(current);
+    setVod(next);
+    if (
+      guestProgress > 5 &&
+      !hasExplicitTime &&
+      latestSecRef.current < 3 &&
+      (next.durationSec <= 0 || guestProgress < next.durationSec - 30)
+    ) {
+      setStartSec(guestProgress);
+      setCurrentTimeSec(guestProgress);
+      latestSecRef.current = guestProgress;
+      lastSavedSecRef.current = guestProgress;
+      playerRef.current?.seekTo(guestProgress);
+    }
+  }, [authLoading, user, isCustomVod, hasExplicitTime]);
 
   // Update browser tab title to match the current VOD
   useEffect(() => {
