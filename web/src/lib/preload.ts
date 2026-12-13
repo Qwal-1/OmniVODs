@@ -4,6 +4,7 @@ export const importWatchPage = () => import('../pages/WatchPage');
 export const importChatOnlyPage = () => import('../pages/ChatOnlyPage');
 export const importKickHlsPlayer = () => import('../components/player/KickHlsPlayer');
 export const importChatOnlyModal = () => import('../components/chat/ChatOnlyModal');
+export const importCustomVODModal = () => import('../components/CustomVODModal');
 export const importSearchSyntaxModal = () => import('../components/SearchSyntaxModal');
 export const importAdminStatsModal = () => import('../components/AdminStatsModal');
 
@@ -30,6 +31,7 @@ export function scheduleBackgroundPreload(): void {
       importWatchPage(),
       importChatOnlyPage(),
       importChatOnlyModal(),
+      importCustomVODModal(),
       importSearchSyntaxModal(),
     ]).then(() => {
       void importKickHlsPlayer().catch(() => undefined);

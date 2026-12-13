@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BarChart3, Bug, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, MessageSquare, Play, Radio, RefreshCw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
-import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODDetail, type VODListItem } from '../api/client';
+import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODListItem } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { GitHubLogo, KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { detectIncompleteLwod, formatApproxDuration } from '../components/chapters/ChapterPanel';
@@ -14,6 +14,7 @@ import { localStore } from '../lib/localStore';
 import {
   importAdminStatsModal,
   importChatOnlyModal,
+  importCustomVODModal,
   importSearchSyntaxModal,
   scheduleBackgroundPreload,
 } from '../lib/preload';
@@ -23,6 +24,9 @@ const AdminStatsModal = lazy(() =>
 );
 const ChatOnlyModal = lazy(() =>
   importChatOnlyModal().then((m) => ({ default: m.ChatOnlyModal }))
+);
+const CustomVODModal = lazy(() =>
+  importCustomVODModal().then((m) => ({ default: m.CustomVODModal }))
 );
 const SearchSyntaxModal = lazy(() =>
   importSearchSyntaxModal().then((m) => ({ default: m.SearchSyntaxModal }))
@@ -1431,17 +1435,17 @@ export function HomePage() {
             }}
           />
         )}
-      </Suspense>
 
-      {showCustomModal && (
-        <CustomVODModal
-          onClose={() => setShowCustomModal(false)}
-          onResolved={(vod, rawUrl, startMs) => {
-            setShowCustomModal(false);
-            navigate(buildCustomVodPath(vod, rawUrl, startMs), { state: { customVod: vod } });
-          }}
-        />
-      )}
+        {showCustomModal && (
+          <CustomVODModal
+            onClose={() => setShowCustomModal(false)}
+            onResolved={(vod, rawUrl, startMs) => {
+              setShowCustomModal(false);
+              navigate(buildCustomVodPath(vod, rawUrl, startMs), { state: { customVod: vod } });
+            }}
+          />
+        )}
+      </Suspense>
 
       {previewVod && (
         <ChapterPreviewModal
@@ -1769,119 +1773,6 @@ function VODCardThumbnail({ vod, index }: { vod: VODListItem; index: number }) {
       />
 
       {progressBar}
-    </div>
-  );
-}
-
-function CustomVODModal({
-  onClose,
-  onResolved,
-}: {
-  onClose: () => void;
-  onResolved: (vod: VODDetail, rawUrl: string, startMs?: number) => void;
-}) {
-  const [url, setUrl] = useState('');
-  const [startIso, setStartIso] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setErr(null);
-    try {
-      const startMs = startIso.trim() ? Date.parse(startIso.trim()) : undefined;
-      if (startIso.trim() && Number.isNaN(startMs)) {
-        throw new Error('Invalid ISO timestamp (example: 2026-12-01T17:50:00Z)');
-      }
-      const trimmedUrl = url.trim();
-      const vod = await api.resolveCustomVOD({
-        url: trimmedUrl,
-        startMs,
-      });
-      if (!mountedRef.current) return;
-      onResolved(vod, trimmedUrl, startMs);
-    } catch (error) {
-      if (!mountedRef.current) return;
-      setErr(error instanceof Error ? error.message : 'Failed to open URL');
-    } finally {
-      if (mountedRef.current) {
-        setSubmitting(false);
-      }
-    }
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-zinc-900 dark:text-white">Watch Custom VOD</h2>
-          <button onClick={onClose} className="text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white text-sm cursor-pointer">
-            Close
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-          <div>
-            <label className="block text-zinc-600 dark:text-zinc-400 mb-1">
-              Video URL (YouTube, Kick, Twitch, Rumble, or .m3u8)
-            </label>
-            <input
-              required
-              autoFocus
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://youtu.be/... or twitch.tv/videos/... or rumble.com/..."
-              className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-3 py-2 text-zinc-900 dark:text-zinc-100"
-            />
-            <p className="text-[11px] text-zinc-500 mt-1">
-              Chat syncs automatically for YouTube livestream VODs, Kick, and Twitch. For Rumble, use Sync by chat message or set Stream Start UTC below.
-            </p>
-          </div>
-          <div>
-            <label className="block text-zinc-600 dark:text-zinc-400 mb-1">Stream Start UTC ISO (optional override)</label>
-            <input
-              value={startIso}
-              onChange={(e) => setStartIso(e.target.value)}
-              placeholder="2026-12-01T17:50:00Z"
-              className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-3 py-2 font-mono text-zinc-900 dark:text-zinc-100"
-            />
-          </div>
-
-          {err && <p className="text-red-600 dark:text-red-400">{err}</p>}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 rounded bg-zinc-200 hover:bg-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-medium cursor-pointer"
-            >
-              {submitting ? 'Loading...' : 'Open Player'}
-            </button>
-          </div>
-        </form>
-      </div>
     </div>
   );
 }
