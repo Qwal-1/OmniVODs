@@ -10,7 +10,7 @@ import { localStore } from '../lib/localStore';
 const FALLBACK_UI_DEFAULTS: UIDefaults = {
   chatDelaySec: 2,
   chatMaxLines: 180,
-  chatShowTimestamps: true,
+  chatShowTimestamps: false,
   chatHighlightDestiny: true,
   chatHideNsfw: false,
   chatHideNsfl: false,

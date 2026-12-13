@@ -583,4 +583,29 @@ export const api = {
       }
     );
   },
+
+  getDggLive() {
+    return fetchJSON<{
+      streams: Record<
+        string,
+        {
+          live: boolean;
+          platform: string;
+          id?: string;
+          status_text?: string;
+          preview?: string;
+          viewers?: number | null;
+          started_at?: string;
+        }
+      >;
+      embeds: {
+        link: string;
+        platform: string;
+        channel: string;
+        count: number;
+        title?: string;
+      }[];
+      fetchedAt: string;
+    }>('/api/dgg/live', { cache: 'no-store' });
+  },
 };

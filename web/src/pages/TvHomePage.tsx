@@ -9,9 +9,11 @@ import {
   LogIn,
   LogOut,
   Play,
+  Radio,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Tv,
   User as UserIcon,
   X,
 } from 'lucide-react';
@@ -20,20 +22,22 @@ import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { TvLoginModal } from '../components/tv/TvLoginModal';
 import { useAuth } from '../context/AuthContext';
 import { useTvKeyHandler } from '../context/TvModeContext';
-import { buildVodPath } from '../lib/customVodUrl';
+import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS } from '../lib/format';
 import { localStore } from '../lib/localStore';
 
 const GRID_COLS = 3;
 const PAGE_SIZE = 24;
 
-type RailTab = 'library' | 'search' | 'filters' | 'account';
-type FocusZone = 'rail' | 'search_bar' | 'grid' | 'pagination' | 'filters' | 'account';
+type RailTab = 'library' | 'live' | 'search' | 'filters' | 'custom_vod' | 'account';
+type FocusZone = 'rail' | 'search_bar' | 'grid' | 'pagination' | 'filters' | 'custom_vod' | 'account';
 
 const RAIL_ITEMS: { id: RailTab; label: string }[] = [
   { id: 'library', label: 'Library' },
+  { id: 'live', label: 'Live DGG' },
   { id: 'search', label: 'Search' },
   { id: 'filters', label: 'Filters' },
+  { id: 'custom_vod', label: 'Custom VOD' },
   { id: 'account', label: 'Account' },
 ];
 
@@ -91,6 +95,15 @@ export function TvHomePage() {
   const [accountBtnIdx, setAccountBtnIdx] = useState(0);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
 
+  // Custom VOD tab state
+  const [customVodUrl, setCustomVodUrl] = useState('');
+  const [customVodStartText, setCustomVodStartText] = useState('');
+  const [customVodFocusIdx, setCustomVodFocusIdx] = useState(0); // 0 = url, 1 = start datetime, 2 = Watch, 3 = Clear
+  const [customVodLoading, setCustomVodLoading] = useState(false);
+  const [customVodError, setCustomVodError] = useState<string | null>(null);
+  const customVodInputRef = useRef<HTMLInputElement | null>(null);
+  const customVodStartRef = useRef<HTMLInputElement | null>(null);
+
   // Long-press / Menu VOD context menu state
   const [contextVod, setContextVod] = useState<VODListItem | null>(null);
   const [contextIdx, setContextIdx] = useState(0);
@@ -112,6 +125,17 @@ export function TvHomePage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [dggIsLive, setDggIsLive] = useState(false);
+
+  useEffect(() => {
+    void api
+      .getDggLive()
+      .then((res) => {
+        const live = Object.values(res.streams ?? {}).some((s) => Boolean(s?.live));
+        setDggIsLive(live);
+      })
+      .catch(() => undefined);
+  }, []);
 
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -249,6 +273,39 @@ export function TvHomePage() {
     },
     [navigate]
   );
+
+  const submitCustomVod = useCallback(async () => {
+    const trimmed = customVodUrl.trim();
+    if (!trimmed) {
+      setCustomVodError('Enter a YouTube, Kick, Twitch, or Rumble VOD URL.');
+      return;
+    }
+    let parsedStartMs: number | undefined;
+    const rawStart = customVodStartText.trim();
+    if (rawStart) {
+      const normalized = rawStart.includes('T') ? rawStart : rawStart.replace(' ', 'T');
+      const ms = Date.parse(normalized);
+      if (Number.isNaN(ms)) {
+        setCustomVodError('Invalid start date/time. Use format YYYY-MM-DD HH:MM (e.g. 2026-12-12 18:30).');
+        return;
+      }
+      if (ms > Date.now() + 60_000) {
+        setCustomVodError('Start time cannot be in the future.');
+        return;
+      }
+      parsedStartMs = ms;
+    }
+    setCustomVodLoading(true);
+    setCustomVodError(null);
+    try {
+      const vod = await api.resolveCustomVOD({ url: trimmed, startMs: parsedStartMs });
+      navigate(buildCustomVodPath(vod, trimmed, parsedStartMs), { state: { resolvedCustomVod: vod } });
+    } catch (err) {
+      setCustomVodError(err instanceof Error ? err.message : 'Failed to resolve VOD URL');
+    } finally {
+      setCustomVodLoading(false);
+    }
+  }, [customVodUrl, customVodStartText, navigate]);
 
   const openContextMenu = useCallback((vod: VODListItem) => {
     setContextVod(vod);
@@ -423,6 +480,10 @@ export function TvHomePage() {
         }
         if (action === 'select' || action === 'right') {
           const tab = RAIL_ITEMS[railIdx].id;
+          if (tab === 'live') {
+            navigate('/live');
+            return true;
+          }
           setActiveTab(tab);
           if (tab === 'library') {
             if (items.length > 0) setZone('grid');
@@ -433,6 +494,9 @@ export function TvHomePage() {
             setFilterRow(0);
             setFilterCol(0);
             setZone('filters');
+          } else if (tab === 'custom_vod') {
+            setCustomVodFocusIdx(0);
+            setZone('custom_vod');
           } else if (tab === 'account') {
             setAccountBtnIdx(0);
             setZone('account');
@@ -450,7 +514,7 @@ export function TvHomePage() {
       if (zone === 'search_bar') {
         if (action === 'left') {
           if (searchBarIdx === 0) {
-            setRailIdx(1);
+            setRailIdx(2);
             setZone('rail');
           } else {
             setSearchBarIdx((i) => i - 1);
@@ -482,7 +546,7 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(1);
+          setRailIdx(2);
           setZone('rail');
           return true;
         }
@@ -502,7 +566,7 @@ export function TvHomePage() {
         }
         if (action === 'left') {
           if (col === 0) {
-            setRailIdx(activeTab === 'search' ? 1 : 0);
+            setRailIdx(activeTab === 'search' ? 2 : 0);
             setZone('rail');
           } else {
             setGridIdx(gridIdx - 1);
@@ -537,7 +601,7 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(activeTab === 'search' ? 1 : 0);
+          setRailIdx(activeTab === 'search' ? 2 : 0);
           setZone('rail');
           return true;
         }
@@ -596,7 +660,7 @@ export function TvHomePage() {
         }
         if (action === 'left') {
           if (filterCol === 0) {
-            setRailIdx(2);
+            setRailIdx(3);
             setZone('rail');
           } else {
             setFilterCol((c) => c - 1);
@@ -612,7 +676,54 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(2);
+          setRailIdx(3);
+          setZone('rail');
+          return true;
+        }
+        return true;
+      }
+
+      // 5b) Custom VOD Screen (0 = URL, 1 = Start Date/Time, 2 = Watch, 3 = Clear)
+      if (zone === 'custom_vod') {
+        if (action === 'left') {
+          if (customVodFocusIdx === 3) {
+            setCustomVodFocusIdx(2);
+          } else {
+            setRailIdx(4);
+            setZone('rail');
+          }
+          return true;
+        }
+        if (action === 'right') {
+          if (customVodFocusIdx === 2) setCustomVodFocusIdx(3);
+          return true;
+        }
+        if (action === 'up') {
+          if (customVodFocusIdx === 2 || customVodFocusIdx === 3) setCustomVodFocusIdx(1);
+          else if (customVodFocusIdx === 1) setCustomVodFocusIdx(0);
+          return true;
+        }
+        if (action === 'down') {
+          if (customVodFocusIdx === 0) setCustomVodFocusIdx(1);
+          else if (customVodFocusIdx === 1) setCustomVodFocusIdx(2);
+          return true;
+        }
+        if (action === 'select') {
+          if (customVodFocusIdx === 0) {
+            customVodInputRef.current?.focus();
+          } else if (customVodFocusIdx === 1) {
+            customVodStartRef.current?.focus();
+          } else if (customVodFocusIdx === 2) {
+            void submitCustomVod();
+          } else {
+            setCustomVodUrl('');
+            setCustomVodStartText('');
+            setCustomVodError(null);
+          }
+          return true;
+        }
+        if (action === 'back') {
+          setRailIdx(4);
           setZone('rail');
           return true;
         }
@@ -622,7 +733,7 @@ export function TvHomePage() {
       // 6) Account Screen
       if (zone === 'account') {
         if (action === 'left' || action === 'back') {
-          setRailIdx(3);
+          setRailIdx(5);
           setZone('rail');
           return true;
         }
@@ -645,8 +756,10 @@ export function TvHomePage() {
   const renderRailIcon = (id: RailTab) => {
     switch (id) {
       case 'library': return <Home className="w-5 h-5 shrink-0" />;
+      case 'live': return <Radio className={`w-5 h-5 shrink-0 ${dggIsLive ? 'text-red-400' : ''}`} />;
       case 'search': return <Search className="w-5 h-5 shrink-0" />;
       case 'filters': return <SlidersHorizontal className="w-5 h-5 shrink-0" />;
+      case 'custom_vod': return <Tv className="w-5 h-5 shrink-0" />;
       case 'account': return user ? <UserIcon className="w-5 h-5 shrink-0" /> : <LogIn className="w-5 h-5 shrink-0" />;
     }
   };
@@ -672,10 +785,15 @@ export function TvHomePage() {
                 type="button"
                 onClick={() => {
                   setRailIdx(idx);
+                  if (item.id === 'live') {
+                    navigate('/live');
+                    return;
+                  }
                   setActiveTab(item.id);
                   if (item.id === 'library') setZone(items.length > 0 ? 'grid' : 'rail');
                   else if (item.id === 'search') setZone('search_bar');
                   else if (item.id === 'filters') setZone('filters');
+                  else if (item.id === 'custom_vod') setZone('custom_vod');
                   else setZone('account');
                 }}
                 className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl text-left font-medium transition-all cursor-pointer ${
@@ -692,6 +810,11 @@ export function TvHomePage() {
                     {item.id === 'account' && user ? user.displayName : item.label}
                   </span>
                 </span>
+                {item.id === 'live' && dggIsLive && (
+                  <span className="px-1.5 py-0.5 rounded bg-red-600 text-[10px] font-bold text-white">
+                    LIVE
+                  </span>
+                )}
                 {item.id === 'filters' && activeFilterCount > 0 && (
                   <span
                     className={`text-xs font-bold px-2 py-0.5 rounded-full ${
@@ -805,6 +928,94 @@ export function TvHomePage() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* Custom VOD View */}
+        {activeTab === 'custom_vod' && (
+          <div className="max-w-2xl space-y-5">
+            <div>
+              <h1 className="text-2xl font-bold">Watch Custom VOD</h1>
+              <p className="text-sm text-zinc-400 mt-1">
+                Paste any YouTube, Kick, Twitch, or Rumble VOD link to watch with synchronized DGG chat replay.
+              </p>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                customVodInputRef.current?.blur();
+                void submitCustomVod();
+              }}
+              className="rounded-2xl bg-[#14171f] border border-zinc-800 p-6 space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-medium text-zinc-400 mb-1.5">VOD URL</label>
+                <input
+                  ref={customVodInputRef}
+                  type="url"
+                  value={customVodUrl}
+                  onChange={(e) => setCustomVodUrl(e.target.value)}
+                  placeholder="https://kick.com/destiny/videos/... or https://youtu.be/..."
+                  className={`w-full px-4 py-3 rounded-xl bg-[#0e1016] border text-base text-white placeholder:text-zinc-500 ${
+                    zone === 'custom_vod' && customVodFocusIdx === 0
+                      ? 'border-sky-400 ring-2 ring-sky-300'
+                      : 'border-zinc-700'
+                  }`}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-400 mb-1.5">
+                  Optional Chat Start Date & Time (local, blank = auto-detect)
+                </label>
+                <input
+                  ref={customVodStartRef}
+                  type="text"
+                  value={customVodStartText}
+                  onChange={(e) => setCustomVodStartText(e.target.value)}
+                  placeholder="YYYY-MM-DD HH:MM (e.g. 2026-12-12 18:30)"
+                  className={`w-full px-4 py-3 rounded-xl bg-[#0e1016] border text-base font-mono text-white placeholder:text-zinc-500 ${
+                    zone === 'custom_vod' && customVodFocusIdx === 1
+                      ? 'border-sky-400 ring-2 ring-sky-300'
+                      : 'border-zinc-700'
+                  }`}
+                />
+              </div>
+              {customVodError && (
+                <div className="text-sm text-red-400 bg-red-500/10 border border-red-500/25 rounded-xl px-4 py-2.5">
+                  {customVodError}
+                </div>
+              )}
+              <div className="flex items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={customVodLoading}
+                  className={`inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold cursor-pointer disabled:opacity-60 ${
+                    zone === 'custom_vod' && customVodFocusIdx === 2
+                      ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-105'
+                      : 'bg-sky-600 text-white'
+                  }`}
+                >
+                  {customVodLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+                  Watch VOD
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomVodUrl('');
+                    setCustomVodStartText('');
+                    setCustomVodError(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-5 py-3 rounded-xl font-medium cursor-pointer ${
+                    zone === 'custom_vod' && customVodFocusIdx === 3
+                      ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-105'
+                      : 'bg-zinc-800 text-zinc-200'
+                  }`}
+                >
+                  <X className="w-4 h-4" />
+                  Clear
+                </button>
+              </div>
+            </form>
           </div>
         )}
 

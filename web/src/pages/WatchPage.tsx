@@ -13,7 +13,14 @@ import { TwitchPlayer } from '../components/player/TwitchPlayer';
 import type { PlayerHandle } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { TvWatchOverlay, type TvChatSize } from '../components/tv/TvWatchOverlay';
+import {
+  TV_CHAT_FONT_OPTIONS,
+  TvWatchOverlay,
+  computeTvOverlayBoxStyle,
+  readTvChatLayout,
+  writeTvChatLayout,
+  type TvChatLayoutSettings,
+} from '../components/tv/TvWatchOverlay';
 import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
 import { useMediaSession } from '../hooks/useMediaSession';
@@ -49,7 +56,15 @@ export function WatchPage() {
   const { user, loading: authLoading, authRevision, preferences, defaults, progressVersion, updatePreferences } = useAuth();
   const { isTvMode } = useTvMode();
   const [tvChatVisible, setTvChatVisible] = useState(true);
-  const [tvChatSize, setTvChatSize] = useState<TvChatSize>('normal');
+  const [tvChatEditing, setTvChatEditing] = useState(false);
+  const [tvChatLayout, setTvChatLayout] = useState<TvChatLayoutSettings>(() => readTvChatLayout());
+  const updateTvChatLayout = useCallback((patch: Partial<TvChatLayoutSettings>) => {
+    setTvChatLayout((prev) => {
+      const next = { ...prev, ...patch };
+      writeTvChatLayout(next);
+      return next;
+    });
+  }, []);
   const [tvPlaybackRate, setTvPlaybackRate] = useState(1);
   const userRef = useRef(user);
   userRef.current = user;
@@ -1237,14 +1252,39 @@ export function WatchPage() {
         {/* Sidebar: DGG Chat Replay + Chapters Tabs */}
         {(!isTvMode || tvChatVisible) && (
         <aside
-          style={chatWidth !== null && !isTvMode ? ({ '--chat-width': `${chatWidth}px` } as CSSProperties) : undefined}
-          className={`${isTvMode ? (tvChatSize === 'compact' ? 'tv-chat-pane w-[23vw] min-w-[280px] max-w-[380px]' : tvChatSize === 'wide' ? 'tv-chat-pane w-[35vw] min-w-[380px] max-w-[560px]' : 'tv-chat-pane w-[28vw] min-w-[320px] max-w-[460px]') : `w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] ${
-            chatWidth !== null ? 'lg:w-[var(--chat-width)] lg:max-w-[calc(100%-160px)]' : 'lg:w-[370px] xl:w-[400px]'
-          }`} h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 lg:border-t-0 ${
+          style={
+            isTvMode
+              ? tvChatLayout.mode === 'overlay'
+                ? ({
+                    ...computeTvOverlayBoxStyle(tvChatLayout),
+                    '--tv-chat-font-size': `${TV_CHAT_FONT_OPTIONS.find((f) => f.key === tvChatLayout.fontSize)?.px ?? 15}px`,
+                    '--tv-chat-bg-opacity': String(tvChatLayout.overlayOpacityPct / 100),
+                  } as CSSProperties)
+                : ({
+                    width: `${tvChatLayout.sizePct}vw`,
+                    '--tv-chat-font-size': `${TV_CHAT_FONT_OPTIONS.find((f) => f.key === tvChatLayout.fontSize)?.px ?? 15}px`,
+                  } as CSSProperties)
+              : chatWidth !== null
+                ? ({ '--chat-width': `${chatWidth}px` } as CSSProperties)
+                : undefined
+          }
+          className={`${
+            isTvMode
+              ? tvChatLayout.mode === 'overlay'
+                ? `tv-chat-pane tv-chat-overlay pointer-events-none fixed z-30 min-w-[200px] overflow-hidden ${
+                    tvChatEditing ? 'ring-4 ring-sky-400 shadow-2xl shadow-sky-500/30' : ''
+                  }`
+                : `tv-chat-pane min-w-[200px] ${
+                    tvChatEditing ? 'ring-4 ring-sky-400 ring-inset' : ''
+                  }`
+              : `w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] ${
+                  chatWidth !== null ? 'lg:w-[var(--chat-width)] lg:max-w-[calc(100%-160px)]' : 'lg:w-[370px] xl:w-[400px]'
+                }`
+          } h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 lg:border-t-0 ${
             chatSide === 'left' ? 'max-lg:landscape:border-r' : 'max-lg:landscape:border-l'
           } border-zinc-200 dark:border-zinc-800/90 flex flex-col min-h-0 bg-zinc-50 dark:bg-[#0e0f12]`}
         >
-          {!isCustomVod && (isTvMode || chapterBarPos === 'sidebar') && (
+          {!isCustomVod && (isTvMode ? tvChatLayout.mode === 'side' : chapterBarPos === 'sidebar') && (
             <ActiveChapterBar
               chapters={vodChapters}
               currentTimeSec={wholeTimeSec}
@@ -1407,8 +1447,9 @@ export function WatchPage() {
           onToggleChat={() => setTvChatVisible((v) => !v)}
           chatSide={chatSide}
           onToggleChatSide={toggleChatSide}
-          tvChatSize={tvChatSize}
-          onChangeTvChatSize={setTvChatSize}
+          tvChatLayout={tvChatLayout}
+          onChangeTvChatLayout={updateTvChatLayout}
+          onChatEditModeChange={setTvChatEditing}
           onTogglePlay={() => {
             if (isPlaying) playerRef.current?.pause?.();
             else playerRef.current?.play?.();

@@ -3,9 +3,11 @@ import {
   ArrowLeft,
   Clock,
   Gauge,
+  Layers,
   ListVideo,
   MessageSquare,
   MessageSquareOff,
+  Move,
   Pause,
   Play,
   RotateCcw,
@@ -23,14 +25,122 @@ import { KickLogo, YouTubeLogo } from '../BrandLogos';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2];
-const MAX_LINES_OPTIONS = [100, 180, 300];
-const CHAT_SIZE_OPTIONS: { key: 'compact' | 'normal' | 'wide'; label: string }[] = [
-  { key: 'compact', label: 'Compact' },
-  { key: 'normal', label: 'Normal' },
-  { key: 'wide', label: 'Wide' },
+export const TV_CHAT_WIDTH_OPTIONS = [20, 24, 28, 32, 36, 42] as const;
+export const TV_CHAT_OPACITY_OPTIONS = [0, 25, 45, 65, 85] as const;
+export const TV_CHAT_FONT_OPTIONS: { key: 'sm' | 'md' | 'lg' | 'xl'; label: string; px: number }[] = [
+  { key: 'sm', label: 'Small', px: 13 },
+  { key: 'md', label: 'Normal', px: 15 },
+  { key: 'lg', label: 'Large', px: 18 },
+  { key: 'xl', label: 'XL', px: 21 },
 ];
 
-export type TvChatSize = 'compact' | 'normal' | 'wide';
+export type TvChatMode = 'side' | 'overlay';
+export type TvChatFontSize = 'sm' | 'md' | 'lg' | 'xl';
+export type TvChatAnchor =
+  | 'right-center'
+  | 'right-bottom'
+  | 'bottom-center'
+  | 'left-bottom'
+  | 'left-center'
+  | 'left-top'
+  | 'top-center'
+  | 'right-top';
+
+export const TV_CHAT_ANCHOR_RING: { key: TvChatAnchor; label: string }[] = [
+  { key: 'right-center', label: 'Right Edge' },
+  { key: 'right-bottom', label: 'Bottom-Right' },
+  { key: 'bottom-center', label: 'Bottom Edge' },
+  { key: 'left-bottom', label: 'Bottom-Left' },
+  { key: 'left-center', label: 'Left Edge' },
+  { key: 'left-top', label: 'Top-Left' },
+  { key: 'top-center', label: 'Top Edge' },
+  { key: 'right-top', label: 'Top-Right' },
+];
+
+export const TV_CHAT_SIZE_STEPS = [20, 25, 30, 35, 40, 50] as const;
+
+export interface TvChatLayoutSettings {
+  mode: TvChatMode;
+  anchor: TvChatAnchor;
+  sizePct: number; // width % (15..85)
+  heightPct: number; // height % in overlay mode (6..100, where 6% ≈ 1 line)
+  overlayOpacityPct: number;
+  fontSize: TvChatFontSize;
+}
+
+const LS_TV_CHAT_LAYOUT = 'omnivods:tv-chat-layout:v3';
+
+export const DEFAULT_TV_CHAT_LAYOUT: TvChatLayoutSettings = {
+  mode: 'side',
+  anchor: 'right-center',
+  sizePct: 28,
+  heightPct: 60,
+  overlayOpacityPct: 45,
+  fontSize: 'md',
+};
+
+function clampInt(v: unknown, min: number, max: number, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
+}
+
+export function readTvChatLayout(): TvChatLayoutSettings {
+  try {
+    const raw = window.localStorage.getItem(LS_TV_CHAT_LAYOUT);
+    if (raw) {
+      const p = JSON.parse(raw);
+      const validAnchor = TV_CHAT_ANCHOR_RING.some((a) => a.key === p.anchor)
+        ? (p.anchor as TvChatAnchor)
+        : 'right-center';
+      return {
+        mode: p.mode === 'overlay' ? 'overlay' : 'side',
+        anchor: validAnchor,
+        sizePct: clampInt(p.sizePct, 15, 85, 28),
+        heightPct: clampInt(p.heightPct, 6, 100, 60),
+        overlayOpacityPct: TV_CHAT_OPACITY_OPTIONS.includes(p.overlayOpacityPct) ? p.overlayOpacityPct : 45,
+        fontSize: ['sm', 'md', 'lg', 'xl'].includes(p.fontSize) ? p.fontSize : 'md',
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { ...DEFAULT_TV_CHAT_LAYOUT };
+}
+
+export function computeTvOverlayBoxStyle(layout: TvChatLayoutSettings): Record<string, string> {
+  const w = `${layout.sizePct}vw`;
+  const h = `${layout.heightPct}vh`;
+
+  switch (layout.anchor) {
+    case 'right-center':
+      return layout.heightPct >= 98
+        ? { right: '0px', top: '0px', bottom: '0px', width: w }
+        : { right: '0px', top: '50%', transform: 'translateY(-50%)', width: w, height: h };
+    case 'right-bottom':
+      return { right: '0px', bottom: '0px', width: w, height: h };
+    case 'bottom-center':
+      return { left: '50%', bottom: '0px', transform: 'translateX(-50%)', width: w, height: h };
+    case 'left-bottom':
+      return { left: '0px', bottom: '0px', width: w, height: h };
+    case 'left-center':
+      return layout.heightPct >= 98
+        ? { left: '0px', top: '0px', bottom: '0px', width: w }
+        : { left: '0px', top: '50%', transform: 'translateY(-50%)', width: w, height: h };
+    case 'left-top':
+      return { left: '0px', top: '0px', width: w, height: h };
+    case 'top-center':
+      return { left: '50%', top: '0px', transform: 'translateX(-50%)', width: w, height: h };
+    case 'right-top':
+      return { right: '0px', top: '0px', width: w, height: h };
+  }
+}
+
+export function writeTvChatLayout(next: TvChatLayoutSettings) {
+  try {
+    window.localStorage.setItem(LS_TV_CHAT_LAYOUT, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+}
 
 export interface TvWatchOverlayProps {
   title: string;
@@ -43,8 +153,9 @@ export interface TvWatchOverlayProps {
   onToggleChat: () => void;
   chatSide: 'left' | 'right';
   onToggleChatSide: () => void;
-  tvChatSize: TvChatSize;
-  onChangeTvChatSize: (size: TvChatSize) => void;
+  tvChatLayout: TvChatLayoutSettings;
+  onChangeTvChatLayout: (patch: Partial<TvChatLayoutSettings>) => void;
+  onChatEditModeChange?: (editing: boolean) => void;
   onTogglePlay: () => void;
   onSeekBy: (deltaSec: number) => void;
   onSeekTo: (seconds: number) => void;
@@ -71,7 +182,7 @@ interface BarAction {
   onSelect: () => void;
 }
 
-type ActivePanel = 'none' | 'speed' | 'chapters' | 'chat_settings';
+type ActivePanel = 'none' | 'speed' | 'chapters' | 'chat_settings' | 'chat_edit';
 type BarFocusRow = 'seekbar' | 'actions';
 
 export function TvWatchOverlay({
@@ -85,8 +196,9 @@ export function TvWatchOverlay({
   onToggleChat,
   chatSide,
   onToggleChatSide,
-  tvChatSize,
-  onChangeTvChatSize,
+  tvChatLayout,
+  onChangeTvChatLayout,
+  onChatEditModeChange,
   onTogglePlay,
   onSeekBy,
   onSeekTo,
@@ -111,6 +223,7 @@ export function TvWatchOverlay({
   const [barFocusedIdx, setBarFocusedIdx] = useState(0);
   const [scrubTimeSec, setScrubTimeSec] = useState<number | null>(null);
   const [panel, setPanel] = useState<ActivePanel>('none');
+  const [preciseEdit, setPreciseEdit] = useState(false);
   const [speedIdx, setSpeedIdx] = useState(() => {
     const found = SPEED_OPTIONS.findIndex((r) => Math.abs(r - playbackRate) < 0.01);
     return found >= 0 ? found : 1;
@@ -135,12 +248,12 @@ export function TvWatchOverlay({
   const durationSecRef = useRef(durationSec);
   durationSecRef.current = durationSec;
   const chapterRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const chatSettingRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const showTimestamps = preferences.showTimestamps ?? defaults.chatShowTimestamps;
   const highlightDestiny = preferences.highlightDestiny ?? defaults.chatHighlightDestiny;
   const hideNsfw = preferences.hideNsfw ?? defaults.chatHideNsfw;
   const hideNsfl = preferences.hideNsfl ?? defaults.chatHideNsfl;
-  const maxLines = preferences.maxLines ?? defaults.chatMaxLines;
 
   const updatePref = useCallback(
     (patch: Partial<UserPreferences>) => {
@@ -167,9 +280,6 @@ export function TvWatchOverlay({
   const openBar = useCallback(
     (initialRow: BarFocusRow = 'actions') => {
       setBarRow(initialRow);
-      if (initialRow === 'actions') {
-        setBarFocusedIdx(0);
-      }
       setScrubTimeSec(null);
       setBarOpen(true);
       scheduleAutoHide();
@@ -236,6 +346,11 @@ export function TvWatchOverlay({
   }, [clearAutoHide]);
 
   useEffect(() => {
+    onChatEditModeChange?.(panel === 'chat_edit');
+    return () => onChatEditModeChange?.(false);
+  }, [panel, onChatEditModeChange]);
+
+  useEffect(() => {
     if (panel !== 'none') {
       clearAutoHide();
     } else if (barOpen) {
@@ -247,6 +362,11 @@ export function TvWatchOverlay({
     if (panel !== 'chapters') return;
     chapterRefs.current[chapterIdx]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [panel, chapterIdx]);
+
+  useEffect(() => {
+    if (panel !== 'chat_settings') return;
+    chatSettingRefs.current[chatSettingIdx]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [panel, chatSettingIdx]);
 
   const prevChapter = activeChapterIdx > 0 ? chapters[activeChapterIdx - 1] : null;
   const nextChapter = activeChapterIdx >= 0 && activeChapterIdx + 1 < chapters.length
@@ -304,15 +424,56 @@ export function TvWatchOverlay({
 
     list.push({
       id: 'chat',
-      label: chatVisible ? 'Hide Chat' : 'Show Chat',
-      sublabel: chatVisible ? 'Fullscreen' : 'Side-by-side',
-      icon: chatVisible ? <MessageSquareOff className="w-5 h-5" /> : <MessageSquare className="w-5 h-5" />,
+      label: !chatVisible
+        ? 'Chat: Off'
+        : tvChatLayout.mode === 'overlay'
+          ? 'Chat: Overlay'
+          : 'Chat: Side',
+      sublabel: !chatVisible
+        ? 'Click for Side-by-Side'
+        : tvChatLayout.mode === 'side'
+          ? 'Click for Overlay'
+          : 'Click to Hide',
+      icon: !chatVisible ? (
+        <MessageSquareOff className="w-5 h-5" />
+      ) : tvChatLayout.mode === 'overlay' ? (
+        <Layers className="w-5 h-5" />
+      ) : (
+        <MessageSquare className="w-5 h-5" />
+      ),
       active: chatVisible,
       onSelect: () => {
-        onToggleChat();
+        if (!chatVisible) {
+          onChangeTvChatLayout({ mode: 'side' });
+          onToggleChat();
+        } else if (tvChatLayout.mode === 'side') {
+          onChangeTvChatLayout({ mode: 'overlay' });
+        } else {
+          onToggleChat();
+        }
         scheduleAutoHide();
       },
     });
+
+    if (chatVisible) {
+      const anchorLabel =
+        TV_CHAT_ANCHOR_RING.find((a) => a.key === tvChatLayout.anchor)?.label ?? 'Right Edge';
+      list.push({
+        id: 'chat_edit',
+        label: 'Chat Size & Position',
+        sublabel:
+          tvChatLayout.mode === 'overlay'
+            ? `${anchorLabel} · ${tvChatLayout.sizePct}%`
+            : `${tvChatLayout.sizePct}%`,
+        icon: <Move className="w-5 h-5" />,
+        active: panel === 'chat_edit',
+        onSelect: () => {
+          setPreciseEdit(false);
+          setBarOpen(false);
+          setPanel('chat_edit');
+        },
+      });
+    }
 
     list.push({
       id: 'chat_settings',
@@ -384,6 +545,9 @@ export function TvWatchOverlay({
     nextChapter,
     activeChapterIdx,
     chatVisible,
+    tvChatLayout.mode,
+    tvChatLayout.anchor,
+    tvChatLayout.sizePct,
     panel,
     chatDelaySec,
     playbackRate,
@@ -394,6 +558,7 @@ export function TvWatchOverlay({
     onTogglePlay,
     onSeekTo,
     onToggleChat,
+    onChangeTvChatLayout,
     onSwitchSource,
     onToggleCaptions,
     onBackToHome,
@@ -408,6 +573,50 @@ export function TvWatchOverlay({
 
   const chatSettingRows = useMemo(
     () => [
+      {
+        id: 'fontSize',
+        label: 'Chat Text Size',
+        value: TV_CHAT_FONT_OPTIONS.find((f) => f.key === tvChatLayout.fontSize)?.label ?? 'Normal',
+        onLeft: () => {
+          const i = TV_CHAT_FONT_OPTIONS.findIndex((f) => f.key === tvChatLayout.fontSize);
+          onChangeTvChatLayout({ fontSize: TV_CHAT_FONT_OPTIONS[Math.max(0, i - 1)].key });
+        },
+        onRight: () => {
+          const i = TV_CHAT_FONT_OPTIONS.findIndex((f) => f.key === tvChatLayout.fontSize);
+          onChangeTvChatLayout({ fontSize: TV_CHAT_FONT_OPTIONS[Math.min(TV_CHAT_FONT_OPTIONS.length - 1, i + 1)].key });
+        },
+        onSelect: () => {
+          const i = TV_CHAT_FONT_OPTIONS.findIndex((f) => f.key === tvChatLayout.fontSize);
+          onChangeTvChatLayout({ fontSize: TV_CHAT_FONT_OPTIONS[(i + 1) % TV_CHAT_FONT_OPTIONS.length].key });
+        },
+      },
+      {
+        id: 'opacity',
+        label: 'Overlay Background',
+        value: tvChatLayout.overlayOpacityPct === 0 ? 'Clear (0%)' : `${tvChatLayout.overlayOpacityPct}%`,
+        hint: '◀ More transparent · ▶ Darker',
+        onLeft: () => {
+          const i = TV_CHAT_OPACITY_OPTIONS.indexOf(
+            tvChatLayout.overlayOpacityPct as (typeof TV_CHAT_OPACITY_OPTIONS)[number]
+          );
+          const next = TV_CHAT_OPACITY_OPTIONS[Math.max(0, (i < 0 ? 2 : i) - 1)];
+          onChangeTvChatLayout({ overlayOpacityPct: next });
+        },
+        onRight: () => {
+          const i = TV_CHAT_OPACITY_OPTIONS.indexOf(
+            tvChatLayout.overlayOpacityPct as (typeof TV_CHAT_OPACITY_OPTIONS)[number]
+          );
+          const next = TV_CHAT_OPACITY_OPTIONS[Math.min(TV_CHAT_OPACITY_OPTIONS.length - 1, (i < 0 ? 2 : i) + 1)];
+          onChangeTvChatLayout({ overlayOpacityPct: next });
+        },
+        onSelect: () => {
+          const i = TV_CHAT_OPACITY_OPTIONS.indexOf(
+            tvChatLayout.overlayOpacityPct as (typeof TV_CHAT_OPACITY_OPTIONS)[number]
+          );
+          const next = TV_CHAT_OPACITY_OPTIONS[((i < 0 ? 2 : i) + 1) % TV_CHAT_OPACITY_OPTIONS.length];
+          onChangeTvChatLayout({ overlayOpacityPct: next });
+        },
+      },
       {
         id: 'delay',
         label: 'Chat Sync Offset',
@@ -458,51 +667,6 @@ export function TvWatchOverlay({
         onRight: () => updatePref({ hideNsfl: !hideNsfl }),
         onSelect: () => updatePref({ hideNsfl: !hideNsfl }),
       },
-      {
-        id: 'side',
-        label: 'Chat Side',
-        value: chatSide === 'left' ? 'Left' : 'Right',
-        onLeft: onToggleChatSide,
-        onRight: onToggleChatSide,
-        onSelect: onToggleChatSide,
-      },
-      {
-        id: 'size',
-        label: 'Chat Width',
-        value: CHAT_SIZE_OPTIONS.find((o) => o.key === tvChatSize)?.label ?? 'Normal',
-        onLeft: () => {
-          const i = CHAT_SIZE_OPTIONS.findIndex((o) => o.key === tvChatSize);
-          onChangeTvChatSize(CHAT_SIZE_OPTIONS[(i - 1 + CHAT_SIZE_OPTIONS.length) % CHAT_SIZE_OPTIONS.length].key);
-        },
-        onRight: () => {
-          const i = CHAT_SIZE_OPTIONS.findIndex((o) => o.key === tvChatSize);
-          onChangeTvChatSize(CHAT_SIZE_OPTIONS[(i + 1) % CHAT_SIZE_OPTIONS.length].key);
-        },
-        onSelect: () => {
-          const i = CHAT_SIZE_OPTIONS.findIndex((o) => o.key === tvChatSize);
-          onChangeTvChatSize(CHAT_SIZE_OPTIONS[(i + 1) % CHAT_SIZE_OPTIONS.length].key);
-        },
-      },
-      {
-        id: 'maxLines',
-        label: 'Visible Chat Lines',
-        value: String(maxLines),
-        onLeft: () => {
-          const i = MAX_LINES_OPTIONS.indexOf(maxLines);
-          const next = MAX_LINES_OPTIONS[(i <= 0 ? MAX_LINES_OPTIONS.length : i) - 1];
-          updatePref({ maxLines: next });
-        },
-        onRight: () => {
-          const i = MAX_LINES_OPTIONS.indexOf(maxLines);
-          const next = MAX_LINES_OPTIONS[(i + 1) % MAX_LINES_OPTIONS.length];
-          updatePref({ maxLines: next });
-        },
-        onSelect: () => {
-          const i = MAX_LINES_OPTIONS.indexOf(maxLines);
-          const next = MAX_LINES_OPTIONS[(i + 1) % MAX_LINES_OPTIONS.length];
-          updatePref({ maxLines: next });
-        },
-      },
     ],
     [
       chatDelaySec,
@@ -510,14 +674,12 @@ export function TvWatchOverlay({
       highlightDestiny,
       hideNsfw,
       hideNsfl,
-      chatSide,
-      tvChatSize,
-      maxLines,
+      tvChatLayout.fontSize,
+      tvChatLayout.overlayOpacityPct,
       onNudgeChatDelay,
       onResetChatDelay,
       updatePref,
-      onToggleChatSide,
-      onChangeTvChatSize,
+      onChangeTvChatLayout,
     ]
   );
 
@@ -618,6 +780,86 @@ export function TvWatchOverlay({
         }
         if (action === 'back' || action === 'menu') {
           setPanel('none');
+          return true;
+        }
+        return true;
+      }
+
+      // 3b) S0undTV-style Modify Chat:
+      // Overlay default: ◀/▶ loops 8 edge/corner positions, ▲/▼ scales height (100% down to 1 line 6%), OK toggles Precise (◀/▶ Width, ▲/▼ Height)
+      // Side-by-Side: ◀/▶ switches Left/Right side, ▲/▼ scales width, OK/Back finishes
+      if (panel === 'chat_edit') {
+        if (action === 'back') {
+          setPreciseEdit(false);
+          setPanel('none');
+          return true;
+        }
+        if (action === 'select') {
+          if (tvChatLayout.mode === 'overlay') {
+            setPreciseEdit((p) => !p);
+          } else {
+            setPanel('none');
+          }
+          return true;
+        }
+        if (action === 'menu') {
+          const i = TV_CHAT_OPACITY_OPTIONS.indexOf(
+            tvChatLayout.overlayOpacityPct as (typeof TV_CHAT_OPACITY_OPTIONS)[number]
+          );
+          const next = TV_CHAT_OPACITY_OPTIONS[((i < 0 ? 2 : i) + 1) % TV_CHAT_OPACITY_OPTIONS.length];
+          onChangeTvChatLayout({ overlayOpacityPct: next });
+          return true;
+        }
+
+        if (tvChatLayout.mode === 'side') {
+          if (action === 'left' || action === 'right') {
+            onToggleChatSide();
+            return true;
+          }
+          if (action === 'up' || action === 'down') {
+            const idx = TV_CHAT_SIZE_STEPS.indexOf(tvChatLayout.sizePct as (typeof TV_CHAT_SIZE_STEPS)[number]);
+            const cur = idx < 0 ? 2 : idx;
+            const next =
+              action === 'up'
+                ? TV_CHAT_SIZE_STEPS[Math.min(TV_CHAT_SIZE_STEPS.length - 1, cur + 1)]
+                : TV_CHAT_SIZE_STEPS[Math.max(0, cur - 1)];
+            onChangeTvChatLayout({ sizePct: next });
+            return true;
+          }
+          return true;
+        }
+
+        // Overlay mode
+        if (preciseEdit) {
+          if (action === 'left' || action === 'right') {
+            const step = isRepeat ? 6 : 3;
+            const nextW = Math.min(85, Math.max(15, tvChatLayout.sizePct + (action === 'right' ? step : -step)));
+            onChangeTvChatLayout({ sizePct: nextW });
+            return true;
+          }
+          if (action === 'up' || action === 'down') {
+            const step = isRepeat ? 10 : 5;
+            const nextH = Math.min(100, Math.max(6, tvChatLayout.heightPct + (action === 'up' ? step : -step)));
+            onChangeTvChatLayout({ heightPct: nextH });
+            return true;
+          }
+          return true;
+        }
+
+        // Default Overlay mode: ◀/▶ loops all 8 edge/corner positions, ▲/▼ scales height from 100% down to 1 line (6%)
+        if (action === 'left' || action === 'right') {
+          const idx = TV_CHAT_ANCHOR_RING.findIndex((a) => a.key === tvChatLayout.anchor);
+          const cur = idx < 0 ? 0 : idx;
+          const delta = action === 'right' ? 1 : -1;
+          const next =
+            TV_CHAT_ANCHOR_RING[(cur + delta + TV_CHAT_ANCHOR_RING.length) % TV_CHAT_ANCHOR_RING.length];
+          onChangeTvChatLayout({ anchor: next.key });
+          return true;
+        }
+        if (action === 'up' || action === 'down') {
+          const step = isRepeat ? 12 : 6;
+          const nextH = Math.min(100, Math.max(6, tvChatLayout.heightPct + (action === 'up' ? step : -step)));
+          onChangeTvChatLayout({ heightPct: nextH });
           return true;
         }
         return true;
@@ -789,6 +1031,71 @@ export function TvWatchOverlay({
         </div>
       )}
 
+      {/* S0undTV-style Modify Chat Visual Guide Overlay */}
+      {panel === 'chat_edit' && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-between py-12 px-10 text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+          <div className="text-center">
+            <div className="text-3xl font-bold tracking-tight">Modify Chat</div>
+            <div className="mt-1.5 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/65 border border-white/15 text-xs font-mono text-sky-300">
+              <span>
+                {tvChatLayout.mode === 'overlay'
+                  ? TV_CHAT_ANCHOR_RING.find((a) => a.key === tvChatLayout.anchor)?.label ?? 'Right Edge'
+                  : chatSide === 'left'
+                    ? 'Left Sidebar'
+                    : 'Right Sidebar'}
+              </span>
+              <span>·</span>
+              <span>
+                W {tvChatLayout.sizePct}%{tvChatLayout.mode === 'overlay' ? ` × H ${tvChatLayout.heightPct}%` : ''}
+              </span>
+              {tvChatLayout.mode === 'overlay' && (
+                <>
+                  <span>·</span>
+                  <span>BG {tvChatLayout.overlayOpacityPct}%</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="w-full max-w-3xl flex items-center justify-between gap-8">
+            <div className="flex flex-col items-center gap-1 bg-black/55 backdrop-blur-sm rounded-2xl px-6 py-4 border border-white/15">
+              <div className="text-3xl font-black tracking-widest">◀ ▶</div>
+              <div className="text-base font-bold uppercase tracking-wider text-sky-300">
+                {tvChatLayout.mode === 'overlay' ? (preciseEdit ? 'Width' : 'Position') : 'Side'}
+              </div>
+            </div>
+
+            <div className="text-center bg-black/55 backdrop-blur-sm rounded-2xl px-5 py-3 border border-white/15">
+              <div className="text-sm font-semibold">Finish editing with [BACK]</div>
+              {tvChatLayout.mode === 'overlay' && (
+                <div className="text-xs text-zinc-300 mt-1">Menu: Cycle background opacity</div>
+              )}
+            </div>
+
+            <div className="flex flex-col items-center gap-1 bg-black/55 backdrop-blur-sm rounded-2xl px-6 py-4 border border-white/15">
+              <div className="text-3xl font-black leading-none">▲</div>
+              <div className="text-base font-bold uppercase tracking-wider text-sky-300">
+                {tvChatLayout.mode === 'overlay' ? (preciseEdit ? 'Height' : 'Size') : 'Width'}
+              </div>
+              <div className="text-3xl font-black leading-none">▼</div>
+            </div>
+          </div>
+
+          <div className="bg-black/60 backdrop-blur-sm rounded-2xl px-6 py-3 border border-white/15 text-center">
+            {tvChatLayout.mode === 'overlay' ? (
+              <div className="text-sm font-semibold">
+                Press <span className="text-sky-300">[CENTER / OK]</span> to switch to{' '}
+                {preciseEdit ? 'POSITION & SIZE' : 'HEIGHT & WIDTH'}
+              </div>
+            ) : (
+              <div className="text-sm font-semibold">
+                Press <span className="text-sky-300">[CENTER / OK]</span> or [BACK] to finish
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Chapters Side Drawer */}
       {panel === 'chapters' && (
         <div className="fixed inset-y-0 right-0 z-50 w-[440px] max-w-[90vw] bg-[#101319]/95 backdrop-blur-md border-l border-zinc-700/80 shadow-2xl flex flex-col p-6 text-zinc-100">
@@ -860,6 +1167,9 @@ export function TvWatchOverlay({
               return (
                 <div
                   key={row.id}
+                  ref={(el) => {
+                    chatSettingRefs.current[idx] = el;
+                  }}
                   className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl transition-all ${
                     focused
                       ? 'bg-sky-500 text-white ring-2 ring-sky-300 scale-[1.01]'

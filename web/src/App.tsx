@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { TvModeProvider, useTvMode } from './context/TvModeContext';
@@ -11,6 +11,9 @@ const ChatOnlyPage = lazy(() => importChatOnlyPage().then((m) => ({ default: m.C
 const TvHomePage = lazy(() =>
   import('./pages/TvHomePage').then((m) => ({ default: m.TvHomePage }))
 );
+const LiveDggPage = lazy(() =>
+  import('./pages/LiveDggPage').then((m) => ({ default: m.LiveDggPage }))
+);
 const TvLoginApprovePage = lazy(() =>
   import('./pages/TvLoginApprovePage').then((m) => ({ default: m.TvLoginApprovePage }))
 );
@@ -18,6 +21,11 @@ const TvLoginApprovePage = lazy(() =>
 function HomeRoute() {
   const { isTvMode } = useTvMode();
   return isTvMode ? <TvHomePage /> : <HomePage />;
+}
+
+function LiveRoute() {
+  const { isTvMode } = useTvMode();
+  return isTvMode ? <LiveDggPage /> : <Navigate to="/" replace />;
 }
 
 function RouteFallback() {
@@ -37,6 +45,7 @@ export function App() {
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<HomeRoute />} />
+                <Route path="/live" element={<LiveRoute />} />
                 <Route path="/chat" element={<ChatOnlyPage />} />
                 <Route path="/tv-login" element={<TvLoginApprovePage />} />
                 <Route path="/watch/custom/:source/:externalId" element={<WatchPage />} />

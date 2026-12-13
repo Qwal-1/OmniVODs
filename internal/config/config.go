@@ -103,7 +103,7 @@ func Load() (Config, error) {
 
 	defaultChatDelaySec := envInt("DEFAULT_CHAT_DELAY_SEC", 2, -3600, 3600)
 	defaultChatMaxLines := envInt("DEFAULT_CHAT_MAX_LINES", 180, 20, 500)
-	defaultChatShowTimestamps := envBool("DEFAULT_CHAT_SHOW_TIMESTAMPS", true)
+	defaultChatShowTimestamps := envBool("DEFAULT_CHAT_SHOW_TIMESTAMPS", false)
 	defaultChatHighlightDestiny := envBool("DEFAULT_CHAT_HIGHLIGHT_DESTINY", true)
 	defaultChatHideNsfw := envBool("DEFAULT_CHAT_HIDE_NSFW", false)
 	defaultChatHideNsfl := envBool("DEFAULT_CHAT_HIDE_NSFL", false)

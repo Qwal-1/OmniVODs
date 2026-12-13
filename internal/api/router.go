@@ -43,7 +43,7 @@ func DefaultUIDefaults() UIDefaults {
 	return UIDefaults{
 		ChatDelaySec:         2,
 		ChatMaxLines:         180,
-		ChatShowTimestamps:   true,
+		ChatShowTimestamps:   false,
 		ChatHighlightDestiny: true,
 		ChatHideNsfw:         false,
 		ChatHideNsfl:         false,
@@ -176,6 +176,7 @@ func NewRouter(
 			g.Get("/vods/{id}/chapters", s.handleGetVODChapters)
 			g.Get("/dgg/emotes", s.handleEmotes)
 			g.Get("/dgg/flairs", s.handleFlairs)
+			g.Get("/dgg/live", s.handleDggLive)
 
 			// Per-user mutations (authenticated; body size capped at 64 KB)
 			g.With(s.optionalAuthMiddleware, maxBodyBytesMiddleware(64<<10)).Patch("/vods/{id}/progress", s.handleUpdateVODProgress)
@@ -191,6 +192,9 @@ func NewRouter(
 			g.Get("/chat", s.handleGetChat)
 			g.Get("/chat/search", s.handleSearchChat)
 		})
+
+		// Long-lived Live DGG Chat SSE stream (no request timeout)
+		api.With(applyRL(chatRL)).Get("/dgg/chat/stream", s.handleDggLiveChatStream)
 
 		// Upstream-proxying endpoints (Kick playback/manifest + Custom VOD resolver)
 		api.Group(func(g chi.Router) {

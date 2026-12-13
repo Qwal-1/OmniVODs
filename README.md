@@ -78,7 +78,7 @@ To run a pre-built image instead of building locally, replace `build: .` in [doc
 | `SITE_CONTACT_URL` | *(empty)* | Optional URL (`https://` or `mailto:`) making `SITE_CONTACT` clickable |
 | `DEFAULT_CHAT_DELAY_SEC` | `2` | Default chat replay delay/offset in seconds (`-3600` to `3600`) for VODs without a personal sync override |
 | `DEFAULT_CHAT_MAX_LINES` | `180` | Default visible chat lines (`20` to `500`) |
-| `DEFAULT_CHAT_SHOW_TIMESTAMPS` | `true` | Show timestamps in chat replay by default |
+| `DEFAULT_CHAT_SHOW_TIMESTAMPS` | `false` | Show timestamps in chat replay by default |
 | `DEFAULT_CHAT_HIGHLIGHT_DESTINY` | `true` | Highlight Destiny's messages and mentions by default |
 | `DEFAULT_CHAT_HIDE_NSFW` | `false` | Hide NSFW-flagged chat links by default |
 | `DEFAULT_CHAT_HIDE_NSFL` | `false` | Hide NSFL-flagged chat links by default |
