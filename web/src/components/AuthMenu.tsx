@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Crown, LogIn, LogOut, User as UserIcon, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTvMode } from '../context/TvModeContext';
 import { DggLogo, DiscordLogo, GoogleLogo } from './BrandLogos';
+import { TvLoginModal } from './tv/TvLoginModal';
 
 const PROVIDER_META: Record<
   string,
@@ -36,6 +38,7 @@ export function AuthMenu({
   menuItems?: (closeMenu: () => void) => ReactNode;
 }) {
   const { user, providers, loading, loginModalOpen, openLoginModal, closeLoginModal, logout } = useAuth();
+  const { isTvMode } = useTvMode();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -156,7 +159,10 @@ export function AuthMenu({
         </button>
       )}
 
+      {loginModalOpen && isTvMode && <TvLoginModal open={loginModalOpen} onClose={closeLoginModal} />}
+
       {loginModalOpen &&
+        !isTvMode &&
         createPortal(
           <div
             className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"

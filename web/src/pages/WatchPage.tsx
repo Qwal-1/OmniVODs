@@ -13,7 +13,9 @@ import { TwitchPlayer } from '../components/player/TwitchPlayer';
 import type { PlayerHandle } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { TvWatchOverlay, type TvChatSize } from '../components/tv/TvWatchOverlay';
 import { useAuth } from '../context/AuthContext';
+import { useTvMode } from '../context/TvModeContext';
 import { useMediaSession } from '../hooks/useMediaSession';
 import {
   buildVodPath,
@@ -45,6 +47,10 @@ export function WatchPage() {
     externalId?: string;
   }>();
   const { user, loading: authLoading, authRevision, preferences, defaults, progressVersion, updatePreferences } = useAuth();
+  const { isTvMode } = useTvMode();
+  const [tvChatVisible, setTvChatVisible] = useState(true);
+  const [tvChatSize, setTvChatSize] = useState<TvChatSize>('normal');
+  const [tvPlaybackRate, setTvPlaybackRate] = useState(1);
   const userRef = useRef(user);
   userRef.current = user;
   const authLoadingRef = useRef(authLoading);
@@ -920,7 +926,10 @@ export function WatchPage() {
   return (
     <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] overflow-hidden">
       {/* Compact Top Bar */}
-      <header className="h-11 max-lg:landscape:h-9 shrink-0 bg-white dark:bg-[#111216] border-b border-zinc-200 dark:border-zinc-800/90 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-3">
+      <header
+        data-tv-hide
+        className="h-11 max-lg:landscape:h-9 shrink-0 bg-white dark:bg-[#111216] border-b border-zinc-200 dark:border-zinc-800/90 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-3"
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             to="/"
@@ -1190,7 +1199,7 @@ export function WatchPage() {
             )}
           </div>
 
-          {!isCustomVod && chapterBarPos === 'video' && (
+          {!isCustomVod && !isTvMode && chapterBarPos === 'video' && (
             <ActiveChapterBar
               chapters={vodChapters}
               currentTimeSec={wholeTimeSec}
@@ -1226,15 +1235,16 @@ export function WatchPage() {
         </div>
 
         {/* Sidebar: DGG Chat Replay + Chapters Tabs */}
+        {(!isTvMode || tvChatVisible) && (
         <aside
-          style={chatWidth !== null ? ({ '--chat-width': `${chatWidth}px` } as CSSProperties) : undefined}
-          className={`w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] ${
+          style={chatWidth !== null && !isTvMode ? ({ '--chat-width': `${chatWidth}px` } as CSSProperties) : undefined}
+          className={`${isTvMode ? (tvChatSize === 'compact' ? 'tv-chat-pane w-[23vw] min-w-[280px] max-w-[380px]' : tvChatSize === 'wide' ? 'tv-chat-pane w-[35vw] min-w-[380px] max-w-[560px]' : 'tv-chat-pane w-[28vw] min-w-[320px] max-w-[460px]') : `w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] ${
             chatWidth !== null ? 'lg:w-[var(--chat-width)] lg:max-w-[calc(100%-160px)]' : 'lg:w-[370px] xl:w-[400px]'
-          } h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 lg:border-t-0 ${
+          }`} h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 lg:border-t-0 ${
             chatSide === 'left' ? 'max-lg:landscape:border-r' : 'max-lg:landscape:border-l'
           } border-zinc-200 dark:border-zinc-800/90 flex flex-col min-h-0 bg-zinc-50 dark:bg-[#0e0f12]`}
         >
-          {!isCustomVod && chapterBarPos === 'sidebar' && (
+          {!isCustomVod && (isTvMode || chapterBarPos === 'sidebar') && (
             <ActiveChapterBar
               chapters={vodChapters}
               currentTimeSec={wholeTimeSec}
@@ -1243,12 +1253,14 @@ export function WatchPage() {
               incompleteLwod={incompleteLwod}
               isLive={Boolean(vod.isLive)}
               compact
+              tvMode={isTvMode}
               onTogglePosition={toggleChapterBarPos}
               onSeek={handleSeek}
             />
           )}
           {!isCustomVod && (
             <div
+              data-tv-hide
               className={`flex items-stretch ${
                 chatSide === 'left' ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse' : ''
               } border-b border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#13151a] shrink-0 text-xs font-medium`}
@@ -1380,8 +1392,56 @@ export function WatchPage() {
             )}
           </div>
         </aside>
+        )}
       </div>
       {isResizingChat && <div className="fixed inset-0 z-50 cursor-col-resize select-none" />}
+      {isTvMode && (
+        <TvWatchOverlay
+          title={vod.title}
+          isPlaying={isPlaying}
+          currentTimeSec={currentTimeSec}
+          durationSec={effectiveDurationSec}
+          chapters={vodChapters}
+          activeChapterIdx={activeChapterIdx}
+          chatVisible={tvChatVisible}
+          onToggleChat={() => setTvChatVisible((v) => !v)}
+          chatSide={chatSide}
+          onToggleChatSide={toggleChatSide}
+          tvChatSize={tvChatSize}
+          onChangeTvChatSize={setTvChatSize}
+          onTogglePlay={() => {
+            if (isPlaying) playerRef.current?.pause?.();
+            else playerRef.current?.play?.();
+          }}
+          onSeekBy={(delta) => {
+            const cur = playerRef.current?.getCurrentTime?.() ?? currentTimeSec;
+            const max = effectiveDurationSec > 0 ? effectiveDurationSec : Number.POSITIVE_INFINITY;
+            const next = Math.max(0, Math.min(max, cur + delta));
+            handleSeek(next);
+          }}
+          onSeekTo={handleSeek}
+          playbackRate={playerRef.current?.getPlaybackRate?.() ?? tvPlaybackRate}
+          onSelectPlaybackRate={(rate) => {
+            playerRef.current?.setPlaybackRate?.(rate);
+            setTvPlaybackRate(rate);
+          }}
+          canSwitchSource={Boolean(vod.source === 'youtube' && vod.linkedKick)}
+          activeSourceLabel={preferKick ? 'Kick' : 'YouTube'}
+          otherSourceLabel={preferKick ? 'YouTube' : 'Kick'}
+          onSwitchSource={() => switchPlayer(!preferKick)}
+          chatDelaySec={vod.manualOffsetSec ?? defaults.chatDelaySec}
+          onNudgeChatDelay={(delta) => {
+            const cur = vod.manualOffsetSec ?? defaults.chatDelaySec;
+            void handleSaveSync({ manualOffsetSec: Math.max(-3600, Math.min(3600, cur + delta)) });
+          }}
+          onResetChatDelay={() => {
+            void handleSaveSync({ manualOffsetSec: defaults.chatDelaySec, clearManual: true });
+          }}
+          canToggleCaptions={Boolean(vod.source === 'youtube' && !preferKick)}
+          onToggleCaptions={() => playerRef.current?.toggleCaptions?.()}
+          onBackToHome={() => navigate('/')}
+        />
+      )}
     </div>
   );
 }

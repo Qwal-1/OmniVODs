@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './index.css';
+import './tv.css';
 
 const CHUNK_RELOAD_KEY = 'omnivods:chunk-reload-at';
 const CHUNK_RELOAD_COOLDOWN_MS = 30_000;

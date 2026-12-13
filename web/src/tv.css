@@ -1,0 +1,38 @@
+/* 10-foot Android TV styling — strictly scoped to html.tv-mode so desktop/mobile is untouched. */
+
+html.tv-mode {
+  font-size: 18px;
+  scroll-behavior: smooth;
+  overscroll-behavior: none;
+}
+
+html.tv-mode body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html.tv-mode :is(a, button, input, select, [data-tv-focusable]):focus,
+html.tv-mode :is(a, button, input, select, [data-tv-focusable]):focus-visible {
+  outline: 3px solid #38bdf8 !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.25) !important;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+html.tv-mode [data-tv-card]:focus,
+html.tv-mode [data-tv-card]:focus-visible {
+  transform: scale(1.03);
+  z-index: 10;
+}
+
+/* Hide desktop-only drag handles & subtle non-TV chrome */
+html.tv-mode [role="separator"][aria-label="Resize chat panel"],
+html.tv-mode [data-tv-hide] {
+  display: none !important;
+}
+
+/* Slightly larger, more legible DGG chat lines from couch distance */
+html.tv-mode .tv-chat-pane {
+  font-size: 15px;
+  line-height: 1.45;
+}

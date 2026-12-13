@@ -8,6 +8,7 @@ import { detectIncompleteLwod, formatApproxDuration } from '../components/chapte
 import { resetDggAssetsCache } from '../components/chat/dggAssets';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
+import { useTvMode } from '../context/TvModeContext';
 import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS, subjectColor } from '../lib/format';
 import { localStore } from '../lib/localStore';
@@ -200,6 +201,7 @@ export function HomePage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, loading: authLoading, authRevision, progressVersion, siteContact, siteContactUrl } = useAuth();
+  const { isTvMode, focusCurrentScope } = useTvMode();
   const userRef = useRef(user);
   userRef.current = user;
   const authLoadingRef = useRef(authLoading);
@@ -208,6 +210,18 @@ export function HomePage() {
   const repoUrl = (import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '');
   const issuesUrl = `${repoUrl}/issues/new/choose`;
   const [items, setItems] = useState<VODListItem[]>([]);
+  const tvAutoFocusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isTvMode || items.length === 0 || tvAutoFocusedRef.current) return;
+    tvAutoFocusedRef.current = true;
+    const t = window.setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) {
+        focusCurrentScope();
+      }
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [isTvMode, items.length, focusCurrentScope]);
   const [previewVod, setPreviewVod] = useState<VODListItem | null>(null);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
@@ -1375,6 +1389,9 @@ export function HomePage() {
                 <div className="p-3.5 flex-1 flex flex-col">
                   <Link
                     to={buildVodPath(vod)}
+                    data-tv-focusable
+                    data-tv-card
+                    data-tv-autofocus={idx === 0 ? '' : undefined}
                     className={`font-semibold text-sm group-hover:text-sky-600 dark:group-hover:text-sky-400 line-clamp-2 mb-1.5 transition-colors ${
                       watched
                         ? 'text-zinc-400 dark:text-zinc-500'

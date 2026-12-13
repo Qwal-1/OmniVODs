@@ -17,6 +17,7 @@ import {
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { formatHMS } from '../../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
+import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { KickLogo } from '../BrandLogos';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
@@ -215,6 +216,69 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const [embedError, setEmbedError] = useState<number | null>(null);
   const embedErrorRef = useRef<number | null>(null);
   const lastValidTimeRef = useRef<number>(initialTimeSec);
+  const { isTvMode } = useTvMode();
+  const [tvErrBtnIdx, setTvErrBtnIdx] = useState(0);
+
+  useEffect(() => {
+    if (embedError !== null) {
+      setTvErrBtnIdx(0);
+    }
+  }, [embedError]);
+
+  const tvErrorActions = useMemo(() => {
+    const list: { id: string; label: string; primary?: boolean; onSelect: () => void }[] = [];
+    if (onSwitchToKick) {
+      list.push({
+        id: 'kick',
+        label:
+          lastValidTimeRef.current >= 5
+            ? `Continue with Kick (${formatHMS(lastValidTimeRef.current)})`
+            : 'Continue with Kick',
+        primary: true,
+        onSelect: onSwitchToKick,
+      });
+    }
+    list.push({
+      id: 'retry',
+      label: 'Retry',
+      onSelect: () => {
+        embedErrorRef.current = null;
+        setEmbedError(null);
+        setRetryNonce((n) => n + 1);
+      },
+    });
+    list.push({
+      id: 'back',
+      label: 'Back to Library',
+      onSelect: () => {
+        window.history.back();
+      },
+    });
+    return list;
+  }, [onSwitchToKick, embedError]);
+
+  useTvKeyHandler(
+    (action) => {
+      if (action === 'left' || action === 'up') {
+        setTvErrBtnIdx((i) => (i - 1 + tvErrorActions.length) % tvErrorActions.length);
+        return true;
+      }
+      if (action === 'right' || action === 'down') {
+        setTvErrBtnIdx((i) => (i + 1) % tvErrorActions.length);
+        return true;
+      }
+      if (action === 'select') {
+        tvErrorActions[tvErrBtnIdx]?.onSelect();
+        return true;
+      }
+      if (action === 'back') {
+        window.history.back();
+        return true;
+      }
+      return true;
+    },
+    isTvMode && embedError !== null
+  );
   const prevInitKeyRef = useRef<{ externalId: string; initialTimeSec: number }>({
     externalId: '',
     initialTimeSec: -1,
@@ -335,6 +399,14 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     getPlaybackRate() {
       return playerRef.current?.getPlaybackRate?.() ?? 1;
     },
+    setPlaybackRate(nextRate: number) {
+      playerRef.current?.setPlaybackRate?.(nextRate);
+      setRate(nextRate);
+      writeStoredPlaybackRate(nextRate);
+    },
+    toggleCaptions() {
+      toggleCaptions();
+    },
   }));
 
   useEffect(() => {
@@ -358,9 +430,10 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         const mount = document.createElement('div');
         iframeHostRef.current.appendChild(mount);
 
+        const isTv = document.documentElement.classList.contains('tv-mode');
         const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
         const playerVars: Record<string, string | number> = {
-          autoplay: isCoarsePointer ? 0 : 1,
+          autoplay: isTv || !isCoarsePointer ? 1 : 0,
           playsinline: 1,
           enablejsapi: 1,
           rel: 0,
@@ -384,11 +457,15 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
               const iframe = iframeHostRef.current?.querySelector('iframe');
             if (iframe) {
               iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-              // Focus the YouTube iframe on desktop when nothing else is focused so browser
-              // extensions running inside the iframe (e.g. Video Speed Controller) receive hotkeys.
-              if (!isCoarsePointer && (!document.activeElement || document.activeElement === document.body)) {
+              iframe.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
+              if (isTv) {
+                iframe.setAttribute('tabindex', '-1');
+              } else if (!isCoarsePointer && (!document.activeElement || document.activeElement === document.body)) {
                 iframe.focus({ preventScroll: true });
               }
+            }
+            if (isTv) {
+              e.target.playVideo?.();
             }
             const dur = e.target.getDuration?.() ?? 0;
             if (dur > 0) {
@@ -896,7 +973,59 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         )}
 
         {/* Friendly overlay when YouTube live VOD goes private or embed errors */}
-        {embedError !== null && (
+        {embedError !== null && isTvMode && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="YouTube playback unavailable"
+            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-6"
+          >
+            <div className="w-full max-w-lg rounded-2xl bg-[#12151c] border border-zinc-700/80 shadow-2xl p-6 text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-full bg-zinc-800/90 border border-zinc-700/80 text-zinc-200 flex items-center justify-center shadow-lg">
+                <Lock className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-semibold text-white">
+                  {embedError === 100 || embedError === 101 || embedError === 150 || embedError === 5
+                    ? 'This YouTube VOD is unavailable'
+                    : `YouTube playback unavailable (error ${embedError})`}
+                </h3>
+                <p className="text-sm leading-relaxed text-zinc-400">
+                  Live YouTube VODs are often privated after the stream ends, or blocked from embedding.
+                  {onSwitchToKick ? ' You can continue watching on the Kick mirror below.' : ''}
+                </p>
+              </div>
+              <div className="pt-2 flex flex-col gap-2.5">
+                {tvErrorActions.map((act, idx) => {
+                  const focused = idx === tvErrBtnIdx;
+                  return (
+                    <button
+                      key={act.id}
+                      type="button"
+                      onClick={act.onSelect}
+                      className={`w-full py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                        focused
+                          ? act.primary
+                            ? 'bg-[#53FC18] text-black ring-4 ring-white/80 scale-[1.02] shadow-xl'
+                            : 'bg-sky-500 text-white ring-2 ring-sky-200 scale-[1.02] shadow-xl'
+                          : act.primary
+                            ? 'bg-[#53FC18]/20 text-[#53FC18] border border-[#53FC18]/40'
+                            : 'bg-zinc-800/90 text-zinc-200 border border-zinc-700/70'
+                      }`}
+                    >
+                      {act.id === 'kick' && <KickLogo className="w-4 h-4 shrink-0" />}
+                      {act.id === 'retry' && <RotateCcw className="w-4 h-4 shrink-0" />}
+                      <span>{act.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {embedError !== null && !isTvMode && (
           <div
             onClick={(e) => e.stopPropagation()}
             className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-zinc-950/95 px-5 py-4 text-center"
@@ -961,6 +1090,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
         {embedError === null && (touchOverlayVisible || !playing) && (
           <div
+            data-tv-hide
             onClick={(e) => {
               e.stopPropagation();
               if (touchOverlayVisible && playing) {
@@ -1037,6 +1167,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-1 max-lg:portrait:pb-2 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
           showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
+        data-tv-hide
       >
             {/* Interactive Chapter-Segmented Seekbar */}
             <div

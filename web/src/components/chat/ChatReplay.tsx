@@ -277,6 +277,23 @@ export function ChatReplay({
     );
   }, [user?.id, preferences, defaults, defaultMaxLines]);
 
+  // Keep display toggles synced when updated externally (e.g. from TV Chat Settings drawer)
+  useEffect(() => {
+    if (preferences.showTimestamps !== undefined) setShowTimestamps(preferences.showTimestamps);
+    if (preferences.highlightDestiny !== undefined) setHighlightDestiny(preferences.highlightDestiny);
+    if (preferences.hideNsfw !== undefined) setHideNsfw(preferences.hideNsfw);
+    if (preferences.hideNsfl !== undefined) setHideNsfl(preferences.hideNsfl);
+    if (preferences.maxLines !== undefined && Number.isFinite(preferences.maxLines)) {
+      setMaxLines(Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, preferences.maxLines)));
+    }
+  }, [
+    preferences.showTimestamps,
+    preferences.highlightDestiny,
+    preferences.hideNsfw,
+    preferences.hideNsfl,
+    preferences.maxLines,
+  ]);
+
   useEffect(() => {
     setSyncDelaySec(defaultChatDelaySec);
   }, [defaultChatDelaySec]);

@@ -174,6 +174,11 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   // Seekbar hover state
   const [hoverPct, setHoverPct] = useState<number | null>(null);
   const [hlsError, setHlsError] = useState<string | null>(null);
+  const [hasFirstFrame, setHasFirstFrame] = useState(false);
+
+  useEffect(() => {
+    setHasFirstFrame(false);
+  }, [playbackUrl]);
 
   // Touch overlay state (mobile tap-to-reveal Play/Pause + ±10s controls)
   const [touchOverlayVisible, setTouchOverlayVisible] = useState(false);
@@ -314,6 +319,12 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     },
     getPlaybackRate() {
       return getActiveMedia()?.playbackRate ?? 1;
+    },
+    setPlaybackRate(nextRate: number) {
+      const m = getActiveMedia();
+      if (m) m.playbackRate = nextRate;
+      setRate(nextRate);
+      writeStoredPlaybackRate(nextRate);
     },
     enterPictureInPicture() {
       enterPip();
@@ -833,7 +844,10 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         <video
           ref={videoRef}
           playsInline
+          poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
           className={`w-full h-full object-contain cursor-pointer ${audioOnly ? 'invisible' : ''}`}
+          onLoadedData={() => setHasFirstFrame(true)}
+          onPlaying={() => setHasFirstFrame(true)}
           onPointerDown={(e) => {
             lastPointerTypeRef.current = e.pointerType || 'mouse';
           }}
@@ -1047,6 +1061,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 ? 'bg-black/35'
                 : 'pointer-events-none bg-transparent'
             }`}
+            data-tv-hide
           >
             {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
             <div
@@ -1117,6 +1132,30 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           </div>
         )}
 
+        {!hasFirstFrame && !hlsError && !audioOnly && (
+          <div className="pointer-events-none absolute inset-0 z-15 flex flex-col items-center justify-center bg-[#0b0c0e] overflow-hidden">
+            {posterUrl && (
+              <img
+                src={posterUrl}
+                alt=""
+                className="absolute inset-0 w-full h-full object-cover opacity-25 blur-xl scale-110"
+              />
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/70" />
+            <div className="relative z-10 flex flex-col items-center gap-4">
+              <div className="relative w-16 h-16 flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full border-2 border-zinc-700/80 border-t-[#53FC18] animate-spin" />
+                <div className="w-11 h-11 rounded-full bg-black/70 border border-white/10 flex items-center justify-center shadow-xl">
+                  <span className="font-black text-lg text-[#53FC18] tracking-tighter">K</span>
+                </div>
+              </div>
+              <span className="text-sm font-medium text-zinc-200 tracking-wide">
+                Loading Kick stream…
+              </span>
+            </div>
+          </div>
+        )}
+
         {hlsError && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-4 text-center">
             <p className="text-xs text-red-300">{hlsError}</p>
@@ -1126,6 +1165,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
       {/* YouTube-like overlay control bar (sits below video on mobile portrait) */}
       <div
+        data-tv-hide
         onClick={(e) => e.stopPropagation()}
         className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-1 max-lg:portrait:pb-2 max-lg:portrait:opacity-100 ${
           openMenu || !playing || touchOverlayVisible ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'

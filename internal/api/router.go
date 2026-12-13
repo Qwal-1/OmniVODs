@@ -161,6 +161,9 @@ func NewRouter(
 			g.Get("/auth/login/{provider}", s.handleAuthLogin)
 			g.Get("/auth/callback/{provider}", s.handleAuthCallback)
 			g.Post("/auth/logout", s.handleAuthLogout)
+			g.Post("/auth/device/start", s.handleDeviceStart)
+			g.With(s.optionalAuthMiddleware, maxBodyBytesMiddleware(4<<10)).Post("/auth/device/approve", s.handleDeviceApprove)
+			g.With(maxBodyBytesMiddleware(4<<10)).Post("/auth/device/poll", s.handleDevicePoll)
 		})
 
 		// General VOD reads & DGG assets
@@ -377,6 +380,67 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	s.authMgr.Logout(w, r)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleDeviceStart(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	res, err := s.authMgr.StartDevicePairing(s.requestBaseURL(r))
+	if err != nil {
+		writeServerErr(w, http.StatusInternalServerError, "failed to start device login", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleDeviceApprove(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	user := auth.UserFromContext(r.Context())
+	if user == nil {
+		writeErr(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var body struct {
+		UserCode string `json:"userCode"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	err := s.authMgr.ApproveDevicePairing(body.UserCode, user)
+	if errors.Is(err, auth.ErrDeviceCodeInvalid) {
+		writeErr(w, http.StatusNotFound, "pairing code is invalid or expired")
+		return
+	}
+	if errors.Is(err, auth.ErrDeviceCodeUsed) {
+		writeErr(w, http.StatusConflict, "pairing code was already approved")
+		return
+	}
+	if err != nil {
+		writeServerErr(w, http.StatusInternalServerError, "failed to approve device login", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "approved"})
+}
+
+func (s *Server) handleDevicePoll(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	var body struct {
+		DeviceCode string `json:"deviceCode"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	status, user, err := s.authMgr.PollDevicePairing(r.Context(), w, body.DeviceCode)
+	if err != nil {
+		writeServerErr(w, http.StatusInternalServerError, "failed to poll device login", err)
+		return
+	}
+	resp := map[string]any{"status": status}
+	if user != nil {
+		resp["user"] = user
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) requestBaseURL(r *http.Request) string {

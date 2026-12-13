@@ -552,4 +552,35 @@ export const api = {
   getAdminStats() {
     return fetchJSON<AdminStatsResponse>('/api/admin/stats', { cache: 'no-store' });
   },
+
+  startDeviceLogin() {
+    return fetchJSON<{
+      deviceCode: string;
+      userCode: string;
+      verificationUrl: string;
+      expiresIn: number;
+      interval: number;
+    }>('/api/auth/device/start', { method: 'POST', cache: 'no-store' });
+  },
+
+  approveDeviceLogin(userCode: string) {
+    return fetchJSON<{ status: string }>('/api/auth/device/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userCode }),
+      cache: 'no-store',
+    });
+  },
+
+  pollDeviceLogin(deviceCode: string) {
+    return fetchJSON<{ status: 'pending' | 'approved' | 'expired'; user?: AuthUser }>(
+      '/api/auth/device/poll',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceCode }),
+        cache: 'no-store',
+      }
+    );
+  },
 };

@@ -4,6 +4,8 @@ export interface PlayerHandle {
   play?: () => void;
   pause?: () => void;
   getPlaybackRate?: () => number;
+  setPlaybackRate?: (rate: number) => void;
+  toggleCaptions?: () => void;
   enterPictureInPicture?: () => void;
 }
 

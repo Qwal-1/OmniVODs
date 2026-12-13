@@ -93,6 +93,7 @@ interface ActiveChapterBarProps {
   incompleteLwod?: IncompleteLwodInfo | null;
   isLive?: boolean;
   compact?: boolean;
+  tvMode?: boolean;
   onTogglePosition?: () => void;
   onSeek: (sec: number) => void;
 }
@@ -105,6 +106,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
   incompleteLwod = null,
   isLive = false,
   compact = false,
+  tvMode = false,
   onTogglePosition,
   onSeek,
 }: ActiveChapterBarProps) {
@@ -131,6 +133,46 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
         : null;
   const remainingSec =
     chapterEndSec !== null ? Math.max(0, Math.ceil(chapterEndSec - currentTimeSec)) : null;
+
+  if (tvMode) {
+    const displayIdx = activeIdx >= 0 ? activeIdx + 1 : 1;
+    return (
+      <div className="bg-[#12151b] border-b border-zinc-800/90 px-3.5 py-2.5 text-xs space-y-1.5 shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-mono text-[11px] text-sky-400 font-semibold shrink-0">
+              {displayIdx}/{chapters.length}
+            </span>
+            {current.subject && (
+              <span
+                className={`px-1.5 py-0.5 rounded border text-[10px] font-medium shrink-0 ${subjectColor(
+                  current.subject
+                )}`}
+              >
+                {current.subject}
+              </span>
+            )}
+            <span className="font-mono text-[11px] text-zinc-400 shrink-0">
+              {formatHMS(current.startSec)}
+            </span>
+          </div>
+          {remainingSec !== null && (
+            <span className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0">
+              {formatHMS(remainingSec)} left
+            </span>
+          )}
+        </div>
+        <div className="text-[13px] font-semibold text-zinc-100 leading-snug line-clamp-2">
+          {current.topic || current.subject}
+        </div>
+        {next && (
+          <div className="text-[11px] text-zinc-400 truncate">
+            Next: <span className="text-zinc-300">{next.topic || next.subject}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (compact) {
     return (

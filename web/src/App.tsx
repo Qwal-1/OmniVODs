@@ -2,11 +2,23 @@ import { Suspense, lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { TvModeProvider, useTvMode } from './context/TvModeContext';
 import { importChatOnlyPage, importWatchPage } from './lib/preload';
 import { HomePage } from './pages/HomePage';
 
 const WatchPage = lazy(() => importWatchPage().then((m) => ({ default: m.WatchPage })));
 const ChatOnlyPage = lazy(() => importChatOnlyPage().then((m) => ({ default: m.ChatOnlyPage })));
+const TvHomePage = lazy(() =>
+  import('./pages/TvHomePage').then((m) => ({ default: m.TvHomePage }))
+);
+const TvLoginApprovePage = lazy(() =>
+  import('./pages/TvLoginApprovePage').then((m) => ({ default: m.TvLoginApprovePage }))
+);
+
+function HomeRoute() {
+  const { isTvMode } = useTvMode();
+  return isTvMode ? <TvHomePage /> : <HomePage />;
+}
 
 function RouteFallback() {
   return (
@@ -20,17 +32,20 @@ export function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <BrowserRouter>
-          <Suspense fallback={<RouteFallback />}>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/chat" element={<ChatOnlyPage />} />
-              <Route path="/watch/custom/:source/:externalId" element={<WatchPage />} />
-              <Route path="/watch/:source/:externalId" element={<WatchPage />} />
-              <Route path="/watch/:id" element={<WatchPage />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
+        <TvModeProvider>
+          <BrowserRouter>
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
+                <Route path="/" element={<HomeRoute />} />
+                <Route path="/chat" element={<ChatOnlyPage />} />
+                <Route path="/tv-login" element={<TvLoginApprovePage />} />
+                <Route path="/watch/custom/:source/:externalId" element={<WatchPage />} />
+                <Route path="/watch/:source/:externalId" element={<WatchPage />} />
+                <Route path="/watch/:id" element={<WatchPage />} />
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+        </TvModeProvider>
       </AuthProvider>
     </ThemeProvider>
   );

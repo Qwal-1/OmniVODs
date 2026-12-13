@@ -71,6 +71,7 @@ type Manager struct {
 
 	sessionCacheMu sync.RWMutex
 	sessionCache   map[string]cachedSession
+	deviceStore    *devicePairingStore
 }
 
 func NewManager(store db.Store, cfg config.Config) *Manager {
@@ -85,6 +86,7 @@ func NewManager(store db.Store, cfg config.Config) *Manager {
 		adminSecret:     cfg.AdminSecret,
 		httpClient:      client,
 		sessionCache:    make(map[string]cachedSession),
+		deviceStore:     newDevicePairingStore(),
 	}
 
 	if cfg.DGG.Enabled() {
@@ -257,13 +259,29 @@ func (m *Manager) CompleteCallback(w http.ResponseWriter, r *http.Request, provi
 		return nil, "", fmt.Errorf("upsert user: %w", err)
 	}
 
-	rawToken, err := randomToken(32)
-	if err != nil {
+	if err := m.issueSessionCookie(r.Context(), w, dbUser.ID, providerName, ident.ProviderUserID); err != nil {
 		return nil, "", err
 	}
+
+	user := &User{
+		ID:             dbUser.ID,
+		DisplayName:    dbUser.DisplayName,
+		AvatarURL:      dbUser.AvatarURL,
+		Provider:       providerName,
+		ProviderUserID: ident.ProviderUserID,
+		IsAdmin:        m.IsAdminIdentity(providerName, ident.ProviderUserID),
+	}
+	return user, sanitizeReturnTo(st.ReturnTo), nil
+}
+
+func (m *Manager) issueSessionCookie(ctx context.Context, w http.ResponseWriter, userID, providerName, providerUserID string) error {
+	rawToken, err := randomToken(32)
+	if err != nil {
+		return err
+	}
 	expiresAt := time.Now().UTC().Add(SessionTTL)
-	if err := m.store.CreateSession(r.Context(), HashToken(rawToken), dbUser.ID, providerName, ident.ProviderUserID, expiresAt); err != nil {
-		return nil, "", fmt.Errorf("create session: %w", err)
+	if err := m.store.CreateSession(ctx, HashToken(rawToken), userID, providerName, providerUserID, expiresAt); err != nil {
+		return fmt.Errorf("create session: %w", err)
 	}
 
 	http.SetCookie(w, &http.Cookie{
@@ -276,17 +294,8 @@ func (m *Manager) CompleteCallback(w http.ResponseWriter, r *http.Request, provi
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	m.InvalidateUserSessions(dbUser.ID)
-
-	user := &User{
-		ID:             dbUser.ID,
-		DisplayName:    dbUser.DisplayName,
-		AvatarURL:      dbUser.AvatarURL,
-		Provider:       providerName,
-		ProviderUserID: ident.ProviderUserID,
-		IsAdmin:        m.IsAdminIdentity(providerName, ident.ProviderUserID),
-	}
-	return user, sanitizeReturnTo(st.ReturnTo), nil
+	m.InvalidateUserSessions(userID)
+	return nil
 }
 
 func (m *Manager) AuthenticateRequest(r *http.Request) *User {
