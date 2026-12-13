@@ -37,13 +37,13 @@ type RailTab = 'library' | 'live' | 'search' | 'filters' | 'custom_vod' | 'accou
 type FocusZone = 'rail' | 'search_bar' | 'grid' | 'pagination' | 'filters' | 'custom_vod' | 'account';
 
 const RAIL_ITEMS: { id: RailTab; label: string }[] = [
+  { id: 'update', label: 'Updates' },
   { id: 'library', label: 'Library' },
   { id: 'live', label: 'Live DGG' },
   { id: 'search', label: 'Search' },
   { id: 'filters', label: 'Filters' },
   { id: 'custom_vod', label: 'Custom VOD' },
   { id: 'account', label: 'Account' },
-  { id: 'update', label: 'Updates' },
   { id: 'bug', label: 'Report Bug' },
 ];
 
@@ -92,7 +92,7 @@ export function TvHomePage() {
 
   const [activeTab, setActiveTab] = useState<RailTab>('library');
   const [zone, setZone] = useState<FocusZone>('grid');
-  const [railIdx, setRailIdx] = useState(0);
+  const [railIdx, setRailIdx] = useState(1);
   const [gridIdx, setGridIdx] = useState(0);
   const [pageBtnIdx, setPageBtnIdx] = useState(1); // 0 = Prev, 1 = Next
   const [searchBarIdx, setSearchBarIdx] = useState(0); // 0 = input, 1 = search btn, 2 = clear btn
@@ -196,6 +196,7 @@ export function TvHomePage() {
   }, []);
 
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const railRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeFilterCount =
@@ -243,6 +244,12 @@ export function TvHomePage() {
     if (zone !== 'grid') return;
     cardRefs.current[gridIdx]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [zone, gridIdx]);
+
+  // Smoothly keep the focused left-rail navigation item in view.
+  useEffect(() => {
+    if (zone !== 'rail') return;
+    railRefs.current[railIdx]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [zone, railIdx]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasPrev = page > 0;
@@ -302,7 +309,7 @@ export function TvHomePage() {
             active: false,
             onSelect: () => {
               setActiveTab('library');
-              setRailIdx(0);
+              setRailIdx(1);
               setZone(items.length > 0 ? 'grid' : 'rail');
             },
           },
@@ -605,7 +612,7 @@ export function TvHomePage() {
       if (zone === 'search_bar') {
         if (action === 'left') {
           if (searchBarIdx === 0) {
-            setRailIdx(2);
+            setRailIdx(3);
             setZone('rail');
           } else {
             setSearchBarIdx((i) => i - 1);
@@ -637,7 +644,7 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(2);
+          setRailIdx(3);
           setZone('rail');
           return true;
         }
@@ -657,7 +664,7 @@ export function TvHomePage() {
         }
         if (action === 'left') {
           if (col === 0) {
-            setRailIdx(activeTab === 'search' ? 2 : 0);
+            setRailIdx(activeTab === 'search' ? 3 : 1);
             setZone('rail');
           } else {
             setGridIdx(gridIdx - 1);
@@ -692,7 +699,7 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(activeTab === 'search' ? 2 : 0);
+          setRailIdx(activeTab === 'search' ? 3 : 1);
           setZone('rail');
           return true;
         }
@@ -751,7 +758,7 @@ export function TvHomePage() {
         }
         if (action === 'left') {
           if (filterCol === 0) {
-            setRailIdx(3);
+            setRailIdx(4);
             setZone('rail');
           } else {
             setFilterCol((c) => c - 1);
@@ -767,7 +774,7 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(3);
+          setRailIdx(4);
           setZone('rail');
           return true;
         }
@@ -780,7 +787,7 @@ export function TvHomePage() {
           if (customVodFocusIdx === 3) {
             setCustomVodFocusIdx(2);
           } else {
-            setRailIdx(4);
+            setRailIdx(5);
             setZone('rail');
           }
           return true;
@@ -814,7 +821,7 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(4);
+          setRailIdx(5);
           setZone('rail');
           return true;
         }
@@ -824,7 +831,7 @@ export function TvHomePage() {
       // 6) Account Screen
       if (zone === 'account') {
         if (action === 'left' || action === 'back') {
-          setRailIdx(5);
+          setRailIdx(6);
           setZone('rail');
           return true;
         }
@@ -860,21 +867,24 @@ export function TvHomePage() {
   return (
     <div className="h-dvh w-screen bg-[#0b0c0e] text-zinc-100 flex overflow-hidden">
       {/* Left Navigation Rail (YouTube TV / SmartTube style) */}
-      <aside className="w-60 shrink-0 bg-[#101217] border-r border-zinc-800/90 flex flex-col p-5">
-        <div className="flex items-center gap-3 px-2 mb-8">
+      <aside className="w-60 shrink-0 bg-[#101217] border-r border-zinc-800/90 flex flex-col p-5 min-h-0">
+        <div className="flex items-center gap-3 px-2 mb-5 shrink-0">
           <OmniVodsLogo className="w-8 h-8 shrink-0" />
           <span className="text-xl font-bold tracking-tight">
             Omni<span className="text-sky-400">VODs</span>
           </span>
         </div>
 
-        <nav className="space-y-2 flex-1">
+        <nav className="space-y-1.5 flex-1 min-h-0 overflow-y-auto pr-1 py-1">
           {RAIL_ITEMS.map((item, idx) => {
             const focused = zone === 'rail' && railIdx === idx;
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
+                ref={(el) => {
+                  railRefs.current[idx] = el;
+                }}
                 type="button"
                 onClick={() => {
                   setRailIdx(idx);
@@ -898,7 +908,7 @@ export function TvHomePage() {
                   else if (item.id === 'custom_vod') setZone('custom_vod');
                   else setZone('account');
                 }}
-                className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl text-left font-medium transition-all cursor-pointer ${
+                className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl text-left font-medium transition-all cursor-pointer ${
                   focused
                     ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-[1.02] shadow-lg shadow-sky-500/25'
                     : active
@@ -1435,7 +1445,7 @@ export function TvHomePage() {
                       key={opt.id}
                       type="button"
                       onClick={opt.onSelect}
-                      className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl text-left font-medium transition-all cursor-pointer ${
+                      className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl text-left font-medium transition-all cursor-pointer ${
                         focused
                           ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-[1.02]'
                           : 'bg-zinc-800/90 text-zinc-200'
