@@ -1257,12 +1257,12 @@ export function WatchPage() {
               ? tvChatLayout.mode === 'overlay'
                 ? ({
                     ...computeTvOverlayBoxStyle(tvChatLayout),
-                    '--tv-chat-font-size': `${TV_CHAT_FONT_OPTIONS.find((f) => f.key === tvChatLayout.fontSize)?.px ?? 15}px`,
+                    '--tv-chat-font-size': `${TV_CHAT_FONT_OPTIONS.find((f) => f.key === tvChatLayout.fontSize)?.px ?? 13}px`,
                     '--tv-chat-bg-opacity': String(tvChatLayout.overlayOpacityPct / 100),
                   } as CSSProperties)
                 : ({
                     width: `${tvChatLayout.sizePct}vw`,
-                    '--tv-chat-font-size': `${TV_CHAT_FONT_OPTIONS.find((f) => f.key === tvChatLayout.fontSize)?.px ?? 15}px`,
+                    '--tv-chat-font-size': `${TV_CHAT_FONT_OPTIONS.find((f) => f.key === tvChatLayout.fontSize)?.px ?? 13}px`,
                   } as CSSProperties)
               : chatWidth !== null
                 ? ({ '--chat-width': `${chatWidth}px` } as CSSProperties)

@@ -27,15 +27,16 @@ import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 export const TV_CHAT_WIDTH_OPTIONS = [20, 24, 28, 32, 36, 42] as const;
 export const TV_CHAT_OPACITY_OPTIONS = [0, 25, 45, 65, 85] as const;
-export const TV_CHAT_FONT_OPTIONS: { key: 'sm' | 'md' | 'lg' | 'xl'; label: string; px: number }[] = [
-  { key: 'sm', label: 'Small', px: 13 },
-  { key: 'md', label: 'Normal', px: 15 },
-  { key: 'lg', label: 'Large', px: 18 },
-  { key: 'xl', label: 'XL', px: 21 },
+export const TV_CHAT_FONT_OPTIONS: { key: 'xs' | 'sm' | 'md' | 'lg' | 'xl'; label: string; px: number }[] = [
+  { key: 'xs', label: 'XS', px: 9 },
+  { key: 'sm', label: 'Small', px: 11 },
+  { key: 'md', label: 'Normal', px: 13 },
+  { key: 'lg', label: 'Large', px: 15 },
+  { key: 'xl', label: 'XL', px: 18 },
 ];
 
 export type TvChatMode = 'side' | 'overlay';
-export type TvChatFontSize = 'sm' | 'md' | 'lg' | 'xl';
+export type TvChatFontSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 export type TvChatAnchor =
   | 'right-center'
   | 'right-bottom'
@@ -97,7 +98,7 @@ export function readTvChatLayout(): TvChatLayoutSettings {
         sizePct: clampInt(p.sizePct, 15, 85, 28),
         heightPct: clampInt(p.heightPct, 6, 100, 60),
         overlayOpacityPct: TV_CHAT_OPACITY_OPTIONS.includes(p.overlayOpacityPct) ? p.overlayOpacityPct : 45,
-        fontSize: ['sm', 'md', 'lg', 'xl'].includes(p.fontSize) ? p.fontSize : 'md',
+        fontSize: ['xs', 'sm', 'md', 'lg', 'xl'].includes(p.fontSize) ? p.fontSize : 'md',
       };
     }
   } catch {

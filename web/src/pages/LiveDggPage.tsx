@@ -631,7 +631,7 @@ export function LiveDggPage() {
     isTvMode
   );
 
-  const chatFontPx = TV_CHAT_FONT_OPTIONS.find((f) => f.key === tvChatLayout.fontSize)?.px ?? 15;
+  const chatFontPx = TV_CHAT_FONT_OPTIONS.find((f) => f.key === tvChatLayout.fontSize)?.px ?? 13;
   const isOverlayChat = Boolean(activeEmbed && tvChatLayout.mode === 'overlay');
 
   return (
