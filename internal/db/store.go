@@ -87,6 +87,16 @@ func NewPostgresStore(ctx context.Context, databaseURL string, maxConns int32) (
 	}
 	cfg.MaxConns = maxConns
 	cfg.MinConns = 2
+	cfg.MaxConnLifetime = 30 * time.Minute
+	cfg.MaxConnIdleTime = 5 * time.Minute
+	cfg.HealthCheckPeriod = 30 * time.Second
+	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
+	if cfg.ConnConfig.RuntimeParams == nil {
+		cfg.ConnConfig.RuntimeParams = map[string]string{}
+	}
+	if _, exists := cfg.ConnConfig.RuntimeParams["statement_timeout"]; !exists {
+		cfg.ConnConfig.RuntimeParams["statement_timeout"] = "20000"
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -109,7 +119,24 @@ func NewPostgresStore(ctx context.Context, databaseURL string, maxConns int32) (
 }
 
 func (s *PostgresStore) migrate(ctx context.Context) error {
-	_, err := s.pool.Exec(ctx, schemaSQL)
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+
+	// Disable statement_timeout for startup DDL (e.g., index builds on large tables),
+	// then restore the connection default before returning it to the pool.
+	if _, err := conn.Exec(ctx, "SET statement_timeout = 0"); err != nil {
+		return err
+	}
+	defer func() {
+		resetCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_, _ = conn.Exec(resetCtx, "RESET statement_timeout")
+	}()
+
+	_, err = conn.Exec(ctx, schemaSQL)
 	return err
 }
 

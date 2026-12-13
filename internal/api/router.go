@@ -149,6 +149,7 @@ func NewRouter(
 
 		// Auth endpoints
 		api.Group(func(g chi.Router) {
+			g.Use(middleware.Timeout(25 * time.Second))
 			g.Use(applyRL(authRL))
 			g.With(s.optionalAuthMiddleware).Get("/auth/me", s.handleAuthMe)
 			g.Get("/auth/login/{provider}", s.handleAuthLogin)
@@ -158,6 +159,7 @@ func NewRouter(
 
 		// General VOD reads & DGG assets
 		api.Group(func(g chi.Router) {
+			g.Use(middleware.Timeout(25 * time.Second))
 			g.Use(applyRL(readRL))
 			g.With(s.optionalAuthMiddleware).Get("/vods", s.handleListVODs)
 			g.With(s.optionalAuthMiddleware).Get("/vods/{id}", s.handleGetVOD)
@@ -174,6 +176,7 @@ func NewRouter(
 
 		// Chat & search
 		api.Group(func(g chi.Router) {
+			g.Use(middleware.Timeout(25 * time.Second))
 			g.Use(applyRL(chatRL))
 			g.Get("/chat", s.handleGetChat)
 			g.Get("/chat/search", s.handleSearchChat)
@@ -181,6 +184,7 @@ func NewRouter(
 
 		// Upstream-proxying endpoints (Kick playback/manifest + Custom VOD resolver)
 		api.Group(func(g chi.Router) {
+			g.Use(middleware.Timeout(25 * time.Second))
 			g.Use(applyRL(upstreamRL))
 			g.With(maxBodyBytesMiddleware(16<<10)).Post("/vods/custom", s.handleCreateCustomVOD)
 			g.Get("/kick/{uuid}/playback", s.handleKickPlayback)
