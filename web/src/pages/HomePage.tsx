@@ -353,20 +353,37 @@ export function HomePage() {
     }
   };
 
+  const prevUrlTextInputsRef = useRef({ query, anyOfText, excludeText });
+
   useEffect(() => {
-    const next = new URLSearchParams();
-    if (query.trim()) next.set('q', query.trim());
-    if (anyOfText.trim()) next.set('any', anyOfText.trim());
-    if (excludeText.trim()) next.set('exclude', excludeText.trim());
-    if (searchScope !== 'all') next.set('in', searchScope);
-    if (dateFrom) next.set('from', dateFrom);
-    if (dateTo) next.set('to', dateTo);
-    if (categories.length > 0) next.set('cat', categories.join(','));
-    if (hasChaptersOnly) next.set('chapters', '1');
-    if (hasChatOnly) next.set('chat', '1');
-    if (sortBy !== 'newest') next.set('sort', sortBy);
-    if (page > 1) next.set('page', String(page));
-    setSearchParams(next, { replace: true });
+    const prev = prevUrlTextInputsRef.current;
+    const textChanged =
+      prev.query !== query || prev.anyOfText !== anyOfText || prev.excludeText !== excludeText;
+    prevUrlTextInputsRef.current = { query, anyOfText, excludeText };
+
+    const syncURL = () => {
+      const next = new URLSearchParams();
+      if (query.trim()) next.set('q', query.trim());
+      if (anyOfText.trim()) next.set('any', anyOfText.trim());
+      if (excludeText.trim()) next.set('exclude', excludeText.trim());
+      if (searchScope !== 'all') next.set('in', searchScope);
+      if (dateFrom) next.set('from', dateFrom);
+      if (dateTo) next.set('to', dateTo);
+      if (categories.length > 0) next.set('cat', categories.join(','));
+      if (hasChaptersOnly) next.set('chapters', '1');
+      if (hasChatOnly) next.set('chat', '1');
+      if (sortBy !== 'newest') next.set('sort', sortBy);
+      if (page > 1) next.set('page', String(page));
+      setSearchParams(next, { replace: true });
+    };
+
+    if (!textChanged) {
+      syncURL();
+      return;
+    }
+
+    const t = window.setTimeout(syncURL, 200);
+    return () => window.clearTimeout(t);
   }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, sortBy, page, setSearchParams]);
 
   useEffect(() => {
@@ -1202,7 +1219,7 @@ export function HomePage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {items.map((vod) => (
+            {items.map((vod, idx) => (
               <div
                 key={vod.id}
                 className={`group rounded-xl bg-white dark:bg-[#14161b] border shadow-sm dark:shadow-none overflow-hidden flex flex-col transition-colors ${
@@ -1211,7 +1228,7 @@ export function HomePage() {
                     : 'border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700'
                 }`}
               >
-                <VODCardThumbnail vod={vod} />
+                <VODCardThumbnail vod={vod} index={idx} />
 
                 <div className="p-3.5 flex-1 flex flex-col">
                   <Link
@@ -1427,12 +1444,16 @@ export function HomePage() {
   );
 }
 
-function VODCardThumbnail({ vod }: { vod: VODListItem }) {
+function VODCardThumbnail({ vod, index }: { vod: VODListItem; index: number }) {
   const [hovered, setHovered] = useState<'youtube' | 'kick' | null>(null);
   const [topLayer, setTopLayer] = useState<'youtube' | 'kick'>('kick');
+  const hoveredRef = useRef<'youtube' | 'kick' | null>(null);
+  const rectRef = useRef<DOMRect | null>(null);
   const hasSplit = vod.source === 'youtube' && Boolean(vod.linkedKick);
   const watchBase = buildVodPath(vod);
   const kickWatchPath = buildVodPath(vod, true);
+  const imgLoading = index < 6 ? 'eager' : 'lazy';
+  const imgFetchPriority = index < 3 ? 'high' : undefined;
 
   const progressBar =
     vod.watchedSec > 0 ? (
@@ -1486,7 +1507,9 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
               src={vod.thumbnailUrl}
               alt={vod.title}
               className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-              loading="lazy"
+              loading={imgLoading}
+              decoding="async"
+              fetchPriority={imgFetchPriority}
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-zinc-600">
@@ -1551,21 +1574,38 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
       ? 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)'
       : 'polygon(100% 0%, 100% 0%, 100% 100%, 0% 100%)';
 
+  const handleMouseEnter = (e: React.MouseEvent<HTMLDivElement>) => {
+    rectRef.current = e.currentTarget.getBoundingClientRect();
+  };
+
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
+    const rect = rectRef.current ?? e.currentTarget.getBoundingClientRect();
+    rectRef.current = rect;
     if (rect.width <= 0 || rect.height <= 0) return;
     const nx = (e.clientX - rect.left) / rect.width;
     const ny = (e.clientY - rect.top) / rect.height;
-    const side = nx + ny < 1 ? 'youtube' : 'kick';
-    setHovered(side);
-    setTopLayer(side);
+    const side: 'youtube' | 'kick' = nx + ny < 1 ? 'youtube' : 'kick';
+    if (hoveredRef.current !== side) {
+      hoveredRef.current = side;
+      setHovered(side);
+      setTopLayer(side);
+    }
+  };
+
+  const handleMouseLeave = () => {
+    rectRef.current = null;
+    if (hoveredRef.current !== null) {
+      hoveredRef.current = null;
+      setHovered(null);
+    }
   };
 
   return (
     <div
       className="relative aspect-video bg-black overflow-hidden select-none"
+      onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
-      onMouseLeave={() => setHovered(null)}
+      onMouseLeave={handleMouseLeave}
     >
       {/* Top-Left Triangle: YouTube */}
       <Link
@@ -1581,7 +1621,9 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
             src={vod.thumbnailUrl}
             alt={`${vod.title} (YouTube)`}
             className="w-full h-full object-cover"
-            loading="lazy"
+            loading={imgLoading}
+            decoding="async"
+            fetchPriority={imgFetchPriority}
           />
         ) : (
           <div className="w-full h-full bg-zinc-900" />
@@ -1609,7 +1651,8 @@ function VODCardThumbnail({ vod }: { vod: VODListItem }) {
             src={kickThumb}
             alt={`${vod.title} (Kick)`}
             className="w-full h-full object-cover"
-            loading="lazy"
+            loading={imgLoading}
+            decoding="async"
           />
         ) : (
           <div className="w-full h-full bg-zinc-900" />
