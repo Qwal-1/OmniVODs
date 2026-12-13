@@ -220,6 +220,12 @@ func NewRouter(
 
 	r.Get("/robots.txt", s.handleRobotsTxt)
 	r.Get("/sitemap.xml", s.handleSitemapXML)
+	handleTvApk := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, "https://github.com/Qwal-1/OmniVODs-TV/releases/latest/download/omnivods-tv.apk", http.StatusFound)
+	}
+	r.Get("/tv.apk", handleTvApk)
+	r.Head("/tv.apk", handleTvApk)
 
 	if opts.StaticDir != "" {
 		r.NotFound(s.handleSPA)

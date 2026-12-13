@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Bug,
   CheckCircle2,
   Clock,
+  Download,
   Home,
   ListVideo,
   Loader2,
@@ -21,15 +23,17 @@ import { api, type Chapter, type VODListItem, type WatchStatusFilter } from '../
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { TvLoginModal } from '../components/tv/TvLoginModal';
 import { useAuth } from '../context/AuthContext';
-import { useTvKeyHandler } from '../context/TvModeContext';
+import { useTvKeyHandler, type TvUpdateInfo } from '../context/TvModeContext';
 import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS } from '../lib/format';
 import { localStore } from '../lib/localStore';
+import { generateQrMatrix, qrToSvgPath } from '../lib/qrSvg';
 
 const GRID_COLS = 3;
 const PAGE_SIZE = 24;
+const TV_BUG_REPORT_URL = 'https://github.com/Qwal-1/OmniVODs-TV/issues/new';
 
-type RailTab = 'library' | 'live' | 'search' | 'filters' | 'custom_vod' | 'account';
+type RailTab = 'library' | 'live' | 'search' | 'filters' | 'custom_vod' | 'account' | 'update' | 'bug';
 type FocusZone = 'rail' | 'search_bar' | 'grid' | 'pagination' | 'filters' | 'custom_vod' | 'account';
 
 const RAIL_ITEMS: { id: RailTab; label: string }[] = [
@@ -39,6 +43,8 @@ const RAIL_ITEMS: { id: RailTab; label: string }[] = [
   { id: 'filters', label: 'Filters' },
   { id: 'custom_vod', label: 'Custom VOD' },
   { id: 'account', label: 'Account' },
+  { id: 'update', label: 'Updates' },
+  { id: 'bug', label: 'Report Bug' },
 ];
 
 const CATEGORY_OPTIONS = [
@@ -94,6 +100,58 @@ export function TvHomePage() {
   const [filterCol, setFilterCol] = useState(0);
   const [accountBtnIdx, setAccountBtnIdx] = useState(0);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [bugModalOpen, setBugModalOpen] = useState(false);
+  const bugQr = useMemo(() => qrToSvgPath(generateQrMatrix(TV_BUG_REPORT_URL), 2), []);
+
+  // In-app updater state (Android TV native bridge)
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<TvUpdateInfo | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.__omnivodsTvUpdate = (info) => {
+      setUpdateInfo(info);
+      setUpdateChecking(false);
+      if (info.error) setUpdateError(info.error);
+      else setUpdateError(null);
+    };
+    window.__omnivodsTvUpdateProgress = (pct) => {
+      setUpdateProgress(pct);
+      setUpdateError(null);
+    };
+    window.__omnivodsTvUpdateError = (msg) => {
+      setUpdateProgress(null);
+      setUpdateError(msg);
+    };
+    if (window.OmniVodsTV?.checkForUpdate) {
+      window.OmniVodsTV.checkForUpdate();
+    }
+    return () => {
+      delete window.__omnivodsTvUpdate;
+      delete window.__omnivodsTvUpdateProgress;
+      delete window.__omnivodsTvUpdateError;
+    };
+  }, []);
+
+  const triggerUpdateCheck = useCallback(() => {
+    if (!window.OmniVodsTV?.checkForUpdate) {
+      setUpdateError('In-app updates require OmniVODs TV v0.0.2 or newer.');
+      return;
+    }
+    setUpdateChecking(true);
+    setUpdateError(null);
+    setUpdateProgress(null);
+    window.OmniVodsTV.checkForUpdate();
+  }, []);
+
+  const triggerInstallUpdate = useCallback(() => {
+    if (!updateInfo?.downloadUrl || !window.OmniVodsTV?.installUpdate) return;
+    setUpdateError(null);
+    setUpdateProgress(0);
+    window.OmniVodsTV.installUpdate(updateInfo.downloadUrl);
+  }, [updateInfo]);
 
   // Custom VOD tab state
   const [customVodUrl, setCustomVodUrl] = useState('');
@@ -422,6 +480,30 @@ export function TvHomePage() {
     (action, isRepeat) => {
       if (loginModalOpen) return false;
 
+      if (bugModalOpen) {
+        if (action === 'back' || action === 'select' || action === 'menu') {
+          setBugModalOpen(false);
+          return true;
+        }
+        return true;
+      }
+
+      if (updateModalOpen) {
+        if (action === 'back' || action === 'menu') {
+          setUpdateModalOpen(false);
+          return true;
+        }
+        if (action === 'select' && !isRepeat) {
+          if (updateInfo?.available && updateInfo.downloadUrl && updateProgress === null) {
+            triggerInstallUpdate();
+          } else if (!updateChecking && updateProgress === null) {
+            triggerUpdateCheck();
+          }
+          return true;
+        }
+        return true;
+      }
+
       // 0) Long-press / Menu VOD Context Modal
       if (contextVod) {
         if (contextChapters !== null) {
@@ -482,6 +564,15 @@ export function TvHomePage() {
           const tab = RAIL_ITEMS[railIdx].id;
           if (tab === 'live') {
             navigate('/live');
+            return true;
+          }
+          if (tab === 'update') {
+            setUpdateModalOpen(true);
+            if (!updateInfo) triggerUpdateCheck();
+            return true;
+          }
+          if (tab === 'bug') {
+            setBugModalOpen(true);
             return true;
           }
           setActiveTab(tab);
@@ -761,6 +852,8 @@ export function TvHomePage() {
       case 'filters': return <SlidersHorizontal className="w-5 h-5 shrink-0" />;
       case 'custom_vod': return <Tv className="w-5 h-5 shrink-0" />;
       case 'account': return user ? <UserIcon className="w-5 h-5 shrink-0" /> : <LogIn className="w-5 h-5 shrink-0" />;
+      case 'update': return <Download className={`w-5 h-5 shrink-0 ${updateInfo?.available ? 'text-emerald-400' : ''}`} />;
+      case 'bug': return <Bug className="w-5 h-5 shrink-0 text-amber-400" />;
     }
   };
 
@@ -789,6 +882,15 @@ export function TvHomePage() {
                     navigate('/live');
                     return;
                   }
+                  if (item.id === 'update') {
+                    setUpdateModalOpen(true);
+                    if (!updateInfo) triggerUpdateCheck();
+                    return;
+                  }
+                  if (item.id === 'bug') {
+                    setBugModalOpen(true);
+                    return;
+                  }
                   setActiveTab(item.id);
                   if (item.id === 'library') setZone(items.length > 0 ? 'grid' : 'rail');
                   else if (item.id === 'search') setZone('search_bar');
@@ -813,6 +915,11 @@ export function TvHomePage() {
                 {item.id === 'live' && dggIsLive && (
                   <span className="px-1.5 py-0.5 rounded bg-red-600 text-[10px] font-bold text-white">
                     LIVE
+                  </span>
+                )}
+                {item.id === 'update' && updateInfo?.available && (
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-[10px] font-bold text-white">
+                    NEW
                   </span>
                 )}
                 {item.id === 'filters' && activeFilterCount > 0 && (
@@ -1353,6 +1460,132 @@ export function TvHomePage() {
                 })}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* In-App Update Modal */}
+      {updateModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-8"
+          onClick={() => setUpdateModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-[#13161e] border border-zinc-700 p-7 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2.5">
+                <Download className="w-6 h-6 text-emerald-400" />
+                <h2 className="text-2xl font-bold text-white">OmniVODs TV Updates</h2>
+              </div>
+              <span className="text-xs font-mono text-zinc-400">
+                v{updateInfo?.currentVersion || window.OmniVodsTV?.getAppVersion?.() || '0.0.1'}
+              </span>
+            </div>
+
+            {updateChecking ? (
+              <div className="py-8 flex items-center justify-center gap-3 text-zinc-300">
+                <Loader2 className="w-5 h-5 animate-spin text-sky-400" />
+                <span>Checking GitHub Releases…</span>
+              </div>
+            ) : updateInfo?.available ? (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-sm">
+                  New version available: <strong>v{updateInfo.latestVersion}</strong>
+                </div>
+                {updateInfo.notes && (
+                  <pre className="max-h-40 overflow-y-auto p-3 rounded-xl bg-zinc-900/90 border border-zinc-800 text-xs text-zinc-300 whitespace-pre-wrap font-sans">
+                    {updateInfo.notes}
+                  </pre>
+                )}
+                {updateProgress !== null && (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs text-sky-300 font-mono">
+                      <span>{updateProgress >= 100 ? 'Opening Android installer…' : 'Downloading update…'}</span>
+                      <span>{updateProgress}%</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
+                      <div
+                        className="h-full bg-sky-400 transition-all"
+                        style={{ width: `${updateProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+                {updateError && <div className="text-xs text-amber-300">{updateError}</div>}
+                <div className="flex items-center justify-between pt-2">
+                  <span className="text-xs text-zinc-400">Back to close</span>
+                  <button
+                    type="button"
+                    disabled={updateProgress !== null}
+                    onClick={triggerInstallUpdate}
+                    className="px-5 py-2.5 rounded-xl bg-emerald-500 text-white font-semibold ring-2 ring-emerald-200 cursor-pointer disabled:opacity-50"
+                  >
+                    {updateProgress !== null ? 'Downloading…' : `Install v${updateInfo.latestVersion} (OK)`}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-300">
+                  {updateError
+                    ? updateError
+                    : `You're up to date on v${updateInfo?.currentVersion || window.OmniVodsTV?.getAppVersion?.() || '0.0.1'}.`}
+                </p>
+                <div className="flex items-center justify-between pt-2">
+                  <span className="text-xs text-zinc-400">Back to close</span>
+                  <button
+                    type="button"
+                    onClick={triggerUpdateCheck}
+                    className="px-5 py-2.5 rounded-xl bg-sky-500 text-white font-semibold ring-2 ring-sky-200 cursor-pointer"
+                  >
+                    Check Again (OK)
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Report Bug / Feedback QR Modal */}
+      {bugModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-8"
+          onClick={() => setBugModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-[#13161e] border border-zinc-700 p-7 shadow-2xl text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-center gap-2.5 mb-2">
+              <Bug className="w-6 h-6 text-amber-400" />
+              <h2 className="text-2xl font-bold text-white">Report a Bug / Feedback</h2>
+            </div>
+            <p className="text-sm text-zinc-400 mb-6">
+              Scan with your phone to open a GitHub issue for OmniVODs TV.
+            </p>
+            <div className="inline-block p-4 rounded-2xl bg-white shadow-lg mb-5">
+              <svg
+                viewBox={bugQr.viewBox}
+                className="w-52 h-52 text-black"
+                shapeRendering="crispEdges"
+                aria-label="QR code to report a bug on GitHub"
+              >
+                <path d={bugQr.path} fill="currentColor" />
+              </svg>
+            </div>
+            <div className="text-xs font-mono text-sky-300 mb-5 break-all">
+              github.com/Qwal-1/OmniVODs-TV/issues
+            </div>
+            <button
+              type="button"
+              onClick={() => setBugModalOpen(false)}
+              className="px-6 py-2.5 rounded-xl bg-sky-500 text-white font-semibold ring-2 ring-sky-200 cursor-pointer"
+            >
+              Close (OK / Back)
+            </button>
           </div>
         </div>
       )}

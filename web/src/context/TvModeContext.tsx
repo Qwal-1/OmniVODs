@@ -16,17 +16,32 @@ export type TvKeyAction =
   | 'fast_forward'
   | 'menu';
 
+export interface TvUpdateInfo {
+  available: boolean;
+  currentVersion?: string;
+  latestVersion?: string;
+  downloadUrl?: string;
+  notes?: string;
+  error?: string;
+}
+
 export interface NativeTvBridge {
   setTextInputActive?: (active: boolean) => void;
   setKeepScreenOn?: (on: boolean) => void;
   exitApp?: () => void;
   flushCookies?: () => void;
+  getAppVersion?: () => string;
+  checkForUpdate?: () => void;
+  installUpdate?: (downloadUrl: string) => void;
 }
 
 declare global {
   interface Window {
     OmniVodsTV?: NativeTvBridge;
     __omnivodsTvKey?: (action: TvKeyAction, isRepeat?: boolean) => boolean;
+    __omnivodsTvUpdate?: (info: TvUpdateInfo) => void;
+    __omnivodsTvUpdateProgress?: (pct: number) => void;
+    __omnivodsTvUpdateError?: (message: string) => void;
   }
 }
 
