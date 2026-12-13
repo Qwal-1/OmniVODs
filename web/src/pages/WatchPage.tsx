@@ -232,10 +232,12 @@ export function WatchPage() {
 
     if (!apiVodId) return;
 
+    const controller = new AbortController();
     api
-      .getVOD(apiVodId)
+      .getVOD(apiVodId, { signal: controller.signal })
       .then(applyDetail)
       .catch((e) => {
+        if (controller.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return;
         if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load VOD');
       })
       .finally(() => {
@@ -244,6 +246,7 @@ export function WatchPage() {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [apiVodId, isCustomVod, resolvedCustomUrl, customStartMsRaw, location.state, hasExplicitTime, querySec, authRevision, progressVersion]);
 

@@ -9,6 +9,7 @@ const EMOTES_CSS_ID = 'dgg-emotes-css';
 const EMOTES_CSS_URL = 'https://r2cdn.destiny.gg/emotes/emotes.css';
 
 let cachedPromise: Promise<DggAssetMaps> | null = null;
+let assetCacheBustVersion = 0;
 
 export function ensureEmotesStylesheet(): void {
   if (typeof document === 'undefined') return;
@@ -22,18 +23,20 @@ export function ensureEmotesStylesheet(): void {
 
 export function resetDggAssetsCache(): void {
   cachedPromise = null;
+  assetCacheBustVersion = Date.now();
 }
 
 export function loadDggAssets(): Promise<DggAssetMaps> {
   ensureEmotesStylesheet();
   if (cachedPromise) return cachedPromise;
+  const bust = assetCacheBustVersion || undefined;
   let hadError = false;
   cachedPromise = Promise.all([
-    api.getEmotes().catch(() => {
+    api.getEmotes(bust ? { bust } : undefined).catch(() => {
       hadError = true;
       return [] as DggEmote[];
     }),
-    api.getFlairs().catch(() => {
+    api.getFlairs(bust ? { bust } : undefined).catch(() => {
       hadError = true;
       return [] as DggFlair[];
     }),

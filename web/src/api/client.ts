@@ -254,6 +254,68 @@ export interface DggFlair {
   image?: { url: string; width: number; height: number }[];
 }
 
+const CLIENT_CACHE_TTL_MS = 30_000;
+const CLIENT_CACHE_MAX = 64;
+
+interface CacheEntry<T> {
+  data: T;
+  storedAt: number;
+}
+
+const listVodCache = new Map<string, CacheEntry<{ items: VODListItem[]; total: number }>>();
+const vodDetailCache = new Map<string, CacheEntry<VODDetail>>();
+
+function setBoundedCache<T>(map: Map<string, CacheEntry<T>>, key: string, data: T): void {
+  if (map.size >= CLIENT_CACHE_MAX && !map.has(key)) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) map.delete(oldestKey);
+  }
+  map.set(key, { data, storedAt: Date.now() });
+}
+
+function getFreshCache<T>(map: Map<string, CacheEntry<T>>, key: string): T | null {
+  const entry = map.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.storedAt > CLIENT_CACHE_TTL_MS) {
+    map.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+export function invalidateVodCaches(): void {
+  listVodCache.clear();
+  vodDetailCache.clear();
+}
+
+export interface ListVODsQueryParams {
+  q?: string;
+  source?: string;
+  from?: string;
+  to?: string;
+  categories?: string[];
+  hasChapters?: boolean;
+  hasChat?: boolean;
+  sort?: 'newest' | 'oldest' | 'longest';
+  limit?: number;
+  offset?: number;
+}
+
+function buildListVODsURL(params: ListVODsQueryParams): string {
+  const sp = new URLSearchParams();
+  if (params.q) sp.set('q', params.q);
+  if (params.source) sp.set('source', params.source);
+  if (params.from) sp.set('from', params.from);
+  if (params.to) sp.set('to', params.to);
+  if (params.categories && params.categories.length > 0) sp.set('cat', params.categories.join(','));
+  if (params.hasChapters) sp.set('chapters', '1');
+  if (params.hasChat) sp.set('chat', '1');
+  if (params.sort && params.sort !== 'newest') sp.set('sort', params.sort);
+  if (params.limit) sp.set('limit', String(params.limit));
+  if (params.offset) sp.set('offset', String(params.offset));
+  return `/api/vods?${sp.toString()}`;
+}
+
 async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { credentials: 'same-origin', ...init });
   if (!res.ok) {
@@ -269,6 +331,7 @@ export const api = {
   },
 
   logout() {
+    invalidateVodCaches();
     return fetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'same-origin',
@@ -288,6 +351,7 @@ export const api = {
   },
 
   mergeProgress(items: { vodId: string; watchedSec: number; updatedAtMs: number }[]) {
+    invalidateVodCaches();
     return fetch('/api/user/progress/merge', {
       method: 'POST',
       credentials: 'same-origin',
@@ -298,44 +362,34 @@ export const api = {
     });
   },
 
-  listVODs(
-    params: {
-      q?: string;
-      source?: string;
-      from?: string;
-      to?: string;
-      categories?: string[];
-      hasChapters?: boolean;
-      hasChat?: boolean;
-      sort?: 'newest' | 'oldest' | 'longest';
-      limit?: number;
-      offset?: number;
-    } = {}
-  ) {
-    const sp = new URLSearchParams();
-    if (params.q) sp.set('q', params.q);
-    if (params.source) sp.set('source', params.source);
-    if (params.from) sp.set('from', params.from);
-    if (params.to) sp.set('to', params.to);
-    if (params.categories && params.categories.length > 0) sp.set('cat', params.categories.join(','));
-    if (params.hasChapters) sp.set('chapters', '1');
-    if (params.hasChat) sp.set('chat', '1');
-    if (params.sort && params.sort !== 'newest') sp.set('sort', params.sort);
-    if (params.limit) sp.set('limit', String(params.limit));
-    if (params.offset) sp.set('offset', String(params.offset));
-    return fetchJSON<{ items: VODListItem[]; total: number }>(`/api/vods?${sp.toString()}`);
+  peekListVODs(params: ListVODsQueryParams = {}) {
+    return getFreshCache(listVodCache, buildListVODsURL(params));
   },
 
-  getVOD(id: string, opts?: { refresh?: boolean }) {
+  async listVODs(params: ListVODsQueryParams = {}, opts?: { signal?: AbortSignal }) {
+    const url = buildListVODsURL(params);
+    const data = await fetchJSON<{ items: VODListItem[]; total: number }>(url, { signal: opts?.signal });
+    setBoundedCache(listVodCache, url, data);
+    return data;
+  },
+
+  async getVOD(id: string, opts?: { refresh?: boolean; signal?: AbortSignal }) {
     const qs = opts?.refresh ? '?refresh=1' : '';
-    return fetchJSON<VODDetail>(`/api/vods/${encodeURIComponent(id)}${qs}`);
+    const url = `/api/vods/${encodeURIComponent(id)}${qs}`;
+    const data = await fetchJSON<VODDetail>(url, { signal: opts?.signal });
+    if (!opts?.refresh) {
+      setBoundedCache(vodDetailCache, url, data);
+    }
+    return data;
   },
 
-  getVODChapters(id: string) {
-    return fetchJSON<{ chapters: Chapter[] }>(`/api/vods/${encodeURIComponent(id)}/chapters`);
+  getVODChapters(id: string, opts?: { signal?: AbortSignal }) {
+    return fetchJSON<{ chapters: Chapter[] }>(`/api/vods/${encodeURIComponent(id)}/chapters`, {
+      signal: opts?.signal,
+    });
   },
 
-  updateVODSync(
+  async updateVODSync(
     id: string,
     payload: {
       manualOffsetSec?: number;
@@ -344,14 +398,17 @@ export const api = {
       scope?: 'user' | 'global';
     }
   ) {
-    return fetchJSON<VODDetail>(`/api/vods/${encodeURIComponent(id)}/sync`, {
+    const data = await fetchJSON<VODDetail>(`/api/vods/${encodeURIComponent(id)}/sync`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+    invalidateVodCaches();
+    return data;
   },
 
   updateVODProgress(id: string, watchedSec: number): Promise<boolean> {
+    invalidateVodCaches();
     return fetch(`/api/vods/${encodeURIComponent(id)}/progress`, {
       method: 'PATCH',
       credentials: 'same-origin',
@@ -391,12 +448,14 @@ export const api = {
     return fetchJSON<{ messages: ChatMessage[] }>(`/api/chat/search?${sp.toString()}`);
   },
 
-  getEmotes() {
-    return fetchJSON<DggEmote[]>('/api/dgg/emotes', { cache: 'no-cache' });
+  getEmotes(opts?: { bust?: number }) {
+    const qs = opts?.bust ? `?v=${opts.bust}` : '';
+    return fetchJSON<DggEmote[]>(`/api/dgg/emotes${qs}`, opts?.bust ? { cache: 'no-cache' } : undefined);
   },
 
-  getFlairs() {
-    return fetchJSON<DggFlair[]>('/api/dgg/flairs', { cache: 'no-cache' });
+  getFlairs(opts?: { bust?: number }) {
+    const qs = opts?.bust ? `?v=${opts.bust}` : '';
+    return fetchJSON<DggFlair[]>(`/api/dgg/flairs${qs}`, opts?.bust ? { cache: 'no-cache' } : undefined);
   },
 
   getKickPlayback(uuid: string) {
@@ -415,13 +474,15 @@ export const api = {
     return fetchJSON<StoryboardSpec>(`/api/youtube/${encodeURIComponent(videoId)}/storyboard`);
   },
 
-  triggerSync(target: SyncTarget = 'all') {
-    return fetchJSON<{
+  async triggerSync(target: SyncTarget = 'all') {
+    const res = await fetchJSON<{
       target: string;
       stats?: { sheetsVods: number; youtubeVods: number; kickVods: number; matched: number };
       backfill?: BackfillStatus;
       warning?: string;
     }>(`/api/sync?target=${encodeURIComponent(target)}`, { method: 'POST' });
+    invalidateVodCaches();
+    return res;
   },
 
   getSyncStatus() {

@@ -289,43 +289,64 @@ export function HomePage() {
     setPage(1);
   };
 
-  const loadVODs = async (q = query, targetPage = page) => {
+  const loadVODs = async (q = query, targetPage = page, signal?: AbortSignal) => {
     const reqId = ++requestIdRef.current;
-    setLoading(true);
-    setSearchFailed(false);
-    const busyTimer = window.setTimeout(() => {
-      if (reqId === requestIdRef.current) setShowBusy(true);
-    }, 120);
+    const offset = (targetPage - 1) * PAGE_SIZE;
+    const effectiveQ = buildEffectiveQuery(q, anyOfText, excludeText, searchScope);
+    const listParams = {
+      q: effectiveQ || undefined,
+      from: dateFrom || undefined,
+      to: dateTo || undefined,
+      categories: categories.length > 0 ? categories : undefined,
+      hasChapters: hasChaptersOnly || undefined,
+      hasChat: hasChatOnly || undefined,
+      sort: sortBy,
+      limit: PAGE_SIZE,
+      offset,
+    };
+
+    const cached = api.peekListVODs(listParams);
+    if (cached) {
+      const cachedItems =
+        !authLoadingRef.current && !userRef.current
+          ? localStore.applyGuestProgressToList(cached.items)
+          : cached.items;
+      setItems(cachedItems);
+      setTotal(cached.total);
+      setLoading(false);
+      setShowBusy(false);
+      setSearchFailed(false);
+    } else {
+      setLoading(true);
+      setSearchFailed(false);
+    }
+
+    const busyTimer = cached
+      ? null
+      : window.setTimeout(() => {
+          if (reqId === requestIdRef.current) setShowBusy(true);
+        }, 120);
     try {
-      const offset = (targetPage - 1) * PAGE_SIZE;
-      const effectiveQ = buildEffectiveQuery(q, anyOfText, excludeText, searchScope);
-      const res = await api.listVODs({
-        q: effectiveQ || undefined,
-        from: dateFrom || undefined,
-        to: dateTo || undefined,
-        categories: categories.length > 0 ? categories : undefined,
-        hasChapters: hasChaptersOnly || undefined,
-        hasChat: hasChatOnly || undefined,
-        sort: sortBy,
-        limit: PAGE_SIZE,
-        offset,
-      });
-      if (reqId !== requestIdRef.current) return;
+      const res = await api.listVODs(listParams, { signal });
+      if (reqId !== requestIdRef.current || signal?.aborted) return;
       const nextItems =
         !authLoadingRef.current && !userRef.current
           ? localStore.applyGuestProgressToList(res.items)
           : res.items;
       setItems(nextItems);
       setTotal(res.total);
-    } catch {
-      if (reqId === requestIdRef.current) {
+    } catch (err) {
+      if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        return;
+      }
+      if (reqId === requestIdRef.current && !cached) {
         setItems([]);
         setTotal(0);
         setSearchFailed(true);
       }
     } finally {
-      window.clearTimeout(busyTimer);
-      if (reqId === requestIdRef.current) {
+      if (busyTimer !== null) window.clearTimeout(busyTimer);
+      if (reqId === requestIdRef.current && !signal?.aborted) {
         setLoading(false);
         setShowBusy(false);
       }
@@ -354,18 +375,22 @@ export function HomePage() {
       prev.query !== query || prev.anyOfText !== anyOfText || prev.excludeText !== excludeText;
     prevTextInputsRef.current = { query, anyOfText, excludeText };
 
+    const controller = new AbortController();
+
     if (!textChanged) {
-      void loadVODs(query, page);
+      void loadVODs(query, page, controller.signal);
       return () => {
+        controller.abort();
         requestIdRef.current++;
       };
     }
 
     const t = window.setTimeout(() => {
-      void loadVODs(query, page);
+      void loadVODs(query, page, controller.signal);
     }, 200);
     return () => {
       window.clearTimeout(t);
+      controller.abort();
       requestIdRef.current++;
     };
   }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, sortBy, page, authRevision, progressVersion]);
