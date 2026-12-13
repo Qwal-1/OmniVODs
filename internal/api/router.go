@@ -128,6 +128,12 @@ func NewRouter(
 	chatRL := NewRateLimiter(60, 20, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	upstreamRL := NewRateLimiter(20, 10, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	authRL := NewRateLimiter(15, 5, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
+	if !opts.DisableRateLimit {
+		readRL.StartSweeper(opts.ShutdownCtx)
+		chatRL.StartSweeper(opts.ShutdownCtx)
+		upstreamRL.StartSweeper(opts.ShutdownCtx)
+		authRL.StartSweeper(opts.ShutdownCtx)
+	}
 
 	applyRL := func(rl *RateLimiter) func(http.Handler) http.Handler {
 		if opts.DisableRateLimit {

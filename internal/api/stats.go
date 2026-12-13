@@ -117,6 +117,7 @@ func (t *TrafficTracker) StartFlusher(ctx context.Context, store db.Store) {
 				flushCancel()
 				return
 			case <-ticker.C:
+				t.SweepIfDue(time.Now().UTC())
 				flushCtx, flushCancel := context.WithTimeout(ctx, 10*time.Second)
 				if err := t.FlushToStore(flushCtx, store); err != nil {
 					slog.Warn("traffic stats flush failed", "err", err)
@@ -352,7 +353,11 @@ func (t *TrafficTracker) Record(ip string, path string, rawQuery string) {
 			}
 		}
 	}
+}
 
+func (t *TrafficTracker) SweepIfDue(now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	if now.Sub(t.lastSweep) > 5*time.Minute {
 		t.sweepLocked(now)
 	}

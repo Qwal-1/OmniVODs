@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"strconv"
@@ -46,19 +47,41 @@ func NewRateLimiter(requestsPerMinute int, burst int, trustProxy bool, trustClou
 
 const maxRateLimitBuckets = 8192
 
+// StartSweeper periodically evicts stale IP buckets on a background ticker
+// so Allow() stays O(1) on the request hot path.
+func (rl *RateLimiter) StartSweeper(ctx context.Context) {
+	if ctx == nil {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-ticker.C:
+				rl.Sweep(now)
+			}
+		}
+	}()
+}
+
+func (rl *RateLimiter) Sweep(now time.Time) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	for k, b := range rl.buckets {
+		if now.Sub(b.lastSeen) > 10*time.Minute {
+			delete(rl.buckets, k)
+		}
+	}
+	rl.lastSweepTime = now
+}
+
 func (rl *RateLimiter) Allow(ip string) (bool, int) {
 	now := time.Now()
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
-
-	if now.Sub(rl.lastSweepTime) > 5*time.Minute {
-		for k, b := range rl.buckets {
-			if now.Sub(b.lastSeen) > 10*time.Minute {
-				delete(rl.buckets, k)
-			}
-		}
-		rl.lastSweepTime = now
-	}
 
 	b, ok := rl.buckets[ip]
 	if !ok {
