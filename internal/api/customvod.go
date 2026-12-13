@@ -46,8 +46,9 @@ func extractRumbleID(rawURL string) (id string, isEmbed bool) {
 	return "", false
 }
 
+var customVODHTTPClient = &http.Client{Timeout: 10 * time.Second}
+
 func fetchTwitchVODMetadata(ctx context.Context, videoID string) (*externalVODMeta, error) {
-	client := &http.Client{Timeout: 10 * time.Second}
 	payload := map[string]any{
 		"query": `query($id:ID!){video(id:$id){title lengthSeconds createdAt publishedAt previewThumbnailURL(width:640,height:360) owner{displayName}}}`,
 		"variables": map[string]string{
@@ -67,7 +68,7 @@ func fetchTwitchVODMetadata(ctx context.Context, videoID string) (*externalVODMe
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36")
 
-	resp, err := client.Do(req)
+	resp, err := customVODHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +118,6 @@ func fetchTwitchVODMetadata(ctx context.Context, videoID string) (*externalVODMe
 }
 
 func fetchRumbleVODMetadata(ctx context.Context, rawURL string, pageID string, isEmbed bool) (*externalVODMeta, error) {
-	client := &http.Client{Timeout: 8 * time.Second}
 	ua := "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 	meta := &externalVODMeta{EmbedID: pageID}
@@ -133,7 +133,7 @@ func fetchRumbleVODMetadata(ctx context.Context, rawURL string, pageID string, i
 	req.Header.Set("User-Agent", ua)
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := client.Do(req)
+	resp, err := customVODHTTPClient.Do(req)
 	if err != nil {
 		return meta, err
 	}
