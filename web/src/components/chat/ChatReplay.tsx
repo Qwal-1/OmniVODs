@@ -50,8 +50,8 @@ interface BufferedMessage extends ChatMessage {
   displayTs: number;
 }
 
-function buildSortedBuffer(map: Map<number, ChatMessage>): BufferedMessage[] {
-  const sorted = Array.from(map.values()).sort((a, b) => a.timestamp - b.timestamp || a.id - b.id);
+function buildBufferedSlice(raw: ChatMessage[]): BufferedMessage[] {
+  const sorted = raw.slice().sort((a, b) => a.timestamp - b.timestamp || a.id - b.id);
   const out: BufferedMessage[] = new Array(sorted.length);
   let i = 0;
   while (i < sorted.length) {
@@ -70,6 +70,37 @@ function buildSortedBuffer(map: Map<number, ChatMessage>): BufferedMessage[] {
     }
     i = j;
   }
+  return out;
+}
+
+function buildSortedBuffer(map: Map<number, ChatMessage>): BufferedMessage[] {
+  return buildBufferedSlice(Array.from(map.values()));
+}
+
+function mergeSortedBuffers(existing: BufferedMessage[], incoming: BufferedMessage[]): BufferedMessage[] {
+  if (existing.length === 0) return incoming;
+  if (incoming.length === 0) return existing;
+  const out: BufferedMessage[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < existing.length && j < incoming.length) {
+    const a = existing[i];
+    const b = incoming[j];
+    const cmp = a.timestamp - b.timestamp || a.id - b.id;
+    if (cmp < 0) {
+      out.push(a);
+      i++;
+    } else if (cmp > 0) {
+      out.push(b);
+      j++;
+    } else {
+      out.push(b);
+      i++;
+      j++;
+    }
+  }
+  while (i < existing.length) out.push(existing[i++]);
+  while (j < incoming.length) out.push(incoming[j++]);
   return out;
 }
 
@@ -284,6 +315,7 @@ export function ChatReplay({
   const failedUntilRef = useRef<Map<number, number>>(new Map());
   const msgMapRef = useRef<Map<number, ChatMessage>>(new Map());
   const sortedMsgsRef = useRef<BufferedMessage[]>([]);
+  const knownNicksRef = useRef<Map<string, string>>(new Map());
   const lastEndIdxRef = useRef(-1);
 
   // Reset local buffer when switching VODs
@@ -294,6 +326,7 @@ export function ChatReplay({
     failedUntilRef.current.clear();
     msgMapRef.current.clear();
     sortedMsgsRef.current = [];
+    knownNicksRef.current = new Map();
     setPendingOffset(null);
     setAutoScroll(true);
     setHighlightedUsers([]);
@@ -420,10 +453,14 @@ export function ChatReplay({
     setError(null);
     try {
       let cursor: string | undefined;
+      const newlyAdded: ChatMessage[] = [];
       do {
         const res = await api.getChat(chunkStartMs, chunkStartMs + CHUNK_MS - 1, 5000, cursor);
         if (inflight !== inflightChunksRef.current) return;
         for (const m of res.messages) {
+          if (!msgMapRef.current.has(m.id)) {
+            newlyAdded.push(m);
+          }
           msgMapRef.current.set(m.id, m);
         }
         cursor = res.nextCursor;
@@ -448,9 +485,19 @@ export function ChatReplay({
             msgMapRef.current.delete(id);
           }
         }
+        sortedMsgsRef.current = buildSortedBuffer(msgMapRef.current);
+        const rebuilt = new Map<string, string>();
+        for (const m of sortedMsgsRef.current) {
+          if (m.nick) rebuilt.set(m.nick.toLowerCase(), m.nick);
+        }
+        knownNicksRef.current = rebuilt;
+      } else if (newlyAdded.length > 0) {
+        sortedMsgsRef.current = mergeSortedBuffers(sortedMsgsRef.current, buildBufferedSlice(newlyAdded));
+        const nickMap = knownNicksRef.current;
+        for (const m of newlyAdded) {
+          if (m.nick) nickMap.set(m.nick.toLowerCase(), m.nick);
+        }
       }
-
-      sortedMsgsRef.current = buildSortedBuffer(msgMapRef.current);
       setBufferVersion((v) => v + 1);
     } catch (e) {
       if (inflight !== inflightChunksRef.current) return;
@@ -492,15 +539,7 @@ export function ChatReplay({
   }, [currentChunk, prefetchNext, vodId, ensureChunkLoaded]);
 
   // Index of known chatters in the loaded buffer for detecting in-message username mentions
-  const knownNicks = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const m of sortedMsgsRef.current) {
-      if (m.nick) {
-        map.set(m.nick.toLowerCase(), m.nick);
-      }
-    }
-    return map;
-  }, [bufferVersion]);
+  const knownNicks = knownNicksRef.current;
 
   const highlightedLower = useMemo(
     () => highlightedUsers.map((u) => u.toLowerCase()),
