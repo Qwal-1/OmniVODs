@@ -121,9 +121,12 @@ CREATE TABLE IF NOT EXISTS user_vod_progress (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     vod_id TEXT NOT NULL REFERENCES vods(id) ON DELETE CASCADE,
     watched_sec INTEGER NOT NULL DEFAULT 0,
+    completed BOOLEAN NOT NULL DEFAULT FALSE,
     last_watched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, vod_id)
 );
+
+ALTER TABLE user_vod_progress ADD COLUMN IF NOT EXISTS completed BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE INDEX IF NOT EXISTS idx_user_vod_progress_recent ON user_vod_progress(user_id, last_watched_at DESC);
 

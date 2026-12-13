@@ -186,6 +186,7 @@ export function WatchPage() {
       const canResume =
         !isCustomVod &&
         !hasExplicitTime &&
+        !detail.completed &&
         detail.watchedSec > 5 &&
         (detail.durationSec <= 0 || detail.watchedSec < detail.durationSec - 30);
       const resumeAt = canResume ? detail.watchedSec : querySec;
@@ -265,6 +266,7 @@ export function WatchPage() {
     const next = localStore.applyGuestStateToDetail(current);
     setVod(next);
     if (
+      !next.completed &&
       guestProgress > 5 &&
       !hasExplicitTime &&
       latestSecRef.current < 3 &&

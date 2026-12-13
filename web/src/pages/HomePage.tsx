@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, Bug, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, MessageSquare, Play, Radio, RefreshCw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
-import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODListItem } from '../api/client';
+import { BarChart3, Bug, CheckCircle2, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, MessageSquare, Play, Radio, RefreshCw, RotateCcw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
+import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODListItem, type WatchStatusFilter } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { GitHubLogo, KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { detectIncompleteLwod, formatApproxDuration } from '../components/chapters/ChapterPanel';
@@ -34,6 +34,11 @@ const SearchSyntaxModal = lazy(() =>
 
 const PAGE_SIZE = 30;
 const chapterPreviewCache = new Map<string, Chapter[]>();
+
+function isVodWatched(vod: Pick<VODListItem, 'completed' | 'watchedSec' | 'durationSec'>): boolean {
+  if (vod.completed) return true;
+  return vod.durationSec > 60 && vod.watchedSec >= vod.durationSec - 30;
+}
 
 const CATEGORY_CHIPS: { key: string; label: string }[] = [
   { key: 'debate', label: 'Debate' },
@@ -220,6 +225,10 @@ export function HomePage() {
   });
   const [hasChaptersOnly, setHasChaptersOnly] = useState(() => searchParams.get('chapters') === '1');
   const [hasChatOnly, setHasChatOnly] = useState(() => searchParams.get('chat') === '1');
+  const [watchStatus, setWatchStatus] = useState<WatchStatusFilter>(() => {
+    const raw = searchParams.get('watch');
+    return raw === 'unwatched' || raw === 'in_progress' || raw === 'watched' ? raw : 'all';
+  });
   const [sortBy, setSortBy] = useState<SortOption>(() => {
     const raw = searchParams.get('sort');
     return raw === 'oldest' || raw === 'longest' ? raw : 'newest';
@@ -234,6 +243,7 @@ export function HomePage() {
         searchParams.get('cat') ||
         searchParams.get('chapters') === '1' ||
         searchParams.get('chat') === '1' ||
+        searchParams.get('watch') ||
         (searchParams.get('sort') && searchParams.get('sort') !== 'newest')
     )
   );
@@ -288,6 +298,7 @@ export function HomePage() {
     categories.length +
     (hasChaptersOnly ? 1 : 0) +
     (hasChatOnly ? 1 : 0) +
+    (watchStatus !== 'all' ? 1 : 0) +
     (sortBy !== 'newest' ? 1 : 0);
 
   const resetFilters = () => {
@@ -299,6 +310,7 @@ export function HomePage() {
     setCategories([]);
     setHasChaptersOnly(false);
     setHasChatOnly(false);
+    setWatchStatus('all');
     setSortBy('newest');
     setPage(1);
   };
@@ -308,10 +320,61 @@ export function HomePage() {
     setPage(1);
   };
 
+  const handleToggleWatched = (vod: VODListItem) => {
+    const nextWatched = !isVodWatched(vod);
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === vod.id
+          ? {
+              ...it,
+              completed: nextWatched,
+              watchedSec: nextWatched ? it.watchedSec : 0,
+            }
+          : it
+      )
+    );
+    if (user) {
+      void api.setVODCompleted(vod.id, nextWatched);
+    } else {
+      localStore.setCompleted(vod.id, nextWatched);
+    }
+  };
+
+  const handleClearProgress = (vod: VODListItem) => {
+    setItems((prev) =>
+      prev.map((it) => (it.id === vod.id ? { ...it, completed: false, watchedSec: 0 } : it))
+    );
+    if (user) {
+      void api.clearVODProgress(vod.id);
+    } else {
+      localStore.clearVodProgress(vod.id);
+    }
+  };
+
   const loadVODs = async (q = query, targetPage = page, signal?: AbortSignal) => {
     const reqId = ++requestIdRef.current;
     const offset = (targetPage - 1) * PAGE_SIZE;
     const effectiveQ = buildEffectiveQuery(q, anyOfText, excludeText, searchScope);
+    const isGuest = !authLoadingRef.current && !userRef.current;
+    const guestProgressMap = isGuest && watchStatus !== 'all' ? localStore.getAllProgress() : null;
+    const guestProgress = guestProgressMap
+      ? Object.entries(guestProgressMap).map(([vodId, entry]) => ({
+          vodId,
+          watchedSec: entry.watchedSec,
+          completed: Boolean(entry.completed),
+        }))
+      : null;
+
+    if (isGuest && (watchStatus === 'watched' || watchStatus === 'in_progress') && (!guestProgress || guestProgress.length === 0)) {
+      setItems([]);
+      setTotal(0);
+      setLoading(false);
+      setShowBusy(false);
+      setSearchFailed(false);
+      return;
+    }
+
+    const useGuestQuery = Boolean(isGuest && watchStatus !== 'all' && guestProgress && guestProgress.length > 0);
     const listParams = {
       q: effectiveQ || undefined,
       from: dateFrom || undefined,
@@ -319,17 +382,17 @@ export function HomePage() {
       categories: categories.length > 0 ? categories : undefined,
       hasChapters: hasChaptersOnly || undefined,
       hasChat: hasChatOnly || undefined,
+      watch: !isGuest && watchStatus !== 'all' ? watchStatus : undefined,
       sort: sortBy,
       limit: PAGE_SIZE,
       offset,
     };
 
-    const cached = api.peekListVODs(listParams);
+    const cached = useGuestQuery ? null : api.peekListVODs(listParams);
     if (cached) {
-      const cachedItems =
-        !authLoadingRef.current && !userRef.current
-          ? localStore.applyGuestProgressToList(cached.items)
-          : cached.items;
+      const cachedItems = isGuest
+        ? localStore.applyGuestProgressToList(cached.items)
+        : cached.items;
       setItems(cachedItems);
       setTotal(cached.total);
       setLoading(false);
@@ -346,10 +409,15 @@ export function HomePage() {
           if (reqId === requestIdRef.current) setShowBusy(true);
         }, 120);
     try {
-      const res = await api.listVODs(listParams, { signal });
+      const res = useGuestQuery
+        ? await api.queryVODs(
+            { ...listParams, watch: watchStatus, guestProgress: guestProgress ?? [] },
+            { signal }
+          )
+        : await api.listVODs(listParams, { signal });
       if (reqId !== requestIdRef.current || signal?.aborted) return;
       const nextItems =
-        !authLoadingRef.current && !userRef.current
+        !useGuestQuery && !authLoadingRef.current && !userRef.current
           ? localStore.applyGuestProgressToList(res.items)
           : res.items;
       setItems(nextItems);
@@ -391,6 +459,7 @@ export function HomePage() {
       if (categories.length > 0) next.set('cat', categories.join(','));
       if (hasChaptersOnly) next.set('chapters', '1');
       if (hasChatOnly) next.set('chat', '1');
+      if (watchStatus !== 'all') next.set('watch', watchStatus);
       if (sortBy !== 'newest') next.set('sort', sortBy);
       if (page > 1) next.set('page', String(page));
       setSearchParams(next, { replace: true });
@@ -403,9 +472,14 @@ export function HomePage() {
 
     const t = window.setTimeout(syncURL, 200);
     return () => window.clearTimeout(t);
-  }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, sortBy, page, setSearchParams]);
+  }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, watchStatus, sortBy, page, setSearchParams]);
+
+  const waitingForAuthWatchFilter = watchStatus !== 'all' && authLoading;
 
   useEffect(() => {
+    if (waitingForAuthWatchFilter) {
+      return;
+    }
     const prev = prevTextInputsRef.current;
     const textChanged =
       prev.query !== query || prev.anyOfText !== anyOfText || prev.excludeText !== excludeText;
@@ -429,7 +503,7 @@ export function HomePage() {
       controller.abort();
       requestIdRef.current++;
     };
-  }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, sortBy, page, authRevision, progressVersion]);
+  }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, watchStatus, sortBy, page, waitingForAuthWatchFilter, authRevision, progressVersion]);
 
   // If initial listVODs resolved before /api/auth/me finished and the visitor turns out to be a guest,
   // overlay local guest progress in-memory without issuing a second network request.
@@ -1000,8 +1074,40 @@ export function HomePage() {
                 </div>
               </div>
 
-              {/* Sort & Has Chapters */}
+              {/* Sort, Watch Status & Has Chapters */}
               <div className="flex flex-wrap items-center gap-3">
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    Watch
+                  </span>
+                  <div className="inline-flex rounded-md border border-zinc-300 dark:border-zinc-700 overflow-hidden bg-zinc-50 dark:bg-[#0b0c0e]">
+                    {(
+                      [
+                        { key: 'all', label: 'All' },
+                        { key: 'unwatched', label: 'Unwatched' },
+                        { key: 'in_progress', label: 'In progress' },
+                        { key: 'watched', label: 'Watched' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => {
+                          setWatchStatus(opt.key);
+                          setPage(1);
+                        }}
+                        className={`px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
+                          watchStatus === opt.key
+                            ? 'bg-sky-600 text-white'
+                            : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <label className="inline-flex items-center gap-1.5 cursor-pointer text-zinc-700 dark:text-zinc-300 select-none">
                   <input
                     type="checkbox"
@@ -1154,6 +1260,20 @@ export function HomePage() {
                 </button>
               </span>
             )}
+            {watchStatus !== 'all' && (
+              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${
+                watchStatus === 'watched'
+                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                  : watchStatus === 'in_progress'
+                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                    : 'bg-sky-500/15 border-sky-500/30 text-sky-700 dark:text-sky-300'
+              }`}>
+                {watchStatus === 'watched' ? 'Watched' : watchStatus === 'in_progress' ? 'In progress' : 'Unwatched'}
+                <button type="button" onClick={() => { setWatchStatus('all'); setPage(1); }} className="hover:text-zinc-900 dark:hover:text-white cursor-pointer" aria-label="Remove watch status filter">
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
             {sortBy !== 'newest' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-200/80 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200">
                 Sort: {sortBy === 'oldest' ? 'Oldest' : 'Longest'}
@@ -1238,7 +1358,10 @@ export function HomePage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {items.map((vod, idx) => (
+            {items.map((vod, idx) => {
+              const watched = isVodWatched(vod);
+              const inProgress = !watched && vod.watchedSec > 0;
+              return (
               <div
                 key={vod.id}
                 className={`group rounded-xl bg-white dark:bg-[#14161b] border shadow-sm dark:shadow-none overflow-hidden flex flex-col transition-colors ${
@@ -1247,12 +1370,16 @@ export function HomePage() {
                     : 'border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700'
                 }`}
               >
-                <VODCardThumbnail vod={vod} index={idx} />
+                <VODCardThumbnail vod={vod} index={idx} watched={watched} />
 
                 <div className="p-3.5 flex-1 flex flex-col">
                   <Link
                     to={buildVodPath(vod)}
-                    className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 line-clamp-2 mb-1.5"
+                    className={`font-semibold text-sm group-hover:text-sky-600 dark:group-hover:text-sky-400 line-clamp-2 mb-1.5 transition-colors ${
+                      watched
+                        ? 'text-zinc-400 dark:text-zinc-500'
+                        : 'text-zinc-900 dark:text-zinc-100'
+                    }`}
                   >
                     <HighlightText text={vod.title} terms={highlightTerms} />
                   </Link>
@@ -1285,11 +1412,38 @@ export function HomePage() {
                         </button>
                       );
                     })()}
-                    {user?.isAdmin && vod.viewCount !== undefined && (
-                      <span className="inline-flex items-center gap-1 ml-auto font-mono text-zinc-500 dark:text-zinc-400" title="All-time VOD views (admin only)">
-                        <Eye className="w-3 h-3" /> {vod.viewCount.toLocaleString()}
-                      </span>
-                    )}
+                    <div className="ml-auto flex items-center gap-1.5">
+                      {user?.isAdmin && vod.viewCount !== undefined && (
+                        <span className="inline-flex items-center gap-1 font-mono text-zinc-500 dark:text-zinc-400 mr-0.5" title="All-time VOD views (admin only)">
+                          <Eye className="w-3 h-3" /> {vod.viewCount.toLocaleString()}
+                        </span>
+                      )}
+                      {inProgress && (
+                        <button
+                          type="button"
+                          onClick={() => handleClearProgress(vod)}
+                          title={`Clear watch progress (${formatHMS(vod.watchedSec)})`}
+                          aria-label="Clear watch progress"
+                          className="p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleWatched(vod)}
+                        title={watched ? 'Watched — click to mark as unwatched (clears progress)' : 'Mark as watched'}
+                        aria-label={watched ? 'Mark as unwatched (clears progress)' : 'Mark as watched'}
+                        aria-pressed={watched}
+                        className={`p-0.5 rounded transition-all cursor-pointer ${
+                          watched
+                            ? 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-500/15'
+                            : 'text-zinc-400 hover:text-emerald-600 dark:text-zinc-500 dark:hover:text-emerald-400 hover:bg-emerald-500/15 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   {vod.isLive && (
@@ -1363,7 +1517,8 @@ export function HomePage() {
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -1463,7 +1618,7 @@ export function HomePage() {
   );
 }
 
-function VODCardThumbnail({ vod, index }: { vod: VODListItem; index: number }) {
+function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: number; watched: boolean }) {
   const [hovered, setHovered] = useState<'youtube' | 'kick' | null>(null);
   const [topLayer, setTopLayer] = useState<'youtube' | 'kick'>('kick');
   const hoveredRef = useRef<'youtube' | 'kick' | null>(null);
@@ -1473,9 +1628,10 @@ function VODCardThumbnail({ vod, index }: { vod: VODListItem; index: number }) {
   const kickWatchPath = buildVodPath(vod, true);
   const imgLoading = index < 6 ? 'eager' : 'lazy';
   const imgFetchPriority = index < 3 ? 'high' : undefined;
+  const watchedImgClass = watched ? 'opacity-50 group-hover:opacity-95 transition-opacity duration-300' : '';
 
   const progressBar =
-    vod.watchedSec > 0 ? (
+    !watched && vod.watchedSec > 0 ? (
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-1 bg-zinc-800/90"
         title={`Watched ${formatHMS(vod.watchedSec)}${vod.durationSec > 0 ? ` / ${formatHMS(vod.durationSec)}` : ''}`}
@@ -1525,7 +1681,7 @@ function VODCardThumbnail({ vod, index }: { vod: VODListItem; index: number }) {
             <img
               src={vod.thumbnailUrl}
               alt={vod.title}
-              className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+              className={`w-full h-full object-cover group-hover:scale-[1.02] transition-all duration-300 ${watchedImgClass}`}
               loading={imgLoading}
               decoding="async"
               fetchPriority={imgFetchPriority}
@@ -1639,7 +1795,7 @@ function VODCardThumbnail({ vod, index }: { vod: VODListItem; index: number }) {
           <img
             src={vod.thumbnailUrl}
             alt={`${vod.title} (YouTube)`}
-            className="w-full h-full object-cover"
+            className={`w-full h-full object-cover ${watchedImgClass}`}
             loading={imgLoading}
             decoding="async"
             fetchPriority={imgFetchPriority}
@@ -1669,7 +1825,7 @@ function VODCardThumbnail({ vod, index }: { vod: VODListItem; index: number }) {
           <img
             src={kickThumb}
             alt={`${vod.title} (Kick)`}
-            className="w-full h-full object-cover"
+            className={`w-full h-full object-cover ${watchedImgClass}`}
             loading={imgLoading}
             decoding="async"
           />

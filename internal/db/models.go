@@ -25,6 +25,7 @@ type VOD struct {
 	ManualStartMs   *int64     `json:"manualStartMs,omitempty"`
 	ManualOffsetSec int        `json:"manualOffsetSec"`
 	WatchedSec      int        `json:"watchedSec"`
+	Completed       bool       `json:"completed,omitempty"`
 	LastWatchedAt   *time.Time `json:"lastWatchedAt,omitempty"`
 	SheetID         string     `json:"sheetId,omitempty"`
 	SheetGID        string     `json:"sheetGid,omitempty"`
@@ -149,19 +150,27 @@ type VODDetail struct {
 	IsLive          bool      `json:"isLive,omitempty"`
 }
 
+type GuestProgressItem struct {
+	VODID      string `json:"vodId"`
+	WatchedSec int    `json:"watchedSec"`
+	Completed  bool   `json:"completed,omitempty"`
+}
+
 type ListVODsParams struct {
-	Query        string
-	Source       string
-	UserID       string
-	IncludeStats bool
-	DateFrom     string
-	DateTo       string
-	Categories   []string
-	HasChapters  bool
-	HasChat      bool
-	Sort         string // "newest" (default) | "oldest" | "longest"
-	Limit        int
-	Offset       int
+	Query         string
+	Source        string
+	UserID        string
+	IncludeStats  bool
+	DateFrom      string
+	DateTo        string
+	Categories    []string
+	HasChapters   bool
+	HasChat       bool
+	WatchStatus   string // "" | "unwatched" | "in_progress" | "watched"
+	GuestProgress []GuestProgressItem
+	Sort          string // "newest" (default) | "oldest" | "longest"
+	Limit         int
+	Offset        int
 }
 
 type SyncOverride struct {
@@ -189,5 +198,6 @@ type SessionUser struct {
 type ProgressMergeItem struct {
 	VODID       string `json:"vodId"`
 	WatchedSec  int    `json:"watchedSec"`
+	Completed   bool   `json:"completed,omitempty"`
 	UpdatedAtMs int64  `json:"updatedAtMs"`
 }

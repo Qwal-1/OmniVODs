@@ -34,6 +34,7 @@ export interface VOD {
   manualStartMs?: number;
   manualOffsetSec: number;
   watchedSec: number;
+  completed?: boolean;
   lastWatchedAt?: string;
   sheetId?: string;
   sheetGid?: string;
@@ -288,6 +289,8 @@ export function invalidateVodCaches(): void {
   vodDetailCache.clear();
 }
 
+export type WatchStatusFilter = 'all' | 'unwatched' | 'in_progress' | 'watched';
+
 export interface ListVODsQueryParams {
   q?: string;
   source?: string;
@@ -296,9 +299,16 @@ export interface ListVODsQueryParams {
   categories?: string[];
   hasChapters?: boolean;
   hasChat?: boolean;
+  watch?: WatchStatusFilter;
   sort?: 'newest' | 'oldest' | 'longest';
   limit?: number;
   offset?: number;
+}
+
+export interface GuestProgressItem {
+  vodId: string;
+  watchedSec: number;
+  completed?: boolean;
 }
 
 function buildListVODsURL(params: ListVODsQueryParams): string {
@@ -310,6 +320,7 @@ function buildListVODsURL(params: ListVODsQueryParams): string {
   if (params.categories && params.categories.length > 0) sp.set('cat', params.categories.join(','));
   if (params.hasChapters) sp.set('chapters', '1');
   if (params.hasChat) sp.set('chat', '1');
+  if (params.watch && params.watch !== 'all') sp.set('watch', params.watch);
   if (params.sort && params.sort !== 'newest') sp.set('sort', params.sort);
   if (params.limit) sp.set('limit', String(params.limit));
   if (params.offset) sp.set('offset', String(params.offset));
@@ -350,7 +361,7 @@ export const api = {
     return data.preferences ?? null;
   },
 
-  mergeProgress(items: { vodId: string; watchedSec: number; updatedAtMs: number }[]) {
+  mergeProgress(items: { vodId: string; watchedSec: number; completed?: boolean; updatedAtMs: number }[]) {
     invalidateVodCaches();
     return fetch('/api/user/progress/merge', {
       method: 'POST',
@@ -371,6 +382,31 @@ export const api = {
     const data = await fetchJSON<{ items: VODListItem[]; total: number }>(url, { signal: opts?.signal });
     setBoundedCache(listVodCache, url, data);
     return data;
+  },
+
+  queryVODs(
+    params: ListVODsQueryParams & { guestProgress?: GuestProgressItem[] },
+    opts?: { signal?: AbortSignal }
+  ) {
+    return fetchJSON<{ items: VODListItem[]; total: number }>('/api/vods/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        q: params.q || '',
+        source: params.source || '',
+        from: params.from || '',
+        to: params.to || '',
+        categories: params.categories ?? [],
+        hasChapters: Boolean(params.hasChapters),
+        hasChat: Boolean(params.hasChat),
+        watch: params.watch && params.watch !== 'all' ? params.watch : '',
+        sort: params.sort && params.sort !== 'newest' ? params.sort : '',
+        limit: params.limit ?? 30,
+        offset: params.offset ?? 0,
+        guestProgress: params.guestProgress ?? [],
+      }),
+      signal: opts?.signal,
+    });
   },
 
   async getVOD(id: string, opts?: { refresh?: boolean; signal?: AbortSignal }) {
@@ -417,6 +453,30 @@ export const api = {
       body: JSON.stringify({
         watchedSec: Math.floor(watchedSec),
       }),
+    })
+      .then((res) => res.ok)
+      .catch(() => false);
+  },
+
+  setVODCompleted(id: string, completed: boolean): Promise<boolean> {
+    invalidateVodCaches();
+    return fetch(`/api/vods/${encodeURIComponent(id)}/progress`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completed }),
+    })
+      .then((res) => res.ok)
+      .catch(() => false);
+  },
+
+  clearVODProgress(id: string): Promise<boolean> {
+    invalidateVodCaches();
+    return fetch(`/api/vods/${encodeURIComponent(id)}/progress`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clear: true }),
     })
       .then((res) => res.ok)
       .catch(() => false);

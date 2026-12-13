@@ -7,6 +7,7 @@ const MAX_SYNC_ENTRIES = 200;
 
 export interface LocalProgressEntry {
   watchedSec: number;
+  completed?: boolean;
   updatedAtMs: number;
 }
 
@@ -55,12 +56,49 @@ export const localStore = {
     return map[vodId]?.watchedSec ?? 0;
   },
 
+  getProgressEntry(vodId: string): LocalProgressEntry | null {
+    const map = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
+    return map[vodId] ?? null;
+  },
+
   setProgress(vodId: string, watchedSec: number) {
     const sec = Math.floor(watchedSec);
     if (!vodId || sec < 3) return;
     const map = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
-    map[vodId] = { watchedSec: sec, updatedAtMs: Date.now() };
+    map[vodId] = { watchedSec: sec, completed: false, updatedAtMs: Date.now() };
     writeMap(LS_PROGRESS_KEY, map, MAX_PROGRESS_ENTRIES);
+  },
+
+  setCompleted(vodId: string, completed: boolean) {
+    if (!vodId) return;
+    if (!completed) {
+      this.clearVodProgress(vodId);
+      return;
+    }
+    const map = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
+    const existing = map[vodId];
+    map[vodId] = {
+      watchedSec: existing?.watchedSec ?? 0,
+      completed: true,
+      updatedAtMs: Date.now(),
+    };
+    writeMap(LS_PROGRESS_KEY, map, MAX_PROGRESS_ENTRIES);
+  },
+
+  clearVodProgress(vodId: string) {
+    if (!vodId) return;
+    try {
+      const map = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
+      if (!(vodId in map)) return;
+      delete map[vodId];
+      if (Object.keys(map).length === 0) {
+        window.localStorage.removeItem(LS_PROGRESS_KEY);
+      } else {
+        writeMap(LS_PROGRESS_KEY, map, MAX_PROGRESS_ENTRIES);
+      }
+    } catch {
+      // ignore
+    }
   },
 
   clearProgress() {
@@ -71,12 +109,17 @@ export const localStore = {
     }
   },
 
-  clearMergedProgress(uploaded: { vodId: string; watchedSec: number; updatedAtMs: number }[]) {
+  clearMergedProgress(uploaded: { vodId: string; watchedSec: number; completed?: boolean; updatedAtMs: number }[]) {
     try {
       const current = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
       for (const item of uploaded) {
         const entry = current[item.vodId];
-        if (entry && entry.updatedAtMs <= item.updatedAtMs && entry.watchedSec === item.watchedSec) {
+        if (
+          entry &&
+          entry.updatedAtMs <= item.updatedAtMs &&
+          entry.watchedSec === item.watchedSec &&
+          Boolean(entry.completed) === Boolean(item.completed)
+        ) {
           delete current[item.vodId];
         }
       }
@@ -135,18 +178,20 @@ export const localStore = {
       return {
         ...item,
         watchedSec: local.watchedSec,
+        completed: Boolean(local.completed),
         lastWatchedAt: new Date(local.updatedAtMs).toISOString(),
       };
     });
   },
 
   applyGuestStateToDetail(detail: VODDetail): VODDetail {
-    const watchedSec = this.getProgress(detail.id);
+    const entry = this.getProgressEntry(detail.id);
     const sync = this.getSyncOverride(detail.id);
 
     let next: VODDetail = {
       ...detail,
-      watchedSec: watchedSec || detail.watchedSec,
+      watchedSec: entry?.watchedSec || detail.watchedSec,
+      completed: entry ? Boolean(entry.completed) : detail.completed,
     };
 
     if (sync) {

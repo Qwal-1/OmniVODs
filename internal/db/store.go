@@ -665,12 +665,13 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 
 	// Migrate per-user watch progress from superseded VOD to canonical VOD.
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, last_watched_at)
-		SELECT user_id, $1, watched_sec, last_watched_at
+		INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, completed, last_watched_at)
+		SELECT user_id, $1, watched_sec, completed, last_watched_at
 		FROM user_vod_progress
 		WHERE vod_id = $2
 		ON CONFLICT (user_id, vod_id) DO UPDATE SET
 			watched_sec = GREATEST(user_vod_progress.watched_sec, EXCLUDED.watched_sec),
+			completed = user_vod_progress.completed OR EXCLUDED.completed,
 			last_watched_at = GREATEST(user_vod_progress.last_watched_at, EXCLUDED.last_watched_at)
 	`, targetID, fromID); err != nil {
 		return fmt.Errorf("merge user progress %s -> %s: %w", fromID, targetID, err)
@@ -739,6 +740,58 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 		argIdx = compiled.NextArgIdx
 	}
 
+	userSelect := "0 AS watched_sec, FALSE AS completed, NULL::timestamptz AS last_watched_at"
+	userJoin := ""
+	hasProgressJoin := false
+	if params.UserID != "" {
+		userSelect = "COALESCE(p.watched_sec, 0) AS watched_sec, COALESCE(p.completed, FALSE) AS completed, p.last_watched_at"
+		userJoin = fmt.Sprintf("LEFT JOIN user_vod_progress p ON p.vod_id = v.id AND p.user_id = $%d", argIdx)
+		args = append(args, params.UserID)
+		argIdx++
+		hasProgressJoin = true
+	} else if len(params.GuestProgress) > 0 {
+		gpIDs := make([]string, len(params.GuestProgress))
+		gpWatched := make([]int, len(params.GuestProgress))
+		gpCompleted := make([]bool, len(params.GuestProgress))
+		for i, gp := range params.GuestProgress {
+			gpIDs[i] = gp.VODID
+			gpWatched[i] = gp.WatchedSec
+			gpCompleted[i] = gp.Completed
+		}
+		userSelect = "COALESCE(p.watched_sec, 0) AS watched_sec, COALESCE(p.completed, FALSE) AS completed, NULL::timestamptz AS last_watched_at"
+		userJoin = fmt.Sprintf(
+			"LEFT JOIN UNNEST($%d::text[], $%d::int[], $%d::boolean[]) AS p(vod_id, watched_sec, completed) ON p.vod_id = v.id",
+			argIdx, argIdx+1, argIdx+2,
+		)
+		args = append(args, gpIDs, gpWatched, gpCompleted)
+		argIdx += 3
+		hasProgressJoin = true
+	}
+
+	watchStatus := strings.ToLower(strings.TrimSpace(params.WatchStatus))
+	if watchStatus != "" {
+		const effDur = "COALESCE(NULLIF(v.duration_sec, 0), kv.duration_sec, 0)"
+		const watchedExpr = "(COALESCE(p.completed, FALSE) OR (" + effDur + " > 60 AND COALESCE(p.watched_sec, 0) >= " + effDur + " - 30))"
+		switch watchStatus {
+		case "watched":
+			if !hasProgressJoin {
+				conditions = append(conditions, "FALSE")
+			} else {
+				conditions = append(conditions, watchedExpr)
+			}
+		case "in_progress":
+			if !hasProgressJoin {
+				conditions = append(conditions, "FALSE")
+			} else {
+				conditions = append(conditions, "(COALESCE(p.watched_sec, 0) > 0 AND NOT "+watchedExpr+")")
+			}
+		case "unwatched":
+			if hasProgressJoin {
+				conditions = append(conditions, "(NOT "+watchedExpr+")")
+			}
+		}
+	}
+
 	where := ""
 	if len(conditions) > 0 {
 		where = "WHERE " + strings.Join(conditions, " AND ")
@@ -758,15 +811,6 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 	if params.IncludeStats {
 		statsSelect = "COALESCE(vs.views, 0) AS view_count"
 		statsJoin = "LEFT JOIN vod_stats vs ON vs.vod_id = v.id"
-	}
-
-	userSelect := "0 AS watched_sec, NULL::timestamptz AS last_watched_at"
-	userJoin := ""
-	if params.UserID != "" {
-		userSelect = "COALESCE(p.watched_sec, 0) AS watched_sec, p.last_watched_at"
-		userJoin = fmt.Sprintf("LEFT JOIN user_vod_progress p ON p.vod_id = v.id AND p.user_id = $%d", argIdx)
-		args = append(args, params.UserID)
-		argIdx++
 	}
 
 	args = append(args, limit, offset)
@@ -815,7 +859,7 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
 			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec,
-			&v.WatchedSec, &v.LastWatchedAt,
+			&v.WatchedSec, &v.Completed, &v.LastWatchedAt,
 			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
 			&v.ChapterCount, &v.CreatedAt, &v.UpdatedAt,
 			&viewCount,
@@ -884,7 +928,7 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 	// COUNT(*) OVER() yields no rows when offset is past the end; fall back to COUNT(*)
 	// so callers can clamp out-of-range page numbers accurately.
 	if len(items) == 0 && offset > 0 {
-		countSQL := fmt.Sprintf("SELECT COUNT(*) FROM vods v %s", where)
+		countSQL := fmt.Sprintf("SELECT COUNT(*) FROM vods v %s LEFT JOIN kick_vods kv ON kv.uuid = v.kick_vod_id %s", userJoin, where)
 		if err := s.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
 			return nil, 0, err
 		}
@@ -1087,7 +1131,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 				CASE WHEN us.vod_id IS NOT NULL THEN COALESCE(us.manual_start_ms, v.manual_start_ms) ELSE v.manual_start_ms END,
 				CASE WHEN us.vod_id IS NOT NULL THEN us.manual_offset_sec ELSE v.manual_offset_sec END,
 				(us.vod_id IS NOT NULL) AS has_personal_sync,
-				COALESCE(p.watched_sec, 0) AS watched_sec, p.last_watched_at,
+				COALESCE(p.watched_sec, 0) AS watched_sec, COALESCE(p.completed, FALSE) AS completed, p.last_watched_at,
 				v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
 				v.created_at, v.updated_at,
 				kv.uuid, kv.slug, kv.title, kv.start_ms, kv.duration_sec,
@@ -1100,7 +1144,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
 			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec, &hasPersonalSync,
-			&v.WatchedSec, &v.LastWatchedAt,
+			&v.WatchedSec, &v.Completed, &v.LastWatchedAt,
 			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
 			&v.CreatedAt, &v.UpdatedAt,
 			&kvUUID, &kvSlug, &kvTitle, &kvStartMs, &kvDur,
@@ -1309,12 +1353,32 @@ func (s *PostgresStore) UpdateUserVODProgress(ctx context.Context, userID, vodID
 		watchedSec = 0
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, last_watched_at)
-		SELECT $1, id, $3, NOW() FROM vods WHERE id = $2
+		INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, completed, last_watched_at)
+		SELECT $1, id, $3, FALSE, NOW() FROM vods WHERE id = $2
 		ON CONFLICT (user_id, vod_id) DO UPDATE SET
 			watched_sec = EXCLUDED.watched_sec,
+			completed = FALSE,
 			last_watched_at = NOW()
 	`, userID, vodID, watchedSec)
+	return err
+}
+
+func (s *PostgresStore) SetUserVODCompleted(ctx context.Context, userID, vodID string, completed bool) error {
+	if !completed {
+		return s.DeleteUserVODProgress(ctx, userID, vodID)
+	}
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, completed, last_watched_at)
+		SELECT $1, id, 0, TRUE, NOW() FROM vods WHERE id = $2
+		ON CONFLICT (user_id, vod_id) DO UPDATE SET
+			completed = TRUE,
+			last_watched_at = NOW()
+	`, userID, vodID)
+	return err
+}
+
+func (s *PostgresStore) DeleteUserVODProgress(ctx context.Context, userID, vodID string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM user_vod_progress WHERE user_id = $1 AND vod_id = $2`, userID, vodID)
 	return err
 }
 
@@ -1330,20 +1394,25 @@ func (s *PostgresStore) MergeUserVODProgress(ctx context.Context, userID string,
 
 	batch := &pgx.Batch{}
 	for _, it := range items {
-		if it.VODID == "" || it.WatchedSec < 3 {
+		if it.VODID == "" || (it.WatchedSec < 3 && !it.Completed) {
 			continue
+		}
+		watchedSec := it.WatchedSec
+		if watchedSec < 0 {
+			watchedSec = 0
 		}
 		ts := time.Now().UTC()
 		if it.UpdatedAtMs > 0 {
 			ts = time.UnixMilli(it.UpdatedAtMs).UTC()
 		}
 		batch.Queue(`
-			INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, last_watched_at)
-			SELECT $1, id, $3, $4 FROM vods WHERE id = $2
+			INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, completed, last_watched_at)
+			SELECT $1, id, $3, $4, $5 FROM vods WHERE id = $2
 			ON CONFLICT (user_id, vod_id) DO UPDATE SET
 				watched_sec = GREATEST(user_vod_progress.watched_sec, EXCLUDED.watched_sec),
+				completed = user_vod_progress.completed OR EXCLUDED.completed,
 				last_watched_at = GREATEST(user_vod_progress.last_watched_at, EXCLUDED.last_watched_at)
-		`, userID, it.VODID, it.WatchedSec, ts)
+		`, userID, it.VODID, watchedSec, it.Completed, ts)
 	}
 	if batch.Len() == 0 {
 		return nil

@@ -55,10 +55,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const syncGuestProgressIfPresent = useCallback(async () => {
     const localMap = localStore.getAllProgress();
     const items = Object.entries(localMap)
-      .filter(([, entry]) => entry.watchedSec >= 3)
+      .filter(([, entry]) => entry.watchedSec >= 3 || entry.completed)
       .map(([vodId, entry]) => ({
         vodId,
         watchedSec: entry.watchedSec,
+        completed: Boolean(entry.completed),
         updatedAtMs: entry.updatedAtMs,
       }));
     if (items.length === 0) return;

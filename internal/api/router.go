@@ -168,6 +168,7 @@ func NewRouter(
 			g.Use(middleware.Timeout(25 * time.Second))
 			g.Use(applyRL(readRL))
 			g.With(s.optionalAuthMiddleware).Get("/vods", s.handleListVODs)
+			g.With(s.optionalAuthMiddleware, maxBodyBytesMiddleware(64<<10)).Post("/vods/query", s.handleQueryVODs)
 			g.With(s.optionalAuthMiddleware).Get("/vods/{id}", s.handleGetVOD)
 			g.Get("/vods/{id}/chapters", s.handleGetVODChapters)
 			g.Get("/dgg/emotes", s.handleEmotes)
@@ -474,6 +475,15 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+func normalizeWatchStatus(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "unwatched", "in_progress", "watched":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return ""
+	}
+}
+
 func (s *Server) handleListVODs(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
@@ -506,6 +516,7 @@ func (s *Server) handleListVODs(w http.ResponseWriter, r *http.Request) {
 		Categories:   categories,
 		HasChapters:  hasChapters,
 		HasChat:      hasChat,
+		WatchStatus:  normalizeWatchStatus(q.Get("watch")),
 		Sort:         strings.TrimSpace(q.Get("sort")),
 		Limit:        limit,
 		Offset:       offset,
@@ -518,6 +529,101 @@ func (s *Server) handleListVODs(w http.ResponseWriter, r *http.Request) {
 		items = []db.VODListItem{}
 	}
 	setPublicOrPrivateVODCache(w, r, userID != "")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": items,
+		"total": total,
+	})
+}
+
+func (s *Server) handleQueryVODs(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Q             string                 `json:"q"`
+		Source        string                 `json:"source"`
+		From          string                 `json:"from"`
+		To            string                 `json:"to"`
+		Categories    []string               `json:"categories"`
+		HasChapters   bool                   `json:"hasChapters"`
+		HasChat       bool                   `json:"hasChat"`
+		Watch         string                 `json:"watch"`
+		Sort          string                 `json:"sort"`
+		Limit         int                    `json:"limit"`
+		Offset        int                    `json:"offset"`
+		GuestProgress []db.GuestProgressItem `json:"guestProgress"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+
+	userID := ""
+	isAdmin := false
+	if u := auth.UserFromContext(r.Context()); u != nil {
+		userID = u.ID
+		isAdmin = u.IsAdmin
+	}
+
+	var categories []string
+	for _, cat := range body.Categories {
+		cat = strings.TrimSpace(cat)
+		if cat != "" {
+			categories = append(categories, cat)
+		}
+	}
+
+	var guestProgress []db.GuestProgressItem
+	if userID == "" && len(body.GuestProgress) > 0 {
+		const maxGuestEntries = 500
+		capLen := len(body.GuestProgress)
+		if capLen > maxGuestEntries {
+			capLen = maxGuestEntries
+		}
+		seen := make(map[string]struct{}, capLen)
+		guestProgress = make([]db.GuestProgressItem, 0, capLen)
+		for _, item := range body.GuestProgress[:capLen] {
+			vodID := strings.TrimSpace(item.VODID)
+			if vodID == "" {
+				continue
+			}
+			if _, dup := seen[vodID]; dup {
+				continue
+			}
+			seen[vodID] = struct{}{}
+			sec := item.WatchedSec
+			if sec < 0 {
+				sec = 0
+			}
+			guestProgress = append(guestProgress, db.GuestProgressItem{
+				VODID:      vodID,
+				WatchedSec: sec,
+				Completed:  item.Completed,
+			})
+		}
+	}
+
+	items, total, err := s.store.ListVODs(r.Context(), db.ListVODsParams{
+		Query:         body.Q,
+		Source:        strings.TrimSpace(body.Source),
+		UserID:        userID,
+		IncludeStats:  isAdmin,
+		DateFrom:      strings.TrimSpace(body.From),
+		DateTo:        strings.TrimSpace(body.To),
+		Categories:    categories,
+		HasChapters:   body.HasChapters,
+		HasChat:       body.HasChat,
+		WatchStatus:   normalizeWatchStatus(body.Watch),
+		GuestProgress: guestProgress,
+		Sort:          strings.TrimSpace(body.Sort),
+		Limit:         body.Limit,
+		Offset:        body.Offset,
+	})
+	if err != nil {
+		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
+		return
+	}
+	if items == nil {
+		items = []db.VODListItem{}
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items": items,
 		"total": total,
@@ -660,7 +766,14 @@ func (s *Server) handleUpdateVODSync(w http.ResponseWriter, r *http.Request) {
 }
 
 type progressUpdateRequest struct {
-	WatchedSec int `json:"watchedSec"`
+	WatchedSec int   `json:"watchedSec"`
+	Completed  *bool `json:"completed,omitempty"`
+	Clear      bool  `json:"clear,omitempty"`
+}
+
+type progressCompletionStore interface {
+	SetUserVODCompleted(ctx context.Context, userID, vodID string, completed bool) error
+	DeleteUserVODProgress(ctx context.Context, userID, vodID string) error
 }
 
 func (s *Server) handleUpdateVODProgress(w http.ResponseWriter, r *http.Request) {
@@ -681,6 +794,26 @@ func (s *Server) handleUpdateVODProgress(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
+
+	if cs, ok := s.store.(progressCompletionStore); ok {
+		if req.Clear || (req.Completed != nil && !*req.Completed) {
+			if err := cs.DeleteUserVODProgress(r.Context(), user.ID, id); err != nil {
+				writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if req.Completed != nil && *req.Completed {
+			if err := cs.SetUserVODCompleted(r.Context(), user.ID, id, true); err != nil {
+				writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
+
 	if err := s.store.UpdateUserVODProgress(r.Context(), user.ID, id, req.WatchedSec); err != nil {
 		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
 		return
