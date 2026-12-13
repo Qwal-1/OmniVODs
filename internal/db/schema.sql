@@ -28,6 +28,7 @@ ALTER TABLE vods ADD COLUMN IF NOT EXISTS sheet_row INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE vods ADD COLUMN IF NOT EXISTS from_youtube_rss BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE INDEX IF NOT EXISTS idx_vods_kick_vod_id ON vods(kick_vod_id) WHERE kick_vod_id <> '';
+CREATE INDEX IF NOT EXISTS idx_vods_source_date ON vods(source, date DESC);
 
 CREATE TABLE IF NOT EXISTS chapters (
     id BIGSERIAL PRIMARY KEY,
@@ -77,6 +78,8 @@ CREATE TABLE IF NOT EXISTS chat_cache_windows (
     message_count INTEGER NOT NULL DEFAULT 0,
     fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_chat_cache_windows_end_ms ON chat_cache_windows(end_ms);
 
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,

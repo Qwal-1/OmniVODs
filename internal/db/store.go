@@ -982,6 +982,52 @@ type SitemapVOD struct {
 	UpdatedAt time.Time
 }
 
+// VODTitleInfo is a lightweight projection for live watching-now stats.
+type VODTitleInfo struct {
+	Title string
+	Date  string
+}
+
+func (s *PostgresStore) GetVODTitlesByIDs(ctx context.Context, ids []string) (map[string]VODTitleInfo, error) {
+	out := make(map[string]VODTitleInfo, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var kickUUIDs []string
+	for _, id := range ids {
+		if uuid, ok := strings.CutPrefix(id, "kick:"); ok && uuid != "" {
+			kickUUIDs = append(kickUUIDs, uuid)
+		}
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, kick_vod_id, source, title, date
+		FROM vods
+		WHERE id = ANY($1) OR (kick_vod_id <> '' AND kick_vod_id = ANY($2))
+		ORDER BY CASE WHEN source = 'youtube' THEN 0 ELSE 1 END
+	`, ids, kickUUIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, kickVODID, source, title, date string
+		if err := rows.Scan(&id, &kickVODID, &source, &title, &date); err != nil {
+			return nil, err
+		}
+		info := VODTitleInfo{Title: title, Date: date}
+		if _, exists := out[id]; !exists {
+			out[id] = info
+		}
+		if kickVODID != "" {
+			kKey := "kick:" + kickVODID
+			if _, exists := out[kKey]; !exists {
+				out[kKey] = info
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
 func (s *PostgresStore) ListSitemapVODs(ctx context.Context, limit int) ([]SitemapVOD, error) {
 	if limit <= 0 || limit > 2000 {
 		limit = 500

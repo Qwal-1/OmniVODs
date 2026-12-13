@@ -519,6 +519,10 @@ func (s *Server) trafficMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+type vodTitleFetcher interface {
+	GetVODTitlesByIDs(ctx context.Context, ids []string) (map[string]db.VODTitleInfo, error)
+}
+
 func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if s.traffic != nil {
@@ -534,10 +538,27 @@ func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	var live LiveTrafficStats
 	if s.traffic != nil {
 		live = s.traffic.Snapshot()
-		for i := range live.WatchingNowVOD {
-			if detail, err := s.store.GetVODDetail(r.Context(), live.WatchingNowVOD[i].VODID, ""); err == nil && detail != nil {
-				live.WatchingNowVOD[i].Title = detail.Title
-				live.WatchingNowVOD[i].Date = detail.Date
+		if len(live.WatchingNowVOD) > 0 {
+			if tf, ok := s.store.(vodTitleFetcher); ok {
+				ids := make([]string, len(live.WatchingNowVOD))
+				for i, v := range live.WatchingNowVOD {
+					ids[i] = v.VODID
+				}
+				if titles, err := tf.GetVODTitlesByIDs(r.Context(), ids); err == nil {
+					for i := range live.WatchingNowVOD {
+						if info, found := titles[live.WatchingNowVOD[i].VODID]; found {
+							live.WatchingNowVOD[i].Title = info.Title
+							live.WatchingNowVOD[i].Date = info.Date
+						}
+					}
+				}
+			} else {
+				for i := range live.WatchingNowVOD {
+					if detail, err := s.store.GetVODDetail(r.Context(), live.WatchingNowVOD[i].VODID, ""); err == nil && detail != nil {
+						live.WatchingNowVOD[i].Title = detail.Title
+						live.WatchingNowVOD[i].Date = detail.Date
+					}
+				}
 			}
 		}
 	}

@@ -295,29 +295,57 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 	var totalWatchedSec int64
 	var totalLibrarySec int64
 	err := s.pool.QueryRow(ctx, `
+		WITH
+			u AS (
+				SELECT
+					COUNT(*) AS total_users,
+					COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '24 hours') AS new_24h,
+					COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '7 days') AS new_7d,
+					COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '30 days') AS new_30d
+				FROM users
+			),
+			s AS (
+				SELECT
+					COUNT(DISTINCT user_id) FILTER (WHERE last_seen_at > NOW() - INTERVAL '15 minutes') AS active_15m,
+					COUNT(DISTINCT user_id) FILTER (WHERE last_seen_at > NOW() - INTERVAL '24 hours') AS active_24h,
+					COUNT(DISTINCT user_id) FILTER (WHERE last_seen_at > NOW() - INTERVAL '7 days') AS active_7d,
+					COUNT(DISTINCT user_id) FILTER (WHERE last_seen_at > NOW() - INTERVAL '30 days') AS active_30d
+				FROM sessions
+				WHERE expires_at > NOW()
+			),
+			p AS (
+				SELECT
+					COUNT(DISTINCT user_id) FILTER (WHERE last_watched_at > NOW() - INTERVAL '24 hours') AS watched_24h,
+					COUNT(DISTINCT user_id) FILTER (WHERE last_watched_at > NOW() - INTERVAL '7 days') AS watched_7d,
+					COUNT(DISTINCT user_id) FILTER (WHERE last_watched_at > NOW() - INTERVAL '30 days') AS watched_30d,
+					COUNT(*) AS total_records,
+					COALESCE(SUM(watched_sec), 0) AS total_watched_sec
+				FROM user_vod_progress
+			),
+			v AS (
+				SELECT
+					COUNT(*) AS total_vods,
+					COUNT(*) FILTER (WHERE source = 'youtube') AS yt_vods,
+					COUNT(*) FILTER (WHERE source = 'kick') AS kick_vods,
+					COALESCE(SUM(duration_sec) FILTER (WHERE source = 'youtube'), 0) AS total_lib_sec
+				FROM vods
+			),
+			c AS (
+				SELECT
+					COUNT(DISTINCT vod_id) AS vods_with_chapters,
+					COUNT(*) AS total_chapters
+				FROM chapters
+			)
 		SELECT
-			(SELECT COUNT(*) FROM users),
-			(SELECT COUNT(*) FROM users WHERE created_at > NOW() - INTERVAL '24 hours'),
-			(SELECT COUNT(*) FROM users WHERE created_at > NOW() - INTERVAL '7 days'),
-			(SELECT COUNT(*) FROM users WHERE created_at > NOW() - INTERVAL '30 days'),
-			(SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen_at > NOW() - INTERVAL '15 minutes' AND expires_at > NOW()),
-			(SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen_at > NOW() - INTERVAL '24 hours' AND expires_at > NOW()),
-			(SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen_at > NOW() - INTERVAL '7 days' AND expires_at > NOW()),
-			(SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen_at > NOW() - INTERVAL '30 days' AND expires_at > NOW()),
-			(SELECT COUNT(DISTINCT user_id) FROM user_vod_progress WHERE last_watched_at > NOW() - INTERVAL '24 hours'),
-			(SELECT COUNT(DISTINCT user_id) FROM user_vod_progress WHERE last_watched_at > NOW() - INTERVAL '7 days'),
-			(SELECT COUNT(DISTINCT user_id) FROM user_vod_progress WHERE last_watched_at > NOW() - INTERVAL '30 days'),
-			(SELECT COUNT(*) FROM user_vod_progress),
-			(SELECT COALESCE(SUM(watched_sec), 0) FROM user_vod_progress),
-			(SELECT COUNT(*) FROM vods),
-			(SELECT COUNT(*) FROM vods WHERE source = 'youtube'),
-			(SELECT COUNT(*) FROM vods WHERE source = 'kick'),
-			(SELECT COUNT(DISTINCT vod_id) FROM chapters),
-			(SELECT COALESCE(SUM(duration_sec), 0) FROM vods WHERE source = 'youtube'),
-			(SELECT COUNT(*) FROM chapters),
-			(SELECT COUNT(*) FROM chat_messages),
+			u.total_users, u.new_24h, u.new_7d, u.new_30d,
+			s.active_15m, s.active_24h, s.active_7d, s.active_30d,
+			p.watched_24h, p.watched_7d, p.watched_30d, p.total_records, p.total_watched_sec,
+			v.total_vods, v.yt_vods, v.kick_vods,
+			c.vods_with_chapters, v.total_lib_sec, c.total_chapters,
+			COALESCE((SELECT n_live_tup FROM pg_stat_user_tables WHERE relname = 'chat_messages'), 0),
 			pg_database_size(current_database()),
 			pg_total_relation_size('chat_messages')
+		FROM u, s, p, v, c
 	`).Scan(
 		&out.TotalUsers,
 		&out.NewUsers24h,
@@ -348,28 +376,48 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 	out.TotalHoursWatched = math.Round((float64(totalWatchedSec)/3600.0)*10) / 10
 	out.TotalLibraryHours = math.Round((float64(totalLibrarySec)/3600.0)*10) / 10
 
-	// All-time persistent traffic + true all-time unique visitors.
+	// All-time persistent traffic + true all-time unique visitors (single pass per table).
 	if err := s.pool.QueryRow(ctx, `
+		WITH
+			ds AS (
+				SELECT
+					COUNT(*) AS days_tracked,
+					COALESCE(SUM(unique_visitors), 0) AS unique_visitors,
+					COALESCE(SUM(unique_watchers), 0) AS unique_watchers,
+					COALESCE(SUM(vod_views), 0) AS vod_views,
+					COALESCE(SUM(total_requests), 0) AS total_requests,
+					COALESCE(SUM(chat_requests), 0) AS chat_requests,
+					COALESCE(SUM(kick_requests), 0) AS kick_requests,
+					COALESCE(SUM(search_requests), 0) AS search_requests
+				FROM daily_stats
+			),
+			vs AS (
+				SELECT
+					COUNT(*) AS unique_all,
+					COUNT(*) FILTER (WHERE watched) AS watchers_all,
+					COUNT(*) FILTER (WHERE last_seen_at - first_seen_at > INTERVAL '24 hours') AS returning_all,
+					COUNT(*) FILTER (WHERE last_seen_at > NOW() - INTERVAL '7 days') AS unique_7d,
+					COUNT(*) FILTER (WHERE last_seen_at > NOW() - INTERVAL '30 days') AS unique_30d
+				FROM visitor_seen
+			),
+			cp AS (
+				SELECT
+					COALESCE(MAX(peak_watching) FILTER (WHERE hour_ts >= NOW() - INTERVAL '24 hours'), 0) AS peak_watching_24h,
+					COALESCE(MAX(peak_watching) FILTER (WHERE hour_ts >= NOW() - INTERVAL '7 days'), 0) AS peak_watching_7d,
+					COALESCE(MAX(peak_watching), 0) AS peak_watching_all,
+					COALESCE(MAX(peak_active) FILTER (WHERE hour_ts >= NOW() - INTERVAL '24 hours'), 0) AS peak_active_24h,
+					COALESCE(MAX(peak_active) FILTER (WHERE hour_ts >= NOW() - INTERVAL '7 days'), 0) AS peak_active_7d,
+					COALESCE(MAX(peak_active), 0) AS peak_active_all
+				FROM concurrent_peaks
+			)
 		SELECT
-			(SELECT COUNT(*) FROM daily_stats),
-			(SELECT COUNT(*) FROM visitor_seen),
-			(SELECT COUNT(*) FROM visitor_seen WHERE watched),
-			(SELECT COUNT(*) FROM visitor_seen WHERE last_seen_at - first_seen_at > INTERVAL '24 hours'),
-			(SELECT COUNT(*) FROM visitor_seen WHERE last_seen_at > NOW() - INTERVAL '7 days'),
-			(SELECT COUNT(*) FROM visitor_seen WHERE last_seen_at > NOW() - INTERVAL '30 days'),
-			(SELECT COALESCE(SUM(unique_visitors), 0) FROM daily_stats),
-			(SELECT COALESCE(SUM(unique_watchers), 0) FROM daily_stats),
-			(SELECT COALESCE(SUM(vod_views), 0) FROM daily_stats),
-			(SELECT COALESCE(SUM(total_requests), 0) FROM daily_stats),
-			(SELECT COALESCE(SUM(chat_requests), 0) FROM daily_stats),
-			(SELECT COALESCE(SUM(kick_requests), 0) FROM daily_stats),
-			(SELECT COALESCE(SUM(search_requests), 0) FROM daily_stats),
-			(SELECT COALESCE(MAX(peak_watching), 0) FROM concurrent_peaks WHERE hour_ts >= NOW() - INTERVAL '24 hours'),
-			(SELECT COALESCE(MAX(peak_watching), 0) FROM concurrent_peaks WHERE hour_ts >= NOW() - INTERVAL '7 days'),
-			(SELECT COALESCE(MAX(peak_watching), 0) FROM concurrent_peaks),
-			(SELECT COALESCE(MAX(peak_active), 0) FROM concurrent_peaks WHERE hour_ts >= NOW() - INTERVAL '24 hours'),
-			(SELECT COALESCE(MAX(peak_active), 0) FROM concurrent_peaks WHERE hour_ts >= NOW() - INTERVAL '7 days'),
-			(SELECT COALESCE(MAX(peak_active), 0) FROM concurrent_peaks)
+			ds.days_tracked,
+			vs.unique_all, vs.watchers_all, vs.returning_all, vs.unique_7d, vs.unique_30d,
+			ds.unique_visitors, ds.unique_watchers, ds.vod_views, ds.total_requests,
+			ds.chat_requests, ds.kick_requests, ds.search_requests,
+			cp.peak_watching_24h, cp.peak_watching_7d, cp.peak_watching_all,
+			cp.peak_active_24h, cp.peak_active_7d, cp.peak_active_all
+		FROM ds, vs, cp
 	`).Scan(
 		&out.AllTimeTraffic.DaysTracked,
 		&out.AllTimeTraffic.UniqueVisitorsAllTime,
