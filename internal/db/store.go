@@ -672,6 +672,7 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 	if len(conditions) > 0 {
 		where = "WHERE " + strings.Join(conditions, " AND ")
 	}
+	countArgs := append([]any(nil), args...)
 
 	orderBy := "ORDER BY v.date DESC, COALESCE(v.kick_start_ms, v.sheet_start_ms, 0) DESC, v.updated_at DESC"
 	switch strings.ToLower(strings.TrimSpace(params.Sort)) {
@@ -681,48 +682,44 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 		orderBy = "ORDER BY v.duration_sec DESC, v.date DESC"
 	}
 
-	var total int
-	countSQL := fmt.Sprintf("SELECT COUNT(*) FROM vods v %s", where)
-	if err := s.pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
-		return nil, 0, err
+	statsSelect := "0::bigint AS view_count"
+	statsJoin := ""
+	if params.IncludeStats {
+		statsSelect = "COALESCE(vs.views, 0) AS view_count"
+		statsJoin = "LEFT JOIN vod_stats vs ON vs.vod_id = v.id"
 	}
 
-	var listSQL string
+	userSelect := "0 AS watched_sec, NULL::timestamptz AS last_watched_at"
+	userJoin := ""
 	if params.UserID != "" {
-		userArgIdx := argIdx
-		args = append(args, params.UserID, limit, offset)
-		listSQL = fmt.Sprintf(`
-			SELECT
-				v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
-				v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
-				v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
-				COALESCE(p.watched_sec, 0) AS watched_sec, p.last_watched_at,
-				v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
-				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
-				v.created_at, v.updated_at
-			FROM vods v
-			LEFT JOIN user_vod_progress p ON p.vod_id = v.id AND p.user_id = $%d
-			%s
-			%s
-			LIMIT $%d OFFSET $%d
-		`, userArgIdx, where, orderBy, userArgIdx+1, userArgIdx+2)
-	} else {
-		args = append(args, limit, offset)
-		listSQL = fmt.Sprintf(`
-			SELECT
-				v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
-				v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
-				v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
-				0 AS watched_sec, NULL::timestamptz AS last_watched_at,
-				v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
-				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
-				v.created_at, v.updated_at
-			FROM vods v
-			%s
-			%s
-			LIMIT $%d OFFSET $%d
-		`, where, orderBy, argIdx, argIdx+1)
+		userSelect = "COALESCE(p.watched_sec, 0) AS watched_sec, p.last_watched_at"
+		userJoin = fmt.Sprintf("LEFT JOIN user_vod_progress p ON p.vod_id = v.id AND p.user_id = $%d", argIdx)
+		args = append(args, params.UserID)
+		argIdx++
 	}
+
+	args = append(args, limit, offset)
+	listSQL := fmt.Sprintf(`
+		SELECT
+			v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
+			v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
+			v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
+			%s,
+			v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
+			(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
+			v.created_at, v.updated_at,
+			%s,
+			kv.uuid, kv.slug, kv.title, kv.start_ms, kv.duration_sec,
+			kv.thumbnail_url, kv.source_url, kv.is_live, kv.updated_at,
+			COUNT(*) OVER() AS total_count
+		FROM vods v
+		%s
+		%s
+		LEFT JOIN kick_vods kv ON kv.uuid = v.kick_vod_id
+		%s
+		%s
+		LIMIT $%d OFFSET $%d
+	`, userSelect, statsSelect, userJoin, statsJoin, where, orderBy, argIdx, argIdx+1)
 
 	rows, err := s.pool.Query(ctx, listSQL, args...)
 	if err != nil {
@@ -732,8 +729,17 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 
 	var items []VODListItem
 	var vodIDs []string
+	var total int
 	for rows.Next() {
 		var v VOD
+		var viewCount int64
+		var (
+			kvUUID, kvSlug, kvTitle, kvThumb, kvSrc *string
+			kvStartMs                               *int64
+			kvDur                                   *int
+			kvIsLive                                *bool
+			kvUpdatedAt                             *time.Time
+		)
 		if err := rows.Scan(
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
@@ -741,20 +747,76 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 			&v.WatchedSec, &v.LastWatchedAt,
 			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
 			&v.ChapterCount, &v.CreatedAt, &v.UpdatedAt,
+			&viewCount,
+			&kvUUID, &kvSlug, &kvTitle, &kvStartMs, &kvDur,
+			&kvThumb, &kvSrc, &kvIsLive, &kvUpdatedAt,
+			&total,
 		); err != nil {
 			return nil, 0, err
 		}
 		v.SheetURL = v.BuildSheetURL()
 		chatStart, startSource := v.ResolvedChatStart()
-		items = append(items, VODListItem{
+		item := VODListItem{
 			VOD:             v,
 			ChatStartMs:     chatStart,
 			StartTimeSource: startSource,
-		})
+		}
+		if params.IncludeStats {
+			cnt := viewCount
+			item.ViewCount = &cnt
+		}
+		if kvUUID != nil && *kvUUID != "" {
+			kv := KickVOD{
+				UUID: *kvUUID,
+			}
+			if kvSlug != nil {
+				kv.Slug = *kvSlug
+			}
+			if kvTitle != nil {
+				kv.Title = *kvTitle
+			}
+			if kvStartMs != nil {
+				kv.StartMs = *kvStartMs
+			}
+			if kvDur != nil {
+				kv.DurationSec = *kvDur
+			}
+			if kvThumb != nil {
+				kv.ThumbnailURL = *kvThumb
+			}
+			if kvSrc != nil {
+				kv.SourceURL = *kvSrc
+			}
+			if kvIsLive != nil {
+				kv.IsLive = *kvIsLive
+			}
+			if kvUpdatedAt != nil {
+				kv.UpdatedAt = *kvUpdatedAt
+			}
+			live := isKickVODLive(kv)
+			kv.IsLive = live
+			item.IsLive = live
+			if item.Source == "youtube" {
+				item.LinkedKick = &kv
+			}
+			if item.DurationSec == 0 && kv.DurationSec > 0 {
+				item.DurationSec = kv.DurationSec
+			}
+		}
+		items = append(items, item)
 		vodIDs = append(vodIDs, v.ID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
+	}
+
+	// COUNT(*) OVER() yields no rows when offset is past the end; fall back to COUNT(*)
+	// so callers can clamp out-of-range page numbers accurately.
+	if len(items) == 0 && offset > 0 {
+		countSQL := fmt.Sprintf("SELECT COUNT(*) FROM vods v %s", where)
+		if err := s.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+			return nil, 0, err
+		}
 	}
 
 	// If searching by positive terms or categories, attach up to 4 matching chapters per VOD for instant jump-links.
@@ -839,74 +901,58 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 		}
 	}
 
-	// Attach admin-only all-time view counts from vod_stats.
-	if params.IncludeStats && len(vodIDs) > 0 {
-		viewsByVOD := make(map[string]int64, len(vodIDs))
-		vRows, err := s.pool.Query(ctx, `
-			SELECT vod_id, views FROM vod_stats WHERE vod_id = ANY($1)
-		`, vodIDs)
-		if err == nil {
-			defer vRows.Close()
-			for vRows.Next() {
-				var vid string
-				var views int64
-				if err := vRows.Scan(&vid, &views); err == nil {
-					viewsByVOD[vid] = views
-				}
-			}
-		}
-		for i := range items {
-			cnt := viewsByVOD[items[i].ID]
-			items[i].ViewCount = &cnt
-		}
-	}
-
-	// Attach linked Kick metadata and live status.
-	var kickUUIDs []string
-	for _, it := range items {
-		if it.KickVODID != "" {
-			kickUUIDs = append(kickUUIDs, it.KickVODID)
-		}
-	}
-	if len(kickUUIDs) > 0 {
-		kRows, err := s.pool.Query(ctx, `
-			SELECT uuid, slug, title, start_ms, duration_sec, thumbnail_url, source_url, is_live, updated_at
-			FROM kick_vods
-			WHERE uuid = ANY($1)
-		`, kickUUIDs)
-		if err == nil {
-			defer kRows.Close()
-			byUUID := map[string]KickVOD{}
-			for kRows.Next() {
-				var k KickVOD
-				if err := kRows.Scan(&k.UUID, &k.Slug, &k.Title, &k.StartMs, &k.DurationSec, &k.ThumbnailURL, &k.SourceURL, &k.IsLive, &k.UpdatedAt); err == nil {
-					byUUID[k.UUID] = k
-				}
-			}
-			for i := range items {
-				if kv, ok := byUUID[items[i].KickVODID]; ok {
-					copyKV := kv
-					live := isKickVODLive(copyKV)
-					copyKV.IsLive = live
-					items[i].IsLive = live
-					if items[i].Source == "youtube" {
-						items[i].LinkedKick = &copyKV
-					}
-					if items[i].DurationSec == 0 && kv.DurationSec > 0 {
-						items[i].DurationSec = kv.DurationSec
-					}
-				}
-			}
-		}
-	}
-
 	return items, total, nil
+}
+
+// SitemapVOD is a lightweight projection for sitemap.xml generation.
+type SitemapVOD struct {
+	ID        string
+	Date      string
+	UpdatedAt time.Time
+}
+
+func (s *PostgresStore) ListSitemapVODs(ctx context.Context, limit int) ([]SitemapVOD, error) {
+	if limit <= 0 || limit > 2000 {
+		limit = 500
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT v.id, v.date, v.updated_at
+		FROM vods v
+		WHERE NOT (
+			v.source = 'kick' AND EXISTS (
+				SELECT 1 FROM vods yt WHERE yt.source = 'youtube' AND yt.kick_vod_id = v.external_id
+			)
+		)
+		ORDER BY v.date DESC, COALESCE(v.kick_start_ms, v.sheet_start_ms, 0) DESC, v.updated_at DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]SitemapVOD, 0, limit)
+	for rows.Next() {
+		var item SitemapVOD
+		if err := rows.Scan(&item.ID, &item.Date, &item.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }
 
 func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID string) (*VODDetail, error) {
 	var v VOD
 	var hasPersonalSync bool
 	var err error
+	var (
+		kvUUID, kvSlug, kvTitle, kvThumb, kvSrc *string
+		kvStartMs                               *int64
+		kvDur                                   *int
+		kvIsLive                                *bool
+		kvUpdatedAt                             *time.Time
+	)
 
 	lookupVal := id
 	whereClause := "WHERE v.id = $1"
@@ -926,18 +972,22 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 				(us.vod_id IS NOT NULL) AS has_personal_sync,
 				COALESCE(p.watched_sec, 0) AS watched_sec, p.last_watched_at,
 				v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
-				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
-				v.created_at, v.updated_at
+				v.created_at, v.updated_at,
+				kv.uuid, kv.slug, kv.title, kv.start_ms, kv.duration_sec,
+				kv.thumbnail_url, kv.source_url, kv.is_live, kv.updated_at
 			FROM vods v
 			LEFT JOIN user_vod_progress p ON p.vod_id = v.id AND p.user_id = $2
 			LEFT JOIN user_vod_sync us ON us.vod_id = v.id AND us.user_id = $2
+			LEFT JOIN kick_vods kv ON kv.uuid = v.kick_vod_id
 			`+whereClause, lookupVal, userID).Scan(
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
 			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec, &hasPersonalSync,
 			&v.WatchedSec, &v.LastWatchedAt,
 			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
-			&v.ChapterCount, &v.CreatedAt, &v.UpdatedAt,
+			&v.CreatedAt, &v.UpdatedAt,
+			&kvUUID, &kvSlug, &kvTitle, &kvStartMs, &kvDur,
+			&kvThumb, &kvSrc, &kvIsLive, &kvUpdatedAt,
 		)
 	} else {
 		err = s.pool.QueryRow(ctx, `
@@ -946,15 +996,19 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 				v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
 				v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
 				v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
-				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
-				v.created_at, v.updated_at
+				v.created_at, v.updated_at,
+				kv.uuid, kv.slug, kv.title, kv.start_ms, kv.duration_sec,
+				kv.thumbnail_url, kv.source_url, kv.is_live, kv.updated_at
 			FROM vods v
+			LEFT JOIN kick_vods kv ON kv.uuid = v.kick_vod_id
 			`+whereClause, lookupVal).Scan(
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
 			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec,
 			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
-			&v.ChapterCount, &v.CreatedAt, &v.UpdatedAt,
+			&v.CreatedAt, &v.UpdatedAt,
+			&kvUUID, &kvSlug, &kvTitle, &kvStartMs, &kvDur,
+			&kvThumb, &kvSrc, &kvIsLive, &kvUpdatedAt,
 		)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -987,15 +1041,39 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 	if err := chRows.Err(); err != nil {
 		return nil, err
 	}
+	v.ChapterCount = len(chapters)
 
 	var linkedKick *KickVOD
 	isLive := false
-	if v.KickVODID != "" {
-		linkedKick, _ = s.GetKickVOD(ctx, v.KickVODID)
-		if linkedKick != nil {
-			isLive = isKickVODLive(*linkedKick)
-			linkedKick.IsLive = isLive
+	if kvUUID != nil && *kvUUID != "" {
+		kv := KickVOD{UUID: *kvUUID}
+		if kvSlug != nil {
+			kv.Slug = *kvSlug
 		}
+		if kvTitle != nil {
+			kv.Title = *kvTitle
+		}
+		if kvStartMs != nil {
+			kv.StartMs = *kvStartMs
+		}
+		if kvDur != nil {
+			kv.DurationSec = *kvDur
+		}
+		if kvThumb != nil {
+			kv.ThumbnailURL = *kvThumb
+		}
+		if kvSrc != nil {
+			kv.SourceURL = *kvSrc
+		}
+		if kvIsLive != nil {
+			kv.IsLive = *kvIsLive
+		}
+		if kvUpdatedAt != nil {
+			kv.UpdatedAt = *kvUpdatedAt
+		}
+		isLive = isKickVODLive(kv)
+		kv.IsLive = isLive
+		linkedKick = &kv
 	}
 
 	chatStart, startSource := v.ResolvedChatStart()

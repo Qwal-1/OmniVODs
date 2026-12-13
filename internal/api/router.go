@@ -399,21 +399,40 @@ type sitemapURL struct {
 	Priority   string `xml:"priority,omitempty"`
 }
 
+type sitemapLister interface {
+	ListSitemapVODs(ctx context.Context, limit int) ([]db.SitemapVOD, error)
+}
+
 func (s *Server) handleSitemapXML(w http.ResponseWriter, r *http.Request) {
 	base := s.requestBaseURL(r)
-	items, _, err := s.store.ListVODs(r.Context(), db.ListVODsParams{Limit: 500})
-	if err != nil {
-		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
-		return
+
+	var entries []db.SitemapVOD
+	if sl, ok := s.store.(sitemapLister); ok {
+		var err error
+		entries, err = sl.ListSitemapVODs(r.Context(), 500)
+		if err != nil {
+			writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
+			return
+		}
+	} else {
+		items, _, err := s.store.ListVODs(r.Context(), db.ListVODsParams{Limit: 100})
+		if err != nil {
+			writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
+			return
+		}
+		entries = make([]db.SitemapVOD, 0, len(items))
+		for _, it := range items {
+			entries = append(entries, db.SitemapVOD{ID: it.ID, Date: it.Date, UpdatedAt: it.UpdatedAt})
+		}
 	}
 
-	urls := make([]sitemapURL, 0, len(items)+1)
+	urls := make([]sitemapURL, 0, len(entries)+1)
 	urls = append(urls, sitemapURL{
 		Loc:        base + "/",
 		ChangeFreq: "hourly",
 		Priority:   "1.0",
 	})
-	for _, it := range items {
+	for _, it := range entries {
 		lastMod := ""
 		if !it.UpdatedAt.IsZero() {
 			lastMod = it.UpdatedAt.UTC().Format("2006-01-02")
