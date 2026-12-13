@@ -119,6 +119,7 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
   const [connected, setConnected] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(1);
+  const seenKeysRef = useRef<Set<string>>(new Set());
 
   const showTimestamps = preferences.showTimestamps ?? defaults.chatShowTimestamps;
   const highlightDestiny = preferences.highlightDestiny ?? defaults.chatHighlightDestiny;
@@ -136,30 +137,83 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
   }, []);
 
   useEffect(() => {
-    const es = new EventSource('/api/dgg/chat/stream');
-    es.onopen = () => setConnected(true);
-    es.onerror = () => setConnected(false);
-    es.onmessage = (ev) => {
-      try {
-        const parsed = JSON.parse(ev.data) as RawLiveMsg;
-        if (!parsed.nick || typeof parsed.data !== 'string') return;
-        const item: LiveMsgItem = {
-          id: seqRef.current++,
-          nick: parsed.nick,
-          flairs: Array.isArray(parsed.features) ? parsed.features.join(',') : '',
-          timestamp: typeof parsed.timestamp === 'number' ? parsed.timestamp : Date.now(),
-          data: parsed.data,
-        };
-        setMessages((prev) => {
-          const next = [...prev, item];
-          return next.length > MAX_LIVE_MESSAGES ? next.slice(next.length - MAX_LIVE_MESSAGES) : next;
-        });
-      } catch {
-        // ignore malformed frame
-      }
+    let closed = false;
+    let es: EventSource | null = null;
+    let reconnectTimer: number | null = null;
+    let lastActivityAt = Date.now();
+
+    const connect = () => {
+      if (closed) return;
+      es?.close();
+      lastActivityAt = Date.now();
+      const source = new EventSource('/api/dgg/chat/stream');
+      es = source;
+
+      source.onopen = () => {
+        lastActivityAt = Date.now();
+        if (!closed) setConnected(true);
+      };
+
+      source.addEventListener('ping', () => {
+        lastActivityAt = Date.now();
+      });
+
+      source.onerror = () => {
+        if (closed) return;
+        setConnected(false);
+        if (source.readyState === EventSource.CLOSED) {
+          source.close();
+          if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+          reconnectTimer = window.setTimeout(connect, 2500);
+        }
+      };
+
+      source.onmessage = (ev) => {
+        lastActivityAt = Date.now();
+        try {
+          const parsed = JSON.parse(ev.data) as RawLiveMsg;
+          if (!parsed.nick || typeof parsed.data !== 'string') return;
+          const ts = typeof parsed.timestamp === 'number' ? parsed.timestamp : Date.now();
+          const dedupKey = `${ts}|${parsed.nick}|${parsed.data}`;
+          if (seenKeysRef.current.has(dedupKey)) return;
+          seenKeysRef.current.add(dedupKey);
+          if (seenKeysRef.current.size > 400) {
+            const first = seenKeysRef.current.values().next().value;
+            if (first !== undefined) seenKeysRef.current.delete(first);
+          }
+          const item: LiveMsgItem = {
+            id: seqRef.current++,
+            nick: parsed.nick,
+            flairs: Array.isArray(parsed.features) ? parsed.features.join(',') : '',
+            timestamp: ts,
+            data: parsed.data,
+          };
+          setMessages((prev) => {
+            const next = [...prev, item];
+            return next.length > MAX_LIVE_MESSAGES ? next.slice(next.length - MAX_LIVE_MESSAGES) : next;
+          });
+        } catch {
+          // ignore malformed frame
+        }
+      };
     };
+
+    connect();
+
+    // Watchdog: if no message or ping arrives for 45s, force-reconnect the SSE stream
+    const watchdog = window.setInterval(() => {
+      if (closed) return;
+      if (Date.now() - lastActivityAt > 45_000) {
+        setConnected(false);
+        connect();
+      }
+    }, 15_000);
+
     return () => {
-      es.close();
+      closed = true;
+      window.clearInterval(watchdog);
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      es?.close();
     };
   }, []);
 
@@ -175,7 +229,7 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
-  }, [visibleMessages.length]);
+  }, [visibleMessages]);
 
   return (
     <div className={`h-full w-full flex flex-col min-h-0 ${overlayMode ? 'bg-transparent' : 'bg-[#0e0f12]'}`}>

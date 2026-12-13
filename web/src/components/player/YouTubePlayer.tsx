@@ -553,28 +553,30 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         if (typeof cur === 'number' && !Number.isNaN(cur)) {
           if (!(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
             lastValidTimeRef.current = cur;
-            if (!draggingRef.current) {
+            if (!draggingRef.current && !isTv) {
               setCurrentTime(cur);
             }
             timeCbRef.current(cur, isPlaying);
           }
         }
-        const frac = playerRef.current.getVideoLoadedFraction?.();
-        if (typeof frac === 'number' && !Number.isNaN(frac)) {
-          setBufferedPct(Math.min(100, Math.max(0, frac * 100)));
-        }
-        const m = playerRef.current.isMuted?.();
-        if (typeof m === 'boolean') {
-          setMuted(m);
-        }
-        const vol = playerRef.current.getVolume?.();
-        if (typeof vol === 'number' && !Number.isNaN(vol)) {
-          setVolume(vol);
-        }
-        if (playerReady) {
-          const r = playerRef.current.getPlaybackRate?.();
-          if (typeof r === 'number' && !Number.isNaN(r) && r > 0) {
-            setRate(r);
+        if (!isTv) {
+          const frac = playerRef.current.getVideoLoadedFraction?.();
+          if (typeof frac === 'number' && !Number.isNaN(frac)) {
+            setBufferedPct(Math.min(100, Math.max(0, frac * 100)));
+          }
+          const m = playerRef.current.isMuted?.();
+          if (typeof m === 'boolean') {
+            setMuted(m);
+          }
+          const vol = playerRef.current.getVolume?.();
+          if (typeof vol === 'number' && !Number.isNaN(vol)) {
+            setVolume(vol);
+          }
+          if (playerReady) {
+            const r = playerRef.current.getPlaybackRate?.();
+            if (typeof r === 'number' && !Number.isNaN(r) && r > 0) {
+              setRate(r);
+            }
           }
         }
         if (isLiveRef.current) {
@@ -583,7 +585,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             setDuration(dur);
           }
         }
-      }, 250);
+      }, isTv ? 500 : 250);
     })
       .catch(() => {
         if (!cancelled) {

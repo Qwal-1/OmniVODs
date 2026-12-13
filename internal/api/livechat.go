@@ -295,7 +295,7 @@ func (s *Server) handleDggLiveChatStream(w http.ResponseWriter, r *http.Request)
 	}
 	_ = rc.Flush()
 
-	heartbeat := time.NewTicker(25 * time.Second)
+	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
 
 	ctx := r.Context()
@@ -304,7 +304,7 @@ func (s *Server) handleDggLiveChatStream(w http.ResponseWriter, r *http.Request)
 		case <-ctx.Done():
 			return
 		case <-heartbeat.C:
-			_, _ = io.WriteString(w, ": ping\n\n")
+			_, _ = io.WriteString(w, "event: ping\ndata: 1\n\n")
 			_ = rc.Flush()
 		case msg, open := <-ch:
 			if !open {
