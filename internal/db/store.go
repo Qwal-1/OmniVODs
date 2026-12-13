@@ -206,29 +206,73 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 	}
 
 	if len(chapters) > 0 {
-		if _, err := tx.Exec(ctx, `DELETE FROM chapters WHERE vod_id = $1`, v.ID); err != nil {
-			return fmt.Errorf("clear chapters %s: %w", v.ID, err)
+		unchanged, err := chaptersUnchangedTx(ctx, tx, v.ID, chapters)
+		if err != nil {
+			return fmt.Errorf("check chapters %s: %w", v.ID, err)
 		}
-		batch := &pgx.Batch{}
-		for i, ch := range chapters {
-			batch.Queue(`
-				INSERT INTO chapters (vod_id, start_sec, length_label, subject, topic, position)
-				VALUES ($1,$2,$3,$4,$5,$6)
-			`, v.ID, ch.StartSec, ch.LengthLabel, ch.Subject, ch.Topic, i)
-		}
-		br := tx.SendBatch(ctx, batch)
-		for range chapters {
-			if _, err := br.Exec(); err != nil {
-				br.Close()
-				return fmt.Errorf("insert chapter: %w", err)
+		if !unchanged {
+			if _, err := tx.Exec(ctx, `DELETE FROM chapters WHERE vod_id = $1`, v.ID); err != nil {
+				return fmt.Errorf("clear chapters %s: %w", v.ID, err)
 			}
-		}
-		if err := br.Close(); err != nil {
-			return err
+			n := len(chapters)
+			vodIDs := make([]string, n)
+			startSecs := make([]int, n)
+			lengthLabels := make([]string, n)
+			subjects := make([]string, n)
+			topics := make([]string, n)
+			positions := make([]int, n)
+			for i, ch := range chapters {
+				vodIDs[i] = v.ID
+				startSecs[i] = ch.StartSec
+				lengthLabels[i] = ch.LengthLabel
+				subjects[i] = ch.Subject
+				topics[i] = ch.Topic
+				positions[i] = i
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO chapters (vod_id, start_sec, length_label, subject, topic, position)
+				SELECT * FROM UNNEST($1::text[], $2::int[], $3::text[], $4::text[], $5::text[], $6::int[])
+			`, vodIDs, startSecs, lengthLabels, subjects, topics, positions); err != nil {
+				return fmt.Errorf("insert chapters %s: %w", v.ID, err)
+			}
 		}
 	}
 
 	return tx.Commit(ctx)
+}
+
+func chaptersUnchangedTx(ctx context.Context, tx pgx.Tx, vodID string, incoming []Chapter) (bool, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT start_sec, length_label, subject, topic, position
+		FROM chapters
+		WHERE vod_id = $1
+		ORDER BY position ASC
+	`, vodID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+
+	idx := 0
+	for rows.Next() {
+		if idx >= len(incoming) {
+			return false, nil
+		}
+		var startSec, position int
+		var lengthLabel, subject, topic string
+		if err := rows.Scan(&startSec, &lengthLabel, &subject, &topic, &position); err != nil {
+			return false, err
+		}
+		ch := incoming[idx]
+		if startSec != ch.StartSec || lengthLabel != ch.LengthLabel || subject != ch.Subject || topic != ch.Topic || position != idx {
+			return false, nil
+		}
+		idx++
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	return idx == len(incoming), nil
 }
 
 func isKickVODLive(k KickVOD) bool {
@@ -1596,13 +1640,30 @@ func (s *PostgresStore) PruneOldChatLogs(ctx context.Context, cutoffMs int64) (i
 	if cutoffMs <= 0 {
 		return 0, 0, nil
 	}
-	msgTag, err := s.pool.Exec(ctx, `DELETE FROM chat_messages WHERE timestamp_ms < $1`, cutoffMs)
-	if err != nil {
-		return 0, 0, err
+	const batchSize = 10000
+	var totalMsgs int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return totalMsgs, 0, err
+		}
+		tag, err := s.pool.Exec(ctx, `
+			DELETE FROM chat_messages
+			WHERE ctid IN (
+				SELECT ctid FROM chat_messages WHERE timestamp_ms < $1 LIMIT $2
+			)
+		`, cutoffMs, batchSize)
+		if err != nil {
+			return totalMsgs, 0, err
+		}
+		deleted := tag.RowsAffected()
+		totalMsgs += deleted
+		if deleted < batchSize {
+			break
+		}
 	}
 	winTag, err := s.pool.Exec(ctx, `DELETE FROM chat_cache_windows WHERE end_ms < $1`, cutoffMs)
 	if err != nil {
-		return msgTag.RowsAffected(), 0, err
+		return totalMsgs, 0, err
 	}
-	return msgTag.RowsAffected(), winTag.RowsAffected(), nil
+	return totalMsgs, winTag.RowsAffected(), nil
 }

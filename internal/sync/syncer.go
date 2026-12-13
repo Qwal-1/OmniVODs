@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Qwal-1/omnivods/internal/config"
 	"github.com/Qwal-1/omnivods/internal/db"
 	"github.com/Qwal-1/omnivods/internal/kick"
@@ -28,8 +30,7 @@ type Syncer struct {
 	checkKickAvailable    func(ctx context.Context, uuid string) (bool, error)
 	mu                    sync.Mutex
 	lastRun               time.Time
-	lookupLocksMu         sync.Mutex
-	lookupLocks           map[string]*sync.Mutex
+	lookupSF              singleflight.Group
 	backfillMu            sync.Mutex
 	backfillStatus        BackfillStatus
 	baseCtx               context.Context
@@ -38,11 +39,10 @@ type Syncer struct {
 func NewSyncer(store db.Store, cfg config.Config) *Syncer {
 	client := &http.Client{Timeout: 30 * time.Second}
 	return &Syncer{
-		store:       store,
-		cfg:         cfg,
-		httpClient:  client,
-		lwod:        sheets.NewLWODResolver(cfg.LWODFolderID, client),
-		lookupLocks: map[string]*sync.Mutex{},
+		store:      store,
+		cfg:        cfg,
+		httpClient: client,
+		lwod:       sheets.NewLWODResolver(cfg.LWODFolderID, client),
 		checkYouTubeAvailable: func(ctx context.Context, videoID string) (bool, error) {
 			return youtube.CheckVideoAvailable(ctx, client, videoID)
 		},
@@ -383,10 +383,21 @@ func (s *Syncer) LookupChaptersForVOD(ctx context.Context, detail *db.VODDetail)
 		return false
 	}
 
-	vodMu := s.lookupLock(detail.ID)
-	vodMu.Lock()
-	defer vodMu.Unlock()
+	ch := s.lookupSF.DoChan(detail.ID, func() (any, error) {
+		lookupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return s.lookupChaptersForVODOnce(lookupCtx, detail), nil
+	})
+	select {
+	case <-ctx.Done():
+		return false
+	case res := <-ch:
+		found, _ := res.Val.(bool)
+		return found
+	}
+}
 
+func (s *Syncer) lookupChaptersForVODOnce(ctx context.Context, detail *db.VODDetail) bool {
 	// Re-check DB in case an earlier concurrent request already imported chapters for this VOD.
 	if fresh, err := s.store.GetVODDetail(ctx, detail.ID, ""); err == nil && fresh != nil && len(fresh.Chapters) > 0 {
 		return true
@@ -455,20 +466,6 @@ func (s *Syncer) LookupChaptersForVOD(ctx context.Context, detail *db.VODDetail)
 		slog.Info("on-demand lwod chapters imported", "vod", detail.ID, "date", detail.Date)
 	}
 	return foundForTarget
-}
-
-func (s *Syncer) lookupLock(vodID string) *sync.Mutex {
-	s.lookupLocksMu.Lock()
-	defer s.lookupLocksMu.Unlock()
-	if s.lookupLocks == nil {
-		s.lookupLocks = map[string]*sync.Mutex{}
-	}
-	if mu, ok := s.lookupLocks[vodID]; ok {
-		return mu
-	}
-	mu := &sync.Mutex{}
-	s.lookupLocks[vodID] = mu
-	return mu
 }
 
 // upsertSheetVOD matches a parsed LWOD sheet VOD against Kick and any existing canonical
