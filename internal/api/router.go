@@ -144,7 +144,7 @@ func NewRouter(
 
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Compress(5))
+	r.Use(middleware.Compress(2))
 	r.Use(securityHeadersMiddleware)
 	r.Use(s.corsMiddleware)
 
@@ -1257,6 +1257,10 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.HasPrefix(cleanPath, "/assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else if cleanPath == "/sw.js" || cleanPath == "/index.html" {
+			w.Header().Set("Cache-Control", "no-cache")
+		} else if strings.HasPrefix(cleanPath, "/icons/") || cleanPath == "/favicon.svg" || strings.HasSuffix(cleanPath, ".webmanifest") {
+			w.Header().Set("Cache-Control", "public, max-age=86400")
 		}
 		http.ServeFile(w, r, fullPath)
 		return
