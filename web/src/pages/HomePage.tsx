@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BarChart3, Bug, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, MessageSquare, Play, Radio, RefreshCw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
 import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODDetail, type VODListItem } from '../api/client';
@@ -109,10 +109,22 @@ function extractHighlightTerms(rawQuery: string, anyOfRaw: string): string[] {
   return terms.sort((a, b) => b.length - a.length).slice(0, 12);
 }
 
-function HighlightText({ text, terms }: { text: string; terms: string[] }) {
-  if (!terms.length || !text) return <>{text}</>;
+const highlightRegexCache = new WeakMap<string[], RegExp | null>();
+
+function getHighlightRegex(terms: string[]): RegExp | null {
+  if (!terms.length) return null;
+  if (highlightRegexCache.has(terms)) {
+    return highlightRegexCache.get(terms) ?? null;
+  }
   const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const re = new RegExp(`(${escaped.join('|')})`, 'gi');
+  highlightRegexCache.set(terms, re);
+  return re;
+}
+
+function HighlightText({ text, terms }: { text: string; terms: string[] }) {
+  const re = getHighlightRegex(terms);
+  if (!re || !text) return <>{text}</>;
   const parts = text.split(re);
   if (parts.length === 1) return <>{text}</>;
   return (
@@ -259,7 +271,10 @@ export function HomePage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const highlightTerms = extractHighlightTerms(query, anyOfText);
+  const highlightTerms = useMemo(
+    () => extractHighlightTerms(query, anyOfText),
+    [query, anyOfText]
+  );
 
   const activeFilterCount =
     (anyOfText.trim() ? 1 : 0) +
