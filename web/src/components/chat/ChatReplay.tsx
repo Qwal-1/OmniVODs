@@ -467,7 +467,7 @@ export function ChatReplay({
   const currentChunk = playheadMs === undefined ? undefined : Math.floor(playheadMs / CHUNK_MS) * CHUNK_MS;
   const prefetchNext = playheadMs !== undefined && currentChunk !== undefined && playheadMs - currentChunk >= CHUNK_MS / 2;
 
-  // Debounced prefetch of current chunk + previous chunk (for immediate context on scrub) + next chunk
+  // Immediate initial chunk load; 250ms debounce on subsequent scrub changes
   useEffect(() => {
     if (currentChunk === undefined) return;
     const load = () => {
@@ -477,10 +477,16 @@ export function ChatReplay({
         void ensureChunkLoaded(currentChunk + CHUNK_MS);
       }
     };
-    const timer = window.setTimeout(load, 250);
+    const isInitialLoad = loadedChunksRef.current.size === 0;
+    let timer: number | undefined;
+    if (isInitialLoad) {
+      load();
+    } else {
+      timer = window.setTimeout(load, 250);
+    }
     const retry = window.setInterval(load, 30_000);
     return () => {
-      window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
       window.clearInterval(retry);
     };
   }, [currentChunk, prefetchNext, vodId, ensureChunkLoaded]);

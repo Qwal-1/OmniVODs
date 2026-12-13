@@ -19,6 +19,7 @@ import { AuthMenu } from '../components/AuthMenu';
 import { OmniVodsLogo } from '../components/BrandLogos';
 import { ChatOnlyModal, formatLocalShortTz, formatLocalTimeZoneLabel } from '../components/chat/ChatOnlyModal';
 import { ChatReplay } from '../components/chat/ChatReplay';
+import { loadDggAssets } from '../components/chat/dggAssets';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { formatClockUTC } from '../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../lib/playbackRate';
@@ -94,6 +95,9 @@ function formatUtcDateTime(epochMs: number): string {
 }
 
 export function ChatOnlyPage() {
+  useEffect(() => {
+    void loadDggAssets();
+  }, []);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlStartMs = useMemo(() => parseStartParam(searchParams.get('t')), [searchParams]);
 

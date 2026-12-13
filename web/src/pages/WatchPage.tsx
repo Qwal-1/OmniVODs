@@ -6,6 +6,7 @@ import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { ActiveChapterBar, ChapterList, detectIncompleteLwod, findActiveChapterIndex } from '../components/chapters/ChapterPanel';
 import { ChatReplay } from '../components/chat/ChatReplay';
+import { loadDggAssets } from '../components/chat/dggAssets';
 import { RumblePlayer } from '../components/player/RumblePlayer';
 import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/player/SeekbarTooltip';
 import { TwitchPlayer } from '../components/player/TwitchPlayer';
@@ -57,6 +58,7 @@ export function WatchPage() {
   const customUrl = searchParams.get('url');
 
   useEffect(() => {
+    void loadDggAssets();
     scheduleBackgroundPreload();
   }, []);
   const customStartMsRaw = searchParams.get('startMs');
@@ -100,6 +102,7 @@ export function WatchPage() {
   const [kickStoryboard, setKickStoryboard] = useState<KickStoryboardSpec | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
   const [ytStoryboard, setYtStoryboard] = useState<StoryboardSpec | undefined>(undefined);
+  const [ytStoryboardFailed, setYtStoryboardFailed] = useState(false);
   const [syncingChapters, setSyncingChapters] = useState(false);
   const attemptedChapterSyncRef = useRef<Set<string>>(new Set());
 
@@ -727,7 +730,9 @@ export function WatchPage() {
   const kickPlaybackUrl =
     staticKickUrl ||
     (useKickPlayer && kickUUID ? `/api/kick/${encodeURIComponent(kickUUID)}/manifest.m3u8` : undefined);
-  const needsSeekbarThumbnails = Boolean(kickUUID && !kickUUID.startsWith('hls-'));
+  const needsSeekbarThumbnails = Boolean(
+    kickUUID && !kickUUID.startsWith('hls-') && (useKickPlayer || ytStoryboardFailed)
+  );
 
   useEffect(() => {
     setKickThumbTemplate(undefined);
@@ -762,6 +767,7 @@ export function WatchPage() {
 
   useEffect(() => {
     setYtStoryboard(undefined);
+    setYtStoryboardFailed(false);
     if (!vod || vod.source !== 'youtube' || !vod.externalId) return;
 
     let cancelled = false;
@@ -769,10 +775,16 @@ export function WatchPage() {
       .getYouTubeStoryboard(vod.externalId)
       .then((sb) => {
         if (cancelled) return;
+        if (!sb) {
+          setYtStoryboardFailed(true);
+          return;
+        }
         setYtStoryboard(sb);
         preloadThumbnailSheet(resolveKickSpriteUrl(sb.urlTemplate, 0));
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setYtStoryboardFailed(true);
+      });
 
     return () => {
       cancelled = true;
