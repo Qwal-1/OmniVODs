@@ -36,7 +36,8 @@ const SearchSyntaxModal = lazy(() =>
 const PAGE_SIZE = 30;
 const chapterPreviewCache = new Map<string, Chapter[]>();
 
-function isVodWatched(vod: Pick<VODListItem, 'completed' | 'watchedSec' | 'durationSec'>): boolean {
+function isVodWatched(vod: Pick<VODListItem, 'completed' | 'watchedSec' | 'durationSec' | 'isLive'>): boolean {
+  if (vod.isLive) return false;
   if (vod.completed) return true;
   return vod.durationSec > 60 && vod.watchedSec >= vod.durationSec - 30;
 }
@@ -1446,20 +1447,22 @@ export function HomePage() {
                           <RotateCcw className="w-3.5 h-3.5" />
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => handleToggleWatched(vod)}
-                        title={watched ? 'Watched — click to mark as unwatched (clears progress)' : 'Mark as watched'}
-                        aria-label={watched ? 'Mark as unwatched (clears progress)' : 'Mark as watched'}
-                        aria-pressed={watched}
-                        className={`p-0.5 rounded transition-all cursor-pointer ${
-                          watched
-                            ? 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-500/15'
-                            : 'text-zinc-400 hover:text-emerald-600 dark:text-zinc-500 dark:hover:text-emerald-400 hover:bg-emerald-500/15 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                      </button>
+                      {!vod.isLive && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleWatched(vod)}
+                          title={watched ? 'Watched — click to mark as unwatched (clears progress)' : 'Mark as watched'}
+                          aria-label={watched ? 'Mark as unwatched (clears progress)' : 'Mark as watched'}
+                          aria-pressed={watched}
+                          className={`p-0.5 rounded transition-all cursor-pointer ${
+                            watched
+                              ? 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-500/15'
+                              : 'text-zinc-400 hover:text-emerald-600 dark:text-zinc-500 dark:hover:text-emerald-400 hover:bg-emerald-500/15 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
 

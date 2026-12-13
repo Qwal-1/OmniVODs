@@ -770,8 +770,9 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 
 	watchStatus := strings.ToLower(strings.TrimSpace(params.WatchStatus))
 	if watchStatus != "" {
+		const isLiveExpr = "(COALESCE(kv.is_live, FALSE) AND kv.updated_at > NOW() - INTERVAL '2 hours')"
 		const effDur = "COALESCE(NULLIF(v.duration_sec, 0), kv.duration_sec, 0)"
-		const watchedExpr = "(COALESCE(p.completed, FALSE) OR (" + effDur + " > 60 AND COALESCE(p.watched_sec, 0) >= " + effDur + " - 30))"
+		const watchedExpr = "(NOT " + isLiveExpr + " AND (COALESCE(p.completed, FALSE) OR (" + effDur + " > 60 AND COALESCE(p.watched_sec, 0) >= " + effDur + " - 30)))"
 		switch watchStatus {
 		case "watched":
 			if !hasProgressJoin {
