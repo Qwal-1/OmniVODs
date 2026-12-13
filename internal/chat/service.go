@@ -3,18 +3,20 @@ package chat
 import (
 	"context"
 	"fmt"
-	"hash/fnv"
 	"math"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 
 	"github.com/Qwal-1/omnivods/internal/db"
 )
 
 const (
-	cacheBucketMs           = int64(60 * time.Minute / time.Millisecond)
-	liveBucketRefreshWindow = 30 * time.Second
-	bucketLockStripes       = 128
+	cacheBucketMs            = int64(60 * time.Minute / time.Millisecond)
+	liveBucketRefreshWindow  = 30 * time.Second
+	completedBucketCacheTTL  = 30 * time.Minute
+	completedBucketMaxKeys   = 4096
 )
 
 // Service coordinates cached PostgreSQL reads with the plug-and-play Provider.
@@ -22,16 +24,19 @@ type Service struct {
 	store    db.Store
 	provider Provider
 
-	bucketLocks   [bucketLockStripes]sync.Mutex
-	recentMu      sync.Mutex
-	recentFetched map[string]time.Time
+	bucketSF         singleflight.Group
+	completedMu      sync.RWMutex
+	completedBuckets map[string]time.Time
+	recentMu         sync.Mutex
+	recentFetched    map[string]time.Time
 }
 
 func NewService(store db.Store, provider Provider) *Service {
 	return &Service{
-		store:         store,
-		provider:      provider,
-		recentFetched: make(map[string]time.Time),
+		store:            store,
+		provider:         provider,
+		completedBuckets: make(map[string]time.Time),
+		recentFetched:    make(map[string]time.Time),
 	}
 }
 
@@ -116,24 +121,7 @@ func (s *Service) SearchUserMessages(ctx context.Context, nick, query string, st
 func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) error {
 	key := fmt.Sprintf("%s:1h:%d", s.provider.Name(), bStart)
 
-	cached, err := s.store.HasCachedChatWindow(ctx, key)
-	if err != nil {
-		return err
-	}
-	if cached {
-		return nil
-	}
-
-	mu := s.bucketLock(key)
-	mu.Lock()
-	defer mu.Unlock()
-
-	// Re-check after acquiring per-bucket lock.
-	cached, err = s.store.HasCachedChatWindow(ctx, key)
-	if err != nil {
-		return err
-	}
-	if cached {
+	if s.isCompletedInMemory(key) {
 		return nil
 	}
 
@@ -142,24 +130,85 @@ func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) er
 		return nil
 	}
 
-	msgs, err := s.provider.FetchRange(ctx, bStart, bEnd)
-	if err != nil {
-		return err
-	}
-
-	// For recent/in-progress buckets, persist messages into PostgreSQL so replay and
-	// search return them immediately, but pass an empty windowKey so the bucket stays
-	// eligible for refresh once more messages arrive (throttled by liveBucketRefreshWindow).
-	if isRecent {
-		if err := s.store.SaveChatMessages(ctx, "", bStart, bEnd, msgs); err != nil {
-			return err
+	ch := s.bucketSF.DoChan(key, func() (any, error) {
+		if s.isCompletedInMemory(key) {
+			return nil, nil
 		}
-		s.markRecentlyFetched(key)
-		return nil
-	}
 
-	s.clearRecentlyFetched(key)
-	return s.store.SaveChatMessages(ctx, key, bStart, bEnd, msgs)
+		fetchCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+
+		cached, err := s.store.HasCachedChatWindow(fetchCtx, key)
+		if err != nil {
+			return nil, err
+		}
+		if cached {
+			s.markCompletedInMemory(key)
+			return nil, nil
+		}
+
+		isRecentNow := bEnd > time.Now().UTC().Add(-2*time.Minute).UnixMilli()
+		if isRecentNow && s.wasRecentlyFetched(key) {
+			return nil, nil
+		}
+
+		msgs, err := s.provider.FetchRange(fetchCtx, bStart, bEnd)
+		if err != nil {
+			return nil, err
+		}
+
+		// For recent/in-progress buckets, persist messages into PostgreSQL so replay and
+		// search return them immediately, but pass an empty windowKey so the bucket stays
+		// eligible for refresh once more messages arrive (throttled by liveBucketRefreshWindow).
+		if isRecentNow {
+			if err := s.store.SaveChatMessages(fetchCtx, "", bStart, bEnd, msgs); err != nil {
+				return nil, err
+			}
+			s.markRecentlyFetched(key)
+			return nil, nil
+		}
+
+		s.clearRecentlyFetched(key)
+		if err := s.store.SaveChatMessages(fetchCtx, key, bStart, bEnd, msgs); err != nil {
+			return nil, err
+		}
+		s.markCompletedInMemory(key)
+		return nil, nil
+	})
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case res := <-ch:
+		return res.Err
+	}
+}
+
+func (s *Service) isCompletedInMemory(key string) bool {
+	s.completedMu.RLock()
+	exp, ok := s.completedBuckets[key]
+	s.completedMu.RUnlock()
+	return ok && time.Now().Before(exp)
+}
+
+func (s *Service) markCompletedInMemory(key string) {
+	now := time.Now()
+	s.completedMu.Lock()
+	if s.completedBuckets == nil {
+		s.completedBuckets = make(map[string]time.Time)
+	}
+	if len(s.completedBuckets) >= completedBucketMaxKeys {
+		for k, exp := range s.completedBuckets {
+			if !now.Before(exp) {
+				delete(s.completedBuckets, k)
+			}
+		}
+		if len(s.completedBuckets) >= completedBucketMaxKeys {
+			clear(s.completedBuckets)
+		}
+	}
+	s.completedBuckets[key] = now.Add(completedBucketCacheTTL)
+	s.completedMu.Unlock()
 }
 
 func (s *Service) wasRecentlyFetched(key string) bool {
@@ -187,10 +236,4 @@ func (s *Service) clearRecentlyFetched(key string) {
 	s.recentMu.Lock()
 	defer s.recentMu.Unlock()
 	delete(s.recentFetched, key)
-}
-
-func (s *Service) bucketLock(key string) *sync.Mutex {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(key))
-	return &s.bucketLocks[h.Sum32()%bucketLockStripes]
 }

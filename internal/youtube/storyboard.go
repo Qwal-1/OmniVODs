@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 type Storyboard struct {
@@ -194,6 +196,7 @@ type StoryboardCache struct {
 	client  *http.Client
 	mu      sync.Mutex
 	entries map[string]cachedStoryboard
+	sf      singleflight.Group
 }
 
 func NewStoryboardCache(client *http.Client) *StoryboardCache {
@@ -219,32 +222,55 @@ func (c *StoryboardCache) Get(ctx context.Context, videoID string) (*Storyboard,
 	}
 	c.mu.Unlock()
 
-	sb, err := FetchStoryboard(ctx, c.client, videoID)
-	if err != nil {
-		return nil, err
-	}
-
-	ttl := 6 * time.Hour
-	if sb == nil {
-		ttl = 10 * time.Minute
-	}
-
-	c.mu.Lock()
-	if len(c.entries) >= 2000 {
-		for k, v := range c.entries {
-			if now.After(v.expiry) {
-				delete(c.entries, k)
-			}
+	ch := c.sf.DoChan(videoID, func() (any, error) {
+		now := time.Now()
+		c.mu.Lock()
+		if e, ok := c.entries[videoID]; ok && now.Before(e.expiry) {
+			c.mu.Unlock()
+			return e.sb, nil
 		}
+		c.mu.Unlock()
+
+		fetchCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		sb, err := FetchStoryboard(fetchCtx, c.client, videoID)
+		if err != nil {
+			return nil, err
+		}
+
+		ttl := 6 * time.Hour
+		if sb == nil {
+			ttl = 10 * time.Minute
+		}
+
+		now = time.Now()
+		c.mu.Lock()
 		if len(c.entries) >= 2000 {
-			for k := range c.entries {
-				delete(c.entries, k)
-				break
+			for k, v := range c.entries {
+				if now.After(v.expiry) {
+					delete(c.entries, k)
+				}
+			}
+			if len(c.entries) >= 2000 {
+				for k := range c.entries {
+					delete(c.entries, k)
+					break
+				}
 			}
 		}
-	}
-	c.entries[videoID] = cachedStoryboard{sb: sb, expiry: now.Add(ttl)}
-	c.mu.Unlock()
+		c.entries[videoID] = cachedStoryboard{sb: sb, expiry: now.Add(ttl)}
+		c.mu.Unlock()
 
-	return sb, nil
+		return sb, nil
+	})
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case res := <-ch:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		sb, _ := res.Val.(*Storyboard)
+		return sb, nil
+	}
 }

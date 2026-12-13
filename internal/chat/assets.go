@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -16,9 +18,15 @@ const (
 	dggFlairsURL = "https://r2cdn.destiny.gg/flairs/flairs.json"
 )
 
+type cachedAssetResult struct {
+	data []byte
+	etag string
+}
+
 type AssetsCache struct {
 	client *http.Client
 	ttl    time.Duration
+	sf     singleflight.Group
 
 	mu           sync.RWMutex
 	emotesRaw    []byte
@@ -55,17 +63,39 @@ func (a *AssetsCache) EmotesWithETag(ctx context.Context) ([]byte, string, error
 	}
 	a.mu.RUnlock()
 
-	data, err := a.fetch(ctx, dggEmotesURL)
-	if err != nil {
-		return nil, "", err
+	ch := a.sf.DoChan("emotes", func() (any, error) {
+		a.mu.RLock()
+		if len(a.emotesRaw) > 0 && time.Now().Before(a.emotesExpiry) {
+			res := cachedAssetResult{data: a.emotesRaw, etag: a.emotesETag}
+			a.mu.RUnlock()
+			return res, nil
+		}
+		a.mu.RUnlock()
+
+		fetchCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		data, err := a.fetch(fetchCtx, dggEmotesURL)
+		if err != nil {
+			return nil, err
+		}
+		etag := computeETag(data)
+		a.mu.Lock()
+		a.emotesRaw = data
+		a.emotesETag = etag
+		a.emotesExpiry = time.Now().Add(a.ttl)
+		a.mu.Unlock()
+		return cachedAssetResult{data: data, etag: etag}, nil
+	})
+	select {
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	case res := <-ch:
+		if res.Err != nil {
+			return nil, "", res.Err
+		}
+		out := res.Val.(cachedAssetResult)
+		return out.data, out.etag, nil
 	}
-	etag := computeETag(data)
-	a.mu.Lock()
-	a.emotesRaw = data
-	a.emotesETag = etag
-	a.emotesExpiry = time.Now().Add(a.ttl)
-	a.mu.Unlock()
-	return data, etag, nil
 }
 
 func (a *AssetsCache) Flairs(ctx context.Context) ([]byte, error) {
@@ -82,17 +112,39 @@ func (a *AssetsCache) FlairsWithETag(ctx context.Context) ([]byte, string, error
 	}
 	a.mu.RUnlock()
 
-	data, err := a.fetch(ctx, dggFlairsURL)
-	if err != nil {
-		return nil, "", err
+	ch := a.sf.DoChan("flairs", func() (any, error) {
+		a.mu.RLock()
+		if len(a.flairsRaw) > 0 && time.Now().Before(a.flairsExpiry) {
+			res := cachedAssetResult{data: a.flairsRaw, etag: a.flairsETag}
+			a.mu.RUnlock()
+			return res, nil
+		}
+		a.mu.RUnlock()
+
+		fetchCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		data, err := a.fetch(fetchCtx, dggFlairsURL)
+		if err != nil {
+			return nil, err
+		}
+		etag := computeETag(data)
+		a.mu.Lock()
+		a.flairsRaw = data
+		a.flairsETag = etag
+		a.flairsExpiry = time.Now().Add(a.ttl)
+		a.mu.Unlock()
+		return cachedAssetResult{data: data, etag: etag}, nil
+	})
+	select {
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	case res := <-ch:
+		if res.Err != nil {
+			return nil, "", res.Err
+		}
+		out := res.Val.(cachedAssetResult)
+		return out.data, out.etag, nil
 	}
-	etag := computeETag(data)
-	a.mu.Lock()
-	a.flairsRaw = data
-	a.flairsETag = etag
-	a.flairsExpiry = time.Now().Add(a.ttl)
-	a.mu.Unlock()
-	return data, etag, nil
 }
 
 func (a *AssetsCache) Refresh(ctx context.Context) error {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 type Storyboard struct {
@@ -20,6 +21,70 @@ type Storyboard struct {
 }
 
 func (c *Cache) FetchStoryboard(ctx context.Context, uuid string) (*Storyboard, error) {
+	now := time.Now()
+	c.mu.RLock()
+	if ent, ok := c.storyboards[uuid]; ok && now.Before(ent.expiresAt) {
+		c.mu.RUnlock()
+		return ent.sb, nil
+	}
+	c.mu.RUnlock()
+
+	ch := c.storyboardSF.DoChan(uuid, func() (any, error) {
+		now := time.Now()
+		c.mu.RLock()
+		if ent, ok := c.storyboards[uuid]; ok && now.Before(ent.expiresAt) {
+			c.mu.RUnlock()
+			return ent.sb, nil
+		}
+		c.mu.RUnlock()
+
+		fetchCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		sb, err := c.fetchStoryboardRaw(fetchCtx, uuid)
+		if err != nil {
+			return nil, err
+		}
+
+		ttl := defaultStoryboardTTL
+		if sb == nil {
+			ttl = defaultStoryboardMissTTL
+		}
+
+		now = time.Now()
+		c.mu.Lock()
+		if c.storyboards == nil {
+			c.storyboards = map[string]storyboardCacheEntry{}
+		}
+		if len(c.storyboards) >= maxStoryboardCacheEntries {
+			for k, v := range c.storyboards {
+				if now.After(v.expiresAt) {
+					delete(c.storyboards, k)
+				}
+			}
+			if len(c.storyboards) >= maxStoryboardCacheEntries {
+				for k := range c.storyboards {
+					delete(c.storyboards, k)
+					break
+				}
+			}
+		}
+		c.storyboards[uuid] = storyboardCacheEntry{sb: sb, expiresAt: now.Add(ttl)}
+		c.mu.Unlock()
+		return sb, nil
+	})
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case res := <-ch:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		sb, _ := res.Val.(*Storyboard)
+		return sb, nil
+	}
+}
+
+func (c *Cache) fetchStoryboardRaw(ctx context.Context, uuid string) (*Storyboard, error) {
 	endpoint := "https://web.kick.com/api/v1/videos/" + url.PathEscape(uuid) + "/storyboards"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {

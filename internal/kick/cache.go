@@ -6,12 +6,17 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 const (
-	defaultPlaybackTTL = 2 * time.Minute
-	defaultManifestTTL = 60 * time.Second
-	kickLockStripes    = 64
+	defaultPlaybackTTL         = 2 * time.Minute
+	defaultManifestTTL         = 60 * time.Second
+	defaultStoryboardTTL       = 30 * time.Minute
+	defaultStoryboardMissTTL   = 2 * time.Minute
+	maxStoryboardCacheEntries  = 2000
+	kickLockStripes            = 64
 )
 
 type playbackCacheEntry struct {
@@ -21,6 +26,11 @@ type playbackCacheEntry struct {
 
 type manifestCacheEntry struct {
 	data      []byte
+	expiresAt time.Time
+}
+
+type storyboardCacheEntry struct {
+	sb        *Storyboard
 	expiresAt time.Time
 }
 
@@ -34,11 +44,13 @@ type Cache struct {
 	fetchPlayback func(ctx context.Context, uuid string) (*PlaybackInfo, error)
 	fetchManifest func(ctx context.Context, uuid string) ([]byte, error)
 
-	mu        sync.RWMutex
-	playbacks map[string]playbackCacheEntry
-	manifests map[string]manifestCacheEntry
+	mu          sync.RWMutex
+	playbacks   map[string]playbackCacheEntry
+	manifests   map[string]manifestCacheEntry
+	storyboards map[string]storyboardCacheEntry
 
-	locks [kickLockStripes]sync.Mutex
+	storyboardSF singleflight.Group
+	locks        [kickLockStripes]sync.Mutex
 }
 
 func NewCache(client *http.Client) *Cache {
@@ -51,6 +63,7 @@ func NewCache(client *http.Client) *Cache {
 		manifestTTL: defaultManifestTTL,
 		playbacks:   map[string]playbackCacheEntry{},
 		manifests:   map[string]manifestCacheEntry{},
+		storyboards: map[string]storyboardCacheEntry{},
 	}
 	c.fetchPlayback = func(ctx context.Context, uuid string) (*PlaybackInfo, error) {
 		return FetchPlaybackInfo(ctx, c.client, uuid)
