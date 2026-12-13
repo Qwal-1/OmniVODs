@@ -36,8 +36,7 @@ const TV_BUG_REPORT_URL = 'https://github.com/Qwal-1/OmniVODs-TV/issues/new';
 type RailTab = 'library' | 'live' | 'search' | 'filters' | 'custom_vod' | 'account' | 'update' | 'bug';
 type FocusZone = 'rail' | 'search_bar' | 'grid' | 'pagination' | 'filters' | 'custom_vod' | 'account';
 
-const RAIL_ITEMS: { id: RailTab; label: string }[] = [
-  { id: 'update', label: 'Updates' },
+const BASE_RAIL_ITEMS: { id: RailTab; label: string }[] = [
   { id: 'library', label: 'Library' },
   { id: 'live', label: 'Live DGG' },
   { id: 'search', label: 'Search' },
@@ -92,7 +91,7 @@ export function TvHomePage() {
 
   const [activeTab, setActiveTab] = useState<RailTab>('library');
   const [zone, setZone] = useState<FocusZone>('grid');
-  const [railIdx, setRailIdx] = useState(1);
+  const [railIdx, setRailIdx] = useState(0);
   const [gridIdx, setGridIdx] = useState(0);
   const [pageBtnIdx, setPageBtnIdx] = useState(1); // 0 = Prev, 1 = Next
   const [searchBarIdx, setSearchBarIdx] = useState(0); // 0 = input, 1 = search btn, 2 = clear btn
@@ -109,6 +108,27 @@ export function TvHomePage() {
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<number | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const railItems = useMemo(
+    () =>
+      updateInfo?.available
+        ? [{ id: 'update' as RailTab, label: 'Update App' }, ...BASE_RAIL_ITEMS]
+        : BASE_RAIL_ITEMS,
+    [updateInfo?.available]
+  );
+
+  const focusRailTab = useCallback(
+    (tabId: RailTab) => {
+      const idx = railItems.findIndex((item) => item.id === tabId);
+      setRailIdx(idx >= 0 ? idx : 0);
+      setZone('rail');
+    },
+    [railItems]
+  );
+
+  useEffect(() => {
+    setRailIdx((i) => Math.min(i, Math.max(0, railItems.length - 1)));
+  }, [railItems.length]);
 
   useEffect(() => {
     window.__omnivodsTvUpdate = (info) => {
@@ -239,16 +259,16 @@ export function TvHomePage() {
     void fetchVods();
   }, [fetchVods, authRevision, progressVersion]);
 
-  // Smoothly keep the focused VOD tile centered vertically in view.
+  // Keep the focused VOD tile in view immediately on rapid D-pad navigation.
   useEffect(() => {
     if (zone !== 'grid') return;
-    cardRefs.current[gridIdx]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    cardRefs.current[gridIdx]?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }, [zone, gridIdx]);
 
-  // Smoothly keep the focused left-rail navigation item in view.
+  // Keep the focused left-rail navigation item in view.
   useEffect(() => {
     if (zone !== 'rail') return;
-    railRefs.current[railIdx]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    railRefs.current[railIdx]?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }, [zone, railIdx]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -309,7 +329,7 @@ export function TvHomePage() {
             active: false,
             onSelect: () => {
               setActiveTab('library');
-              setRailIdx(1);
+              focusRailTab('library');
               setZone(items.length > 0 ? 'grid' : 'rail');
             },
           },
@@ -564,11 +584,11 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'down') {
-          setRailIdx((i) => Math.min(RAIL_ITEMS.length - 1, i + 1));
+          setRailIdx((i) => Math.min(railItems.length - 1, i + 1));
           return true;
         }
         if (action === 'select' || action === 'right') {
-          const tab = RAIL_ITEMS[railIdx].id;
+          const tab = railItems[railIdx]?.id ?? 'library';
           if (tab === 'live') {
             navigate('/live');
             return true;
@@ -612,8 +632,7 @@ export function TvHomePage() {
       if (zone === 'search_bar') {
         if (action === 'left') {
           if (searchBarIdx === 0) {
-            setRailIdx(3);
-            setZone('rail');
+            focusRailTab('search');
           } else {
             setSearchBarIdx((i) => i - 1);
           }
@@ -644,8 +663,7 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(3);
-          setZone('rail');
+          focusRailTab('search');
           return true;
         }
         return true;
@@ -664,8 +682,7 @@ export function TvHomePage() {
         }
         if (action === 'left') {
           if (col === 0) {
-            setRailIdx(activeTab === 'search' ? 3 : 1);
-            setZone('rail');
+            focusRailTab(activeTab === 'search' ? 'search' : 'library');
           } else {
             setGridIdx(gridIdx - 1);
           }
@@ -699,8 +716,7 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(activeTab === 'search' ? 3 : 1);
-          setZone('rail');
+          focusRailTab(activeTab === 'search' ? 'search' : 'library');
           return true;
         }
         return true;
@@ -758,8 +774,7 @@ export function TvHomePage() {
         }
         if (action === 'left') {
           if (filterCol === 0) {
-            setRailIdx(4);
-            setZone('rail');
+            focusRailTab('filters');
           } else {
             setFilterCol((c) => c - 1);
           }
@@ -774,8 +789,7 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(4);
-          setZone('rail');
+          focusRailTab('filters');
           return true;
         }
         return true;
@@ -787,8 +801,7 @@ export function TvHomePage() {
           if (customVodFocusIdx === 3) {
             setCustomVodFocusIdx(2);
           } else {
-            setRailIdx(5);
-            setZone('rail');
+            focusRailTab('custom_vod');
           }
           return true;
         }
@@ -821,8 +834,7 @@ export function TvHomePage() {
           return true;
         }
         if (action === 'back') {
-          setRailIdx(5);
-          setZone('rail');
+          focusRailTab('custom_vod');
           return true;
         }
         return true;
@@ -831,8 +843,7 @@ export function TvHomePage() {
       // 6) Account Screen
       if (zone === 'account') {
         if (action === 'left' || action === 'back') {
-          setRailIdx(6);
-          setZone('rail');
+          focusRailTab('account');
           return true;
         }
         if (action === 'select') {
@@ -876,7 +887,7 @@ export function TvHomePage() {
         </div>
 
         <nav className="space-y-1.5 flex-1 min-h-0 overflow-y-auto pr-1 py-1">
-          {RAIL_ITEMS.map((item, idx) => {
+          {railItems.map((item, idx) => {
             const focused = zone === 'rail' && railIdx === idx;
             const active = activeTab === item.id;
             return (
@@ -908,12 +919,14 @@ export function TvHomePage() {
                   else if (item.id === 'custom_vod') setZone('custom_vod');
                   else setZone('account');
                 }}
-                className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl text-left font-medium transition-all cursor-pointer ${
+                className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl text-left font-medium cursor-pointer ${
                   focused
-                    ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-[1.02] shadow-lg shadow-sky-500/25'
-                    : active
-                      ? 'bg-zinc-800/90 text-white'
-                      : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
+                    ? 'bg-sky-500 text-white ring-2 ring-sky-200'
+                    : item.id === 'update'
+                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-200'
+                      : active
+                        ? 'bg-zinc-800/90 text-white'
+                        : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
                 }`}
               >
                 <span className="flex items-center gap-3 truncate">
@@ -1249,9 +1262,9 @@ export function TvHomePage() {
                         }}
                         type="button"
                         onClick={() => openVod(vod)}
-                        className={`text-left rounded-2xl overflow-hidden bg-[#14171f] border transition-all duration-150 flex flex-col cursor-pointer ${
+                        className={`text-left rounded-2xl overflow-hidden bg-[#14171f] border flex flex-col cursor-pointer ${
                           focused
-                            ? 'border-sky-400 ring-4 ring-sky-400/50 scale-[1.03] shadow-2xl shadow-sky-500/20 z-10'
+                            ? 'border-sky-400 ring-4 ring-sky-400/70 z-10'
                             : vod.isLive
                               ? 'border-red-500/60'
                               : 'border-zinc-800/90'
@@ -1263,6 +1276,7 @@ export function TvHomePage() {
                               src={thumb}
                               alt=""
                               loading="lazy"
+                              decoding="async"
                               className={`w-full h-full object-cover ${watched ? 'opacity-65' : ''}`}
                             />
                           )}
@@ -1532,7 +1546,7 @@ export function TvHomePage() {
                     onClick={triggerInstallUpdate}
                     className="px-5 py-2.5 rounded-xl bg-emerald-500 text-white font-semibold ring-2 ring-emerald-200 cursor-pointer disabled:opacity-50"
                   >
-                    {updateProgress !== null ? 'Downloading…' : `Install v${updateInfo.latestVersion} (OK)`}
+                    {updateProgress !== null ? 'Downloading…' : `Install v${updateInfo.latestVersion}`}
                   </button>
                 </div>
               </div>
@@ -1550,7 +1564,7 @@ export function TvHomePage() {
                     onClick={triggerUpdateCheck}
                     className="px-5 py-2.5 rounded-xl bg-sky-500 text-white font-semibold ring-2 ring-sky-200 cursor-pointer"
                   >
-                    Check Again (OK)
+                    Check Again
                   </button>
                 </div>
               </div>
@@ -1594,7 +1608,7 @@ export function TvHomePage() {
               onClick={() => setBugModalOpen(false)}
               className="px-6 py-2.5 rounded-xl bg-sky-500 text-white font-semibold ring-2 ring-sky-200 cursor-pointer"
             >
-              Close (OK / Back)
+              Close
             </button>
           </div>
         </div>
