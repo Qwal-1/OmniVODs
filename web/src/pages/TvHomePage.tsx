@@ -33,7 +33,7 @@ import { generateQrMatrix, qrToSvgPath } from '../lib/qrSvg';
 
 const GRID_COLS = 3;
 const PAGE_SIZE = 24;
-const TV_BUG_REPORT_URL = 'https://github.com/Qwal-1/OmniVODs-TV/issues/new';
+const TV_BUG_REPORT_URL = 'https://github.com/Qwal-1/OmniVODs-TV/issues/new/choose';
 
 type RailTab = 'library' | 'live' | 'search' | 'filters' | 'custom_vod' | 'account' | 'update' | 'bug';
 type FocusZone = 'rail' | 'search_bar' | 'grid' | 'pagination' | 'filters' | 'custom_vod' | 'account';

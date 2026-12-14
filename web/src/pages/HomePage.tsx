@@ -210,7 +210,8 @@ export function HomePage() {
   const safeContactUrl = /^(https?:\/\/|mailto:)/i.test(siteContactUrl) ? siteContactUrl : '';
   const repoUrl = (import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '');
   const issuesUrl = `${repoUrl}/issues/new/choose`;
-  const tvAppUrl = 'https://github.com/Qwal-1/OmniVODs-TV/releases/latest';
+  const tvRepoUrl = 'https://github.com/Qwal-1/OmniVODs-TV';
+  const tvAppUrl = `${tvRepoUrl}/releases/latest`;
   const [items, setItems] = useState<VODListItem[]>([]);
   const tvAutoFocusedRef = useRef(false);
 
@@ -1740,7 +1741,7 @@ export function HomePage() {
             onClick={() => setShowTvAppModal(false)}
           >
             <div
-              className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#13161e] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-6 text-zinc-900 dark:text-zinc-100"
+              className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#13161e] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-6 text-zinc-900 dark:text-zinc-100"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3 mb-4">
@@ -1766,6 +1767,27 @@ export function HomePage() {
               </div>
 
               <div className="space-y-3 text-sm">
+                <ul className="space-y-1.5 text-xs text-zinc-700 dark:text-zinc-300 px-1">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-sky-500 shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="text-zinc-900 dark:text-zinc-100">Live DGG &amp; all embeds</strong> — watch any DGG embed alongside live chat, ideal for movie nights and watch-alongs.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-sky-500 shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="text-zinc-900 dark:text-zinc-100">Full OmniVODs experience</strong> — synced DGG chat replay, chapters, progress sync, and QR sign-in.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-sky-500 shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="text-zinc-900 dark:text-zinc-100">Built for your TV remote</strong> — custom 10-foot interface with D-pad navigation and customizable chat overlay.
+                    </span>
+                  </li>
+                </ul>
+
                 <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/25">
                   <div className="text-xs font-semibold uppercase tracking-wide text-sky-600 dark:text-sky-400 mb-1">
                     Easiest Install (No PC needed)
@@ -1802,6 +1824,15 @@ export function HomePage() {
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       GitHub Releases
+                    </a>
+                    <a
+                      href={tvRepoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors"
+                    >
+                      <GitHubLogo className="w-3.5 h-3.5" />
+                      GitHub Repo
                     </a>
                   </div>
                 </div>
