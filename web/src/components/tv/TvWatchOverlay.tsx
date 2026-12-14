@@ -72,7 +72,7 @@ export interface TvChatLayoutSettings {
 const LS_TV_CHAT_LAYOUT = 'omnivods:tv-chat-layout:v3';
 
 export const DEFAULT_TV_CHAT_LAYOUT: TvChatLayoutSettings = {
-  mode: 'side',
+  mode: 'overlay',
   anchor: 'right-center',
   sizePct: 28,
   heightPct: 60,
@@ -93,7 +93,7 @@ export function readTvChatLayout(): TvChatLayoutSettings {
         ? (p.anchor as TvChatAnchor)
         : 'right-center';
       return {
-        mode: p.mode === 'overlay' ? 'overlay' : 'side',
+        mode: p.mode === 'side' ? 'side' : 'overlay',
         anchor: validAnchor,
         sizePct: clampInt(p.sizePct, 15, 85, 28),
         heightPct: clampInt(p.heightPct, 6, 100, 60),
@@ -231,6 +231,7 @@ export function TvWatchOverlay({
   });
   const [chapterIdx, setChapterIdx] = useState(0);
   const [chatSettingIdx, setChatSettingIdx] = useState(0);
+  const [chatResetFlash, setChatResetFlash] = useState(false);
   const [centerFeedback, setCenterFeedback] = useState<
     | { kind: 'play' }
     | { kind: 'pause' }
@@ -350,6 +351,36 @@ export function TvWatchOverlay({
     onChatEditModeChange?.(panel === 'chat_edit');
     return () => onChatEditModeChange?.(false);
   }, [panel, onChatEditModeChange]);
+
+  // Browser-only (?tv=1) test shortcuts: 'c' toggles Modify Chat, 'o' cycles Side/Overlay/Off.
+  useEffect(() => {
+    if (window.OmniVodsTV) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) return;
+      const k = e.key.toLowerCase();
+      if (k === 'c') {
+        e.preventDefault();
+        if (!chatVisible) onToggleChat();
+        setPreciseEdit(false);
+        setBarOpen(false);
+        setPanel((p) => (p === 'chat_edit' ? 'none' : 'chat_edit'));
+      } else if (k === 'o') {
+        e.preventDefault();
+        if (!chatVisible) {
+          onChangeTvChatLayout({ mode: 'side' });
+          onToggleChat();
+        } else if (tvChatLayout.mode === 'side') {
+          onChangeTvChatLayout({ mode: 'overlay' });
+        } else {
+          onToggleChat();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [chatVisible, tvChatLayout.mode, onToggleChat, onChangeTvChatLayout]);
 
   useEffect(() => {
     if (panel !== 'none') {
@@ -668,6 +699,26 @@ export function TvWatchOverlay({
         onRight: () => updatePref({ hideNsfl: !hideNsfl }),
         onSelect: () => updatePref({ hideNsfl: !hideNsfl }),
       },
+      {
+        id: 'reset',
+        label: 'Reset Chat Settings',
+        hint: 'Restore default layout, size, opacity & filters',
+        value: chatResetFlash ? 'Reset!' : 'Reset',
+        onLeft: () => {},
+        onRight: () => {},
+        onSelect: () => {
+          onChangeTvChatLayout({ ...DEFAULT_TV_CHAT_LAYOUT });
+          onResetChatDelay();
+          updatePref({
+            showTimestamps: defaults.chatShowTimestamps,
+            highlightDestiny: defaults.chatHighlightDestiny,
+            hideNsfw: defaults.chatHideNsfw,
+            hideNsfl: defaults.chatHideNsfl,
+          });
+          setChatResetFlash(true);
+          window.setTimeout(() => setChatResetFlash(false), 1500);
+        },
+      },
     ],
     [
       chatDelaySec,
@@ -677,6 +728,8 @@ export function TvWatchOverlay({
       hideNsfl,
       tvChatLayout.fontSize,
       tvChatLayout.overlayOpacityPct,
+      chatResetFlash,
+      defaults,
       onNudgeChatDelay,
       onResetChatDelay,
       updatePref,
@@ -1107,7 +1160,7 @@ export function TvWatchOverlay({
             </div>
             <span className="text-xs text-zinc-400">Back to close</span>
           </div>
-          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+          <div className="flex-1 overflow-y-auto space-y-2 px-2 py-1.5">
             {chapters.map((ch, idx) => {
               const focused = idx === chapterIdx;
               const isCurrent = idx === activeChapterIdx;
@@ -1122,9 +1175,9 @@ export function TvWatchOverlay({
                     onSeekTo(ch.startSec);
                     setPanel('none');
                   }}
-                  className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition-all ${
+                  className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left ${
                     focused
-                      ? 'bg-sky-500 text-white ring-2 ring-sky-300 scale-[1.01]'
+                      ? 'bg-sky-500 text-white ring-2 ring-sky-200'
                       : isCurrent
                         ? 'bg-sky-500/20 border border-sky-500/50 text-sky-100'
                         : 'bg-zinc-800/80 text-zinc-200'
@@ -1162,7 +1215,7 @@ export function TvWatchOverlay({
             </div>
             <span className="text-xs text-zinc-400">◀/▶ adjust · Back close</span>
           </div>
-          <div className="flex-1 overflow-y-auto space-y-2.5">
+          <div className="flex-1 overflow-y-auto space-y-2.5 px-2 py-1.5">
             {chatSettingRows.map((row, idx) => {
               const focused = idx === chatSettingIdx;
               return (
@@ -1171,10 +1224,13 @@ export function TvWatchOverlay({
                   ref={(el) => {
                     chatSettingRefs.current[idx] = el;
                   }}
-                  className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl transition-all ${
+                  onClick={() => row.onSelect()}
+                  className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl cursor-pointer ${
                     focused
-                      ? 'bg-sky-500 text-white ring-2 ring-sky-300 scale-[1.01]'
-                      : 'bg-zinc-800/80 text-zinc-200'
+                      ? 'bg-sky-500 text-white ring-2 ring-sky-200'
+                      : row.id === 'reset'
+                        ? 'bg-red-500/15 border border-red-500/35 text-red-200'
+                        : 'bg-zinc-800/80 text-zinc-200'
                   }`}
                 >
                   <div className="min-w-0">

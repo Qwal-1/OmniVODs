@@ -42,8 +42,8 @@ html.tv-mode .tv-chat-pane,
 html.tv-mode .tv-chat-pane [class*="text-[1"],
 html.tv-mode .tv-chat-pane [class*="text-xs"],
 html.tv-mode .tv-chat-pane [class*="text-sm"] {
-  font-size: var(--tv-chat-font-size, 15px) !important;
-  line-height: 1.45 !important;
+  font-size: var(--tv-chat-font-size, 13px) !important;
+  line-height: 1.32 !important;
 }
 
 /* S0undTV-style transparent floating chat overlay over 100% fullscreen video */
@@ -58,4 +58,22 @@ html.tv-mode .tv-chat-overlay [class*="bg-zinc-"],
 html.tv-mode .tv-chat-overlay [class*="bg-[#"] {
   background-color: transparent !important;
   border-color: transparent !important;
+}
+
+/* Trim inner padding and scrollbar gutter so the overlay background hugs the chat text snugly */
+html.tv-mode .tv-chat-overlay .dgg-scroll,
+html.tv-mode .tv-chat-overlay [class*="overflow-y-auto"] {
+  padding: 2px 5px !important;
+  scrollbar-width: none !important;
+}
+
+html.tv-mode .tv-chat-overlay .dgg-scroll::-webkit-scrollbar,
+html.tv-mode .tv-chat-overlay [class*="overflow-y-auto"]::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+}
+
+/* Hide any slim status bar inside overlay mode so no blank header strip eats overlay background */
+html.tv-mode .tv-chat-overlay > div > div.h-8 {
+  display: none !important;
 }

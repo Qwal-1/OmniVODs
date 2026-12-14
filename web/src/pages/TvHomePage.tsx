@@ -42,7 +42,7 @@ const BASE_RAIL_ITEMS: { id: RailTab; label: string }[] = [
   { id: 'search', label: 'Search' },
   { id: 'filters', label: 'Filters' },
   { id: 'custom_vod', label: 'Custom VOD' },
-  { id: 'account', label: 'Account' },
+  { id: 'account', label: 'Sign in' },
   { id: 'bug', label: 'Report Bug' },
 ];
 
@@ -217,6 +217,7 @@ export function TvHomePage() {
 
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const railRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const mainRef = useRef<HTMLElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeFilterCount =
@@ -604,6 +605,11 @@ export function TvHomePage() {
           }
           setActiveTab(tab);
           if (tab === 'library') {
+            if (action === 'select') {
+              setPage(0);
+              setGridIdx(0);
+              mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+            }
             if (items.length > 0) setZone('grid');
           } else if (tab === 'search') {
             setSearchBarIdx(0);
@@ -886,7 +892,7 @@ export function TvHomePage() {
           </span>
         </div>
 
-        <nav className="space-y-1.5 flex-1 min-h-0 overflow-y-auto pr-1 py-1">
+        <nav className="space-y-1.5 flex-1 min-h-0 overflow-y-auto px-1.5 py-1.5">
           {railItems.map((item, idx) => {
             const focused = zone === 'rail' && railIdx === idx;
             const active = activeTab === item.id;
@@ -913,8 +919,12 @@ export function TvHomePage() {
                     return;
                   }
                   setActiveTab(item.id);
-                  if (item.id === 'library') setZone(items.length > 0 ? 'grid' : 'rail');
-                  else if (item.id === 'search') setZone('search_bar');
+                  if (item.id === 'library') {
+                    setPage(0);
+                    setGridIdx(0);
+                    mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+                    setZone(items.length > 0 ? 'grid' : 'rail');
+                  } else if (item.id === 'search') setZone('search_bar');
                   else if (item.id === 'filters') setZone('filters');
                   else if (item.id === 'custom_vod') setZone('custom_vod');
                   else setZone('account');
@@ -968,7 +978,7 @@ export function TvHomePage() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 overflow-y-auto px-8 py-6">
+      <main ref={mainRef} className="flex-1 min-w-0 overflow-y-auto px-8 py-6">
         {/* Search Bar Header (Search Tab) */}
         {activeTab === 'search' && (
           <div className="mb-6">
@@ -1152,7 +1162,7 @@ export function TvHomePage() {
         {/* Account View */}
         {activeTab === 'account' && (
           <div className="max-w-xl space-y-6">
-            <h1 className="text-2xl font-bold">Account & Sync</h1>
+            <h1 className="text-2xl font-bold">{user ? 'Account & Sync' : 'Sign in'}</h1>
             {user ? (
               <div className="rounded-2xl bg-[#14171f] border border-zinc-800 p-6 space-y-5">
                 <div className="flex items-center gap-4">

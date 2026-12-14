@@ -167,7 +167,7 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
             <span>{connected ? 'Connected — waiting for messages…' : 'Connecting to live DGG chat…'}</span>
           </div>
         ) : (
-          <div className="mt-auto space-y-1">
+          <div className={overlayMode ? 'mt-auto space-y-0.5' : 'mt-auto space-y-1'}>
             {visibleItems.map((item) =>
               item.kind === 'combo' && item.comboEmote ? (
                 <ChatComboRow

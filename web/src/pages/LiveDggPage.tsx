@@ -14,6 +14,7 @@ import {
 import type { UserPreferences } from '../api/client';
 import { LiveDggChat } from '../components/chat/LiveDggChat';
 import {
+  DEFAULT_TV_CHAT_LAYOUT,
   TV_CHAT_ANCHOR_RING,
   TV_CHAT_FONT_OPTIONS,
   TV_CHAT_OPACITY_OPTIONS,
@@ -74,6 +75,7 @@ export function LiveDggPage() {
   const [preciseEdit, setPreciseEdit] = useState(false);
   const [streamIdx, setStreamIdx] = useState(0);
   const [chatSettingIdx, setChatSettingIdx] = useState(0);
+  const [chatResetFlash, setChatResetFlash] = useState(false);
 
   const autoHideRef = useRef<number | null>(null);
   const customInputRef = useRef<HTMLInputElement | null>(null);
@@ -111,6 +113,36 @@ export function LiveDggPage() {
     if (panel !== 'none') clearAutoHide();
     else if (barOpen) scheduleAutoHide();
   }, [panel, barOpen, clearAutoHide, scheduleAutoHide]);
+
+  // Browser-only (?tv=1) test shortcuts: 'c' toggles Modify Chat, 'o' cycles Side/Overlay/Off.
+  useEffect(() => {
+    if (!isTvMode || window.OmniVodsTV) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) return;
+      const k = e.key.toLowerCase();
+      if (k === 'c' && activeEmbed) {
+        e.preventDefault();
+        if (!chatVisible) setChatVisible(true);
+        setPreciseEdit(false);
+        setBarOpen(false);
+        setPanel((p) => (p === 'chat_edit' ? 'none' : 'chat_edit'));
+      } else if (k === 'o' && activeEmbed) {
+        e.preventDefault();
+        if (!chatVisible) {
+          updateTvChatLayout({ mode: 'side' });
+          setChatVisible(true);
+        } else if (tvChatLayout.mode === 'side') {
+          updateTvChatLayout({ mode: 'overlay' });
+        } else {
+          setChatVisible(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isTvMode, activeEmbed, chatVisible, tvChatLayout.mode, updateTvChatLayout]);
 
   // Build real-time list: No Embed (always available) -> Destiny live -> DGG Hosting -> DGG Top Embeds -> Fallback
   const streamOptions = useMemo<StreamOption[]>(() => {
@@ -450,6 +482,26 @@ export function LiveDggPage() {
         onRight: () => updatePref({ hideNsfl: !hideNsfl }),
         onSelect: () => updatePref({ hideNsfl: !hideNsfl }),
       },
+      {
+        id: 'reset',
+        label: 'Reset Chat Settings',
+        hint: 'Restore default layout, size, opacity & filters',
+        value: chatResetFlash ? 'Reset!' : 'Reset',
+        onLeft: () => {},
+        onRight: () => {},
+        onSelect: () => {
+          updateTvChatLayout({ ...DEFAULT_TV_CHAT_LAYOUT });
+          setChatSide('right');
+          updatePref({
+            showTimestamps: defaults.chatShowTimestamps,
+            highlightDestiny: defaults.chatHighlightDestiny,
+            hideNsfw: defaults.chatHideNsfw,
+            hideNsfl: defaults.chatHideNsfl,
+          });
+          setChatResetFlash(true);
+          window.setTimeout(() => setChatResetFlash(false), 1500);
+        },
+      },
     ],
     [
       tvChatLayout.fontSize,
@@ -458,6 +510,8 @@ export function LiveDggPage() {
       highlightDestiny,
       hideNsfw,
       hideNsfl,
+      chatResetFlash,
+      defaults,
       updateTvChatLayout,
       updatePref,
     ]
@@ -759,7 +813,7 @@ export function LiveDggPage() {
             </span>
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+          <div className="flex-1 overflow-y-auto space-y-2 px-2 py-1.5">
             {liveFeed.loading && (
               <div className="px-3.5 py-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 text-xs text-zinc-400">
                 Loading DGG recommended embeds…
@@ -777,9 +831,9 @@ export function LiveDggPage() {
                   }}
                   type="button"
                   onClick={() => selectEmbed(opt.embed)}
-                  className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left transition-all cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left cursor-pointer ${
                     focused
-                      ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-[1.01]'
+                      ? 'bg-sky-500 text-white ring-2 ring-sky-200'
                       : isActive
                         ? 'bg-sky-500/20 border border-sky-500/50 text-sky-100'
                         : 'bg-zinc-800/80 text-zinc-200'
@@ -875,7 +929,7 @@ export function LiveDggPage() {
             </div>
             <span className="text-xs text-zinc-400">◀/▶ adjust · Back close</span>
           </div>
-          <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+          <div className="flex-1 overflow-y-auto space-y-2.5 px-2 py-1.5">
             {chatSettingRows.map((row, idx) => {
               const focused = idx === chatSettingIdx;
               return (
@@ -884,10 +938,13 @@ export function LiveDggPage() {
                   ref={(el) => {
                     chatSettingRefs.current[idx] = el;
                   }}
-                  className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl transition-all ${
+                  onClick={() => row.onSelect()}
+                  className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl cursor-pointer ${
                     focused
-                      ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-[1.01]'
-                      : 'bg-zinc-800/80 text-zinc-200'
+                      ? 'bg-sky-500 text-white ring-2 ring-sky-200'
+                      : row.id === 'reset'
+                        ? 'bg-red-500/15 border border-red-500/35 text-red-200'
+                        : 'bg-zinc-800/80 text-zinc-200'
                   }`}
                 >
                   <div className="min-w-0">
