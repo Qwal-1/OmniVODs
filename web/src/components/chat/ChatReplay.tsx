@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 import { AlertTriangle, ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
 import { api, type ChatMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -6,15 +6,18 @@ import { formatClock, formatClockUTC } from '../../lib/format';
 import {
   ChatComboRow,
   ChatMessageRow,
+  MessageText,
   collapseChatItems,
+  isGreentextMessage,
   type RenderedChatItem,
 } from './ChatMessageRenderer';
-import { loadDggAssets, type DggAssetMaps } from './dggAssets';
+import { loadDggAssets, resolveUserFlairs, type DggAssetMaps } from './dggAssets';
 
 const CHUNK_MS = 5 * 60 * 1000; // Fetch 5-minute slices
 const MIN_MAX_LINES = 20;
 const MAX_MAX_LINES = 500;
 const LINE_PRESETS = [50, 100, 180, 300, 500];
+const USER_POPUP_LIMIT = 8;
 
 // Polecat's DGG chat log archive begins on 2025-12-05 (and retains ~367 days of logs).
 const POLECAT_EARLIEST_MS = Date.UTC(2025, 11, 5);
@@ -557,6 +560,145 @@ export function ChatReplay({
       }
       return next;
     });
+  }, []);
+
+  const [userPopup, setUserPopup] = useState<{
+    nick: string;
+    anchorX: number;
+    anchorY: number;
+    messages: ChatMessage[];
+    loading: boolean;
+  } | null>(null);
+  const [userPopupPos, setUserPopupPos] = useState<{ left: number; top: number } | null>(null);
+  const userPopupRef = useRef<HTMLDivElement | null>(null);
+  const userPopupAbortRef = useRef<AbortController | null>(null);
+
+  const handleUserContextMenu = useCallback(
+    (nick: string, e: ReactMouseEvent) => {
+      if (e.shiftKey) return;
+      if (typeof window !== 'undefined' && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+
+      userPopupAbortRef.current?.abort();
+      userPopupAbortRef.current = null;
+
+      const lower = nick.toLowerCase();
+      const all = sortedMsgsRef.current;
+      const maxIdx = Math.min(lastEndIdxRef.current, all.length - 1);
+      const localMatches: ChatMessage[] = [];
+      for (let i = maxIdx; i >= 0 && localMatches.length < USER_POPUP_LIMIT; i--) {
+        if (all[i].nick.toLowerCase() === lower) {
+          localMatches.push(all[i]);
+        }
+      }
+      localMatches.reverse();
+
+      const canonicalNick =
+        localMatches.length > 0
+          ? localMatches[localMatches.length - 1].nick
+          : nick;
+
+      const shouldFetchMore =
+        localMatches.length < USER_POPUP_LIMIT && playheadMs !== undefined;
+
+      setUserPopup({
+        nick: canonicalNick,
+        anchorX: e.clientX,
+        anchorY: e.clientY,
+        messages: localMatches,
+        loading: shouldFetchMore,
+      });
+
+      if (shouldFetchMore && playheadMs !== undefined) {
+        const controller = new AbortController();
+        userPopupAbortRef.current = controller;
+        api
+          .getRecentUserChat(canonicalNick, playheadMs, USER_POPUP_LIMIT, controller.signal)
+          .then((res) => {
+            if (controller.signal.aborted) return;
+            setUserPopup((prev) => {
+              if (!prev || prev.nick.toLowerCase() !== lower) return prev;
+              const byId = new Map<number, ChatMessage>();
+              for (const m of res.messages) byId.set(m.id, m);
+              for (const m of prev.messages) byId.set(m.id, m);
+              const merged = Array.from(byId.values()).sort(
+                (a, b) => a.timestamp - b.timestamp || a.id - b.id
+              );
+              const sliced =
+                merged.length > USER_POPUP_LIMIT
+                  ? merged.slice(merged.length - USER_POPUP_LIMIT)
+                  : merged;
+              return {
+                ...prev,
+                nick: sliced.length > 0 ? sliced[sliced.length - 1].nick : prev.nick,
+                messages: sliced,
+                loading: false,
+              };
+            });
+          })
+          .catch(() => {
+            if (controller.signal.aborted) return;
+            setUserPopup((prev) => (prev ? { ...prev, loading: false } : null));
+          });
+      }
+    },
+    [playheadMs]
+  );
+
+  // Clamp user recent-messages popup inside viewport whenever it opens or its content height changes
+  useLayoutEffect(() => {
+    if (!userPopup) {
+      setUserPopupPos(null);
+      return;
+    }
+    const el = userPopupRef.current;
+    const width = el?.offsetWidth || 340;
+    const height = el?.offsetHeight || 220;
+    const pad = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = userPopup.anchorX + 8;
+    if (left + width > vw - pad) {
+      left = Math.max(pad, userPopup.anchorX - width - 8);
+    }
+    if (left + width > vw - pad) {
+      left = Math.max(pad, vw - width - pad);
+    }
+    let top = userPopup.anchorY + 8;
+    if (top + height > vh - pad) {
+      top = Math.max(pad, userPopup.anchorY - height - 8);
+    }
+    if (top + height > vh - pad) {
+      top = Math.max(pad, vh - height - pad);
+    }
+    setUserPopupPos({ left, top });
+  }, [userPopup]);
+
+  // Dismiss user recent-messages popup on outside click or Escape
+  useEffect(() => {
+    if (!userPopup) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (userPopupRef.current && userPopupRef.current.contains(e.target as Node)) return;
+      setUserPopup(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserPopup(null);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [userPopup]);
+
+  useEffect(() => {
+    return () => {
+      userPopupAbortRef.current?.abort();
+    };
   }, []);
 
   const handleSeekTimestamp = useCallback(
@@ -1488,6 +1630,7 @@ export function ChatReplay({
                   onSeekTimestamp={handleSeekTimestamp}
                   onAuthorClick={handleAuthorClick}
                   onMentionClick={handleMentionClick}
+                  onUserContextMenu={handleUserContextMenu}
                 />
               )
             )}
@@ -1518,6 +1661,144 @@ export function ChatReplay({
           More messages below
         </button>
       )}
+
+      {userPopup && (() => {
+        const latestMsg = userPopup.messages[userPopup.messages.length - 1];
+        const { icons, nickColor } =
+          assets && latestMsg
+            ? resolveUserFlairs(latestMsg.flairs, assets.flairs)
+            : { icons: [], nickColor: '' };
+        const isPopupHighlighted = highlightedLower.includes(userPopup.nick.toLowerCase());
+        return (
+          <div
+            ref={userPopupRef}
+            style={{
+              left: userPopupPos ? userPopupPos.left : userPopup.anchorX + 8,
+              top: userPopupPos ? userPopupPos.top : userPopup.anchorY + 8,
+            }}
+            className="fixed z-50 w-[340px] max-w-[calc(100vw-24px)] rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#14171d] shadow-2xl overflow-hidden text-[12px]"
+          >
+            <div className="px-2.5 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#101319] flex items-center justify-between gap-2">
+              <div className="flex items-center min-w-0 truncate">
+                {icons.map((f) => (
+                  <img
+                    key={f.name}
+                    src={f.image![0].url}
+                    alt={f.label}
+                    title={f.label}
+                    className="dgg-flair shrink-0"
+                  />
+                ))}
+                <span
+                  className="font-semibold truncate text-zinc-900 dark:text-zinc-100"
+                  style={nickColor ? { color: nickColor } : undefined}
+                >
+                  {userPopup.nick}
+                </span>
+                <span className="ml-1.5 text-[10px] text-zinc-500 dark:text-zinc-400 shrink-0">
+                  {userPopup.messages.length > 0
+                    ? `Last ${userPopup.messages.length}`
+                    : userPopup.loading
+                      ? 'Loading…'
+                      : 'Recent'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleAuthorClick(userPopup.nick);
+                    setUserPopup(null);
+                  }}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors ${
+                    isPopupHighlighted
+                      ? 'bg-sky-600 text-white hover:bg-sky-500'
+                      : 'bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200'
+                  }`}
+                  title={isPopupHighlighted ? 'Clear highlight' : `Highlight ${userPopup.nick} in chat`}
+                >
+                  {isPopupHighlighted ? 'Highlighted' : 'Highlight'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUserPopup(null)}
+                  className="p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            <div className="max-h-64 overflow-y-auto overflow-x-hidden dgg-scroll px-2.5 py-2 space-y-1 break-words">
+              {userPopup.messages.length === 0 ? (
+                <div className="py-4 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {userPopup.loading ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500" />
+                      <span>Loading recent messages…</span>
+                    </>
+                  ) : (
+                    <span>No recent messages found before this timestamp.</span>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {userPopup.messages.map((m) => {
+                    const isMe = /^\/me(?:\s+|$)/i.test(m.text);
+                    const body = isMe ? m.text.replace(/^\/me\s*/i, '') : m.text;
+                    const isGreen = !isMe && isGreentextMessage(body);
+                    return (
+                      <div
+                        key={m.id}
+                        className="msg-chat msg-user py-0.5 rounded px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]"
+                        data-username={m.nick.toLowerCase()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSeekTimestamp(m.timestamp);
+                            setUserPopup(null);
+                          }}
+                          className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 hover:text-sky-600 dark:hover:text-sky-400 mr-1.5 cursor-pointer"
+                          title="Jump video to this message"
+                        >
+                          {formatClock(m.timestamp)}
+                        </button>
+                        <span
+                          className={`text ${
+                            isMe
+                              ? 'italic text-zinc-700 dark:text-[#d4d6dc]'
+                              : isGreen
+                                ? 'text-emerald-700 dark:text-[#789922]'
+                                : 'text-zinc-800 dark:text-[#e2e4e9]'
+                          }`}
+                        >
+                          <MessageText
+                            text={body}
+                            authorNick={m.nick}
+                            assets={assets}
+                            knownNicks={knownNicks}
+                            highlightedLower={highlightedLower}
+                            interactive={true}
+                            onMentionClick={handleMentionClick}
+                            onUserContextMenu={handleUserContextMenu}
+                          />
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {userPopup.loading && (
+                    <div className="pt-1 flex items-center justify-center gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span>Checking earlier messages…</span>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

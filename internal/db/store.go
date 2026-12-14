@@ -59,6 +59,7 @@ type Store interface {
 	SaveChatMessages(ctx context.Context, windowKey string, startMs, endMs int64, msgs []ChatMessage) error
 	GetChatMessages(ctx context.Context, startMs, endMs int64, limit int, after ChatCursor) ([]ChatMessage, error)
 	SearchChatMessages(ctx context.Context, startMs, endMs int64, query, nick string, aroundMs int64, limit int) ([]ChatMessage, error)
+	GetRecentUserChatMessages(ctx context.Context, nick string, startMs, endMs int64, limit int) ([]ChatMessage, error)
 	PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error)
 
 	GetAdminStats(ctx context.Context) (AdminDBStats, error)
@@ -1750,6 +1751,45 @@ func (s *PostgresStore) SearchChatMessages(ctx context.Context, startMs, endMs i
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+func (s *PostgresStore) GetRecentUserChatMessages(ctx context.Context, nick string, startMs, endMs int64, limit int) ([]ChatMessage, error) {
+	if limit <= 0 || limit > 20 {
+		limit = 8
+	}
+	nick = strings.TrimSpace(nick)
+	if nick == "" {
+		return []ChatMessage{}, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, timestamp_ms, nick, flairs, text
+		FROM chat_messages
+		WHERE timestamp_ms >= $1 AND timestamp_ms <= $2
+		  AND LOWER(nick) = LOWER($3)
+		ORDER BY timestamp_ms DESC, id DESC
+		LIMIT $4
+	`, startMs, endMs, nick, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]ChatMessage, 0, limit)
+	for rows.Next() {
+		var m ChatMessage
+		if err := rows.Scan(&m.ID, &m.TimestampMs, &m.Nick, &m.Flairs, &m.Text); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Reverse to chronological order (oldest -> newest)
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out, nil
 }
 
 func (s *PostgresStore) PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error) {

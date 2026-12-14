@@ -191,6 +191,7 @@ func NewRouter(
 			g.Use(applyRL(chatRL))
 			g.Get("/chat", s.handleGetChat)
 			g.Get("/chat/search", s.handleSearchChat)
+			g.Get("/chat/user-recent", s.handleUserRecentChat)
 		})
 
 		// Long-lived Live DGG Chat SSE stream (no request timeout)
@@ -1177,6 +1178,40 @@ func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {
 		Messages   []db.ChatMessage `json:"messages"`
 		NextCursor string           `json:"nextCursor,omitempty"`
 	}{msgs, next})
+}
+
+func (s *Server) handleUserRecentChat(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	nick := strings.TrimSpace(q.Get("nick"))
+	if len(nick) < 1 || len(nick) > 32 {
+		writeErr(w, http.StatusBadRequest, "valid nick query param is required")
+		return
+	}
+	beforeMs, err := strconv.ParseInt(q.Get("beforeMs"), 10, 64)
+	if err != nil || !isValidChatEpochMs(beforeMs) {
+		writeErr(w, http.StatusBadRequest, "valid beforeMs query param is required")
+		return
+	}
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if limit <= 0 || limit > 20 {
+		limit = 8
+	}
+
+	lookbackMs := int64(2 * time.Hour / time.Millisecond)
+	startMs := beforeMs - lookbackMs
+	msgs, err := s.store.GetRecentUserChatMessages(r.Context(), nick, startMs, beforeMs, limit)
+	if err != nil {
+		slog.Warn("recent user chat lookup failed", "nick", nick, "beforeMs", beforeMs, "err", err)
+		writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
+		return
+	}
+
+	if beforeMs < time.Now().Add(-5*time.Minute).UnixMilli() {
+		w.Header().Set("Cache-Control", "public, max-age=60")
+	} else {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"messages": msgs})
 }
 
 func (s *Server) handleSearchChat(w http.ResponseWriter, r *http.Request) {

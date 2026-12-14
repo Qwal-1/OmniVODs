@@ -273,6 +273,18 @@ func (m *memStore) SearchChatMessages(ctx context.Context, startMs, endMs int64,
 	}
 	return out, nil
 }
+func (m *memStore) GetRecentUserChatMessages(ctx context.Context, nick string, startMs, endMs int64, limit int) ([]db.ChatMessage, error) {
+	var out []db.ChatMessage
+	for _, msg := range m.msgs {
+		if msg.TimestampMs >= startMs && msg.TimestampMs <= endMs && strings.EqualFold(msg.Nick, nick) {
+			out = append(out, msg)
+		}
+	}
+	if limit > 0 && len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	return out, nil
+}
 
 type fakeProvider struct{}
 

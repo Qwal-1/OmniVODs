@@ -1,4 +1,4 @@
-import { Fragment, memo, useState } from 'react';
+import { Fragment, memo, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import type { ChatMessage } from '../../api/client';
 import { formatClock } from '../../lib/format';
 import { resolveUserFlairs, type DggAssetMaps } from './dggAssets';
@@ -116,7 +116,7 @@ function comboCountClass(count: number): string {
   return 'text-xs font-bold text-zinc-700 dark:text-zinc-200';
 }
 
-function isGreentextMessage(text: string): boolean {
+export function isGreentextMessage(text: string): boolean {
   // Match classic greentext (>implying, > text, >>quote) while excluding emoticons like >:(, >_<, >;/, ><
   return /^>(?![:_;/<\\3()\-])(?=\S|\s+\S)/.test(text);
 }
@@ -301,6 +301,7 @@ interface MessageTextProps {
   highlightedLower?: string[];
   interactive: boolean;
   onMentionClick?: (authorNick: string, mentionedNick: string) => void;
+  onUserContextMenu?: (nick: string, e: ReactMouseEvent) => void;
 }
 
 function renderMessageTokens(
@@ -311,7 +312,8 @@ function renderMessageTokens(
   knownNicks: Map<string, string> | undefined,
   highlightedLower: string[] | undefined,
   interactive: boolean,
-  onMentionClick?: (authorNick: string, mentionedNick: string) => void
+  onMentionClick?: (authorNick: string, mentionedNick: string) => void,
+  onUserContextMenu?: (nick: string, e: ReactMouseEvent) => void
 ) {
   const tokens = text.split(/(\s+)/);
   return tokens.map((tok, i) => {
@@ -375,8 +377,9 @@ function renderMessageTokens(
               <button
                 type="button"
                 onClick={() => onMentionClick(authorNick, targetNick)}
+                onContextMenu={onUserContextMenu ? (e) => onUserContextMenu(targetNick, e) : undefined}
                 className={`chat-user inline p-0 m-0 bg-transparent border-0 font-inherit cursor-pointer ${mentionClass}`}
-                title={`Highlight conversation between ${authorNick} and ${targetNick}`}
+                title={`Highlight conversation between ${authorNick} and ${targetNick} (right-click for recent messages)`}
               >
                 {name}
               </button>
@@ -393,7 +396,7 @@ function renderMessageTokens(
   });
 }
 
-const MessageText = memo(function MessageText({
+export const MessageText = memo(function MessageText({
   text,
   authorNick,
   assets,
@@ -401,6 +404,7 @@ const MessageText = memo(function MessageText({
   highlightedLower,
   interactive,
   onMentionClick,
+  onUserContextMenu,
 }: MessageTextProps) {
   const linkFlag: LinkFlag = NSFL_RE.test(text)
     ? 'nsfl'
@@ -421,7 +425,8 @@ const MessageText = memo(function MessageText({
           knownNicks,
           highlightedLower,
           interactive,
-          onMentionClick
+          onMentionClick,
+          onUserContextMenu
         )}
       </>
     );
@@ -443,7 +448,8 @@ const MessageText = memo(function MessageText({
                 knownNicks,
                 highlightedLower,
                 interactive,
-                onMentionClick
+                onMentionClick,
+                onUserContextMenu
               )}
             </SpoilerSegment>
           );
@@ -458,7 +464,8 @@ const MessageText = memo(function MessageText({
               knownNicks,
               highlightedLower,
               interactive,
-              onMentionClick
+              onMentionClick,
+              onUserContextMenu
             )}
           </Fragment>
         );
@@ -537,6 +544,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onSeekTimestamp,
   onAuthorClick,
   onMentionClick,
+  onUserContextMenu,
 }: {
   msg: ChatMessage;
   assets: DggAssetMaps | null;
@@ -549,6 +557,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onSeekTimestamp?: (timestampMs: number) => void;
   onAuthorClick?: (nick: string) => void;
   onMentionClick?: (authorNick: string, mentionedNick: string) => void;
+  onUserContextMenu?: (nick: string, e: ReactMouseEvent) => void;
 }) {
   const { icons, nickColor } = assets
     ? resolveUserFlairs(msg.flairs, assets.flairs)
@@ -613,11 +622,12 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         <button
           type="button"
           onClick={() => onAuthorClick(msg.nick)}
+          onContextMenu={onUserContextMenu ? (e) => onUserContextMenu(msg.nick, e) : undefined}
           className={`font-semibold mr-1 hover:underline cursor-pointer text-left text-zinc-800 dark:text-[#d4d6dc] ${
             isMeAction ? 'italic' : ''
           }`}
           style={nickColor ? { color: nickColor } : undefined}
-          title={`Highlight messages from ${msg.nick}`}
+          title={`Highlight messages from ${msg.nick} (right-click for recent messages)`}
         >
           {isMeAction ? msg.nick : `${msg.nick}:`}
         </button>
@@ -648,6 +658,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           highlightedLower={highlightedLower}
           interactive={interactive}
           onMentionClick={onMentionClick}
+          onUserContextMenu={onUserContextMenu}
         />
       </span>
     </div>

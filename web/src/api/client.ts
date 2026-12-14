@@ -508,6 +508,15 @@ export const api = {
     return fetchJSON<{ messages: ChatMessage[] }>(`/api/chat/search?${sp.toString()}`);
   },
 
+  getRecentUserChat(nick: string, beforeMs: number, limit = 8, signal?: AbortSignal) {
+    const sp = new URLSearchParams({
+      nick,
+      beforeMs: String(Math.floor(beforeMs)),
+      limit: String(limit),
+    });
+    return fetchJSON<{ messages: ChatMessage[] }>(`/api/chat/user-recent?${sp.toString()}`, { signal });
+  },
+
   getEmotes(opts?: { bust?: number }) {
     const qs = opts?.bust ? `?v=${opts.bust}` : '';
     return fetchJSON<DggEmote[]>(`/api/dgg/emotes${qs}`, opts?.bust ? { cache: 'no-cache' } : undefined);
