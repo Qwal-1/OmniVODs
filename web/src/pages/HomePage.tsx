@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, Bug, CheckCircle2, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, MessageSquare, Play, Radio, RefreshCw, RotateCcw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
+import { BarChart3, Bug, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, Menu, MessageSquare, Play, Radio, RefreshCw, RotateCcw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
 import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODListItem, type WatchStatusFilter } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { GitHubLogo, KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -210,6 +210,7 @@ export function HomePage() {
   const safeContactUrl = /^(https?:\/\/|mailto:)/i.test(siteContactUrl) ? siteContactUrl : '';
   const repoUrl = (import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '');
   const issuesUrl = `${repoUrl}/issues/new/choose`;
+  const tvAppUrl = 'https://github.com/Qwal-1/OmniVODs-TV/releases/latest';
   const [items, setItems] = useState<VODListItem[]>([]);
   const tvAutoFocusedRef = useRef(false);
 
@@ -279,7 +280,28 @@ export function HomePage() {
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [showChatOnlyModal, setShowChatOnlyModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
+  const [showTvAppModal, setShowTvAppModal] = useState(false);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!showMobileMenu) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) {
+        setShowMobileMenu(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowMobileMenu(false);
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showMobileMenu]);
 
   // Global '/' shortcut to focus the search input (Escape blurs it)
   useEffect(() => {
@@ -703,27 +725,27 @@ export function HomePage() {
   return (
     <div className="min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb]">
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#111216]/95 backdrop-blur border-b border-zinc-200 dark:border-zinc-800/90">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap min-[1200px]:flex-nowrap items-center justify-between gap-3">
           <Link
             to="/"
             onClick={() => {
               setQuery('');
               resetFilters();
             }}
-            className="flex items-center gap-2.5 group"
+            className="flex items-center gap-2.5 group shrink-0"
           >
             <OmniVodsLogo className="w-8 h-8 shrink-0 transition-transform duration-200 group-hover:scale-105" />
             <div className="flex flex-col leading-none">
               <span className="font-bold text-lg tracking-tight text-zinc-900 dark:text-white">
                 Omni<span className="text-sky-600 dark:text-sky-400">VODs</span>
               </span>
-              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+              <span className="hidden sm:block text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                 Destiny VODs · DGG chat replay · Chapters
               </span>
             </div>
           </Link>
 
-          <div className="order-3 basis-full max-w-none md:order-none md:basis-auto md:flex-1 md:max-w-xl flex items-center gap-1.5">
+          <div className="order-3 basis-full max-w-none min-[1200px]:order-none min-[1200px]:basis-auto min-[1200px]:flex-1 min-[1200px]:min-w-0 min-[1200px]:max-w-xl flex items-center gap-1.5">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -784,50 +806,142 @@ export function HomePage() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowCustomModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5" />
-              Custom VOD
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowChatOnlyModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer"
-              title="Replay DGG chat logs from a specific date and time"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              Chat Only
-            </button>
-            {user?.isAdmin && (
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden min-[920px]:flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setShowStatsModal(true)}
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer"
-                title="View site stats"
+                onClick={() => setShowCustomModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer whitespace-nowrap"
               >
-                <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
-                <span className="hidden sm:inline">Stats</span>
+                <Play className="w-3.5 h-3.5" />
+                Custom VOD
               </button>
-            )}
-            <a
-              href={issuesUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center justify-center p-2 rounded-lg border transition-colors bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200"
-              title="Report a bug or send feedback"
-              aria-label="Report a bug or send feedback"
-            >
-              <Bug className="w-3.5 h-3.5" />
-            </a>
+              <button
+                type="button"
+                onClick={() => setShowChatOnlyModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer whitespace-nowrap"
+                title="Replay DGG chat logs from a specific date and time"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                Chat Only
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTvAppModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/35 text-sky-700 dark:text-sky-300 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                title="Install OmniVODs on Android TV / Shield / Fire TV"
+              >
+                <Tv className="w-3.5 h-3.5 shrink-0" />
+                <span>Android TV</span>
+                <span className="px-1 py-0.2 rounded bg-sky-500 text-[9px] font-bold uppercase tracking-wide text-white leading-tight">
+                  New
+                </span>
+              </button>
+              <a
+                href={issuesUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center p-2 rounded-lg border transition-colors bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200"
+                title="Report a bug or send feedback"
+                aria-label="Report a bug or send feedback"
+              >
+                <Bug className="w-3.5 h-3.5" />
+              </a>
+            </div>
+
+            <div ref={mobileMenuRef} className="relative min-[920px]:hidden">
+              <button
+                type="button"
+                onClick={() => setShowMobileMenu((v) => !v)}
+                aria-expanded={showMobileMenu}
+                aria-haspopup="menu"
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-100 text-xs font-medium cursor-pointer"
+              >
+                <Menu className="w-3.5 h-3.5" />
+                <span>Menu</span>
+                <ChevronDown className={`w-3 h-3 opacity-70 transition-transform ${showMobileMenu ? 'rotate-180' : ''}`} />
+              </button>
+              {showMobileMenu && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white dark:bg-[#161922] border border-zinc-200 dark:border-zinc-700/90 shadow-xl py-1.5 z-50 text-xs"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      setShowCustomModal(true);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-800 dark:text-zinc-100 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+                    Custom VOD
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      setShowChatOnlyModal(true);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-800 dark:text-zinc-100 cursor-pointer"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+                    Chat Only
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      setShowTvAppModal(true);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-sky-500/10 flex items-center gap-2 text-sky-700 dark:text-sky-300 font-medium cursor-pointer"
+                  >
+                    <Tv className="w-3.5 h-3.5 shrink-0" />
+                    <span>Android TV</span>
+                    <span className="ml-auto px-1.5 py-0.5 rounded bg-sky-500 text-[9px] font-bold uppercase tracking-wide text-white leading-none">
+                      New
+                    </span>
+                  </button>
+                  <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+                  <a
+                    href={issuesUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    role="menuitem"
+                    onClick={() => setShowMobileMenu(false)}
+                    className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-700 dark:text-zinc-300"
+                  >
+                    <Bug className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+                    Report Bug / Feedback
+                  </a>
+                </div>
+              )}
+            </div>
+
             <ThemeToggle />
             <AuthMenu
               menuItems={
                 user?.isAdmin
                   ? (closeMenu) => (
                       <>
+                        <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                          Admin
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeMenu();
+                            setShowStatsModal(true);
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                        >
+                          <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
+                          Site Stats
+                        </button>
+                        <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
                         <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                           Sync
                         </div>
@@ -1566,6 +1680,15 @@ export function HomePage() {
             <Bug className="w-3 h-3" />
             Report Bug / Feedback
           </a>
+          <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">·</span>
+          <button
+            type="button"
+            onClick={() => setShowTvAppModal(true)}
+            className="inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+          >
+            <Tv className="w-3 h-3" />
+            Android TV App
+          </button>
           {siteContact && (
             <>
               <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">·</span>
@@ -1609,6 +1732,86 @@ export function HomePage() {
               navigate(`/chat?t=${Math.floor(startMs)}`);
             }}
           />
+        )}
+
+        {showTvAppModal && (
+          <div
+            className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+            onClick={() => setShowTvAppModal(false)}
+          >
+            <div
+              className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#13161e] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-6 text-zinc-900 dark:text-zinc-100"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-500">
+                    <Tv className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold leading-tight">OmniVODs for Android TV</h2>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      Nvidia Shield · Google TV · Chromecast · Fire TV
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowTvAppModal(false)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-sm">
+                <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/25">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-sky-600 dark:text-sky-400 mb-1">
+                    Easiest Install (No PC needed)
+                  </div>
+                  <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                    1. Install the free <strong>Downloader</strong> app (by AFTVnews) from your TV&apos;s Play Store.
+                    <br />
+                    2. Open Downloader and enter:
+                  </p>
+                  <div className="mt-2 px-3 py-2 rounded-lg bg-zinc-900 text-sky-300 font-mono text-sm font-semibold text-center select-all">
+                    omnivods.com/tv.apk
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Downloader will fetch the latest APK and open the TV installer automatically.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400 mb-1.5">
+                    Manual Sideload (ADB / Send Files to TV / USB)
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href="/tv.apk"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors"
+                    >
+                      Download Latest APK
+                    </a>
+                    <a
+                      href={tvAppUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      GitHub Releases
+                    </a>
+                  </div>
+                </div>
+
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Once installed, the TV app checks for updates automatically and lets you update in one click right inside the app.
+                </p>
+              </div>
+            </div>
+          </div>
         )}
 
         {showCustomModal && (
