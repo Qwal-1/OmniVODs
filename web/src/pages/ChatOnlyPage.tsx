@@ -21,6 +21,7 @@ import { ChatOnlyModal, formatLocalShortTz, formatLocalTimeZoneLabel } from '../
 import { ChatReplay } from '../components/chat/ChatReplay';
 import { loadDggAssets } from '../components/chat/dggAssets';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { useWakeLock } from '../hooks/useWakeLock';
 import { formatClockUTC } from '../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../lib/playbackRate';
 
@@ -104,6 +105,7 @@ export function ChatOnlyPage() {
   const [baseStartMs, setBaseStartMs] = useState<number | null>(() => urlStartMs);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(() => urlStartMs !== null);
+  useWakeLock(isPlaying && baseStartMs !== null);
   const [playbackRate, setPlaybackRate] = useState<number>(() => {
     const stored = readStoredPlaybackRate();
     return SPEED_OPTIONS.includes(stored) ? stored : 1;

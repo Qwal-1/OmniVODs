@@ -24,6 +24,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
 import { useMediaSession } from '../hooks/useMediaSession';
+import { useWakeLock } from '../hooks/useWakeLock';
 import {
   buildVodPath,
   resolveCustomUrlFromRoute,
@@ -868,6 +869,8 @@ export function WatchPage() {
     onSeek: handleSeek,
     onEnterPictureInPicture: useKickPlayer ? handleEnterPictureInPicture : undefined,
   });
+
+  useWakeLock(isPlaying);
 
   if (loading) {
     const nickWidths = ['w-12', 'w-16', 'w-10', 'w-14', 'w-12', 'w-16', 'w-11', 'w-14'];
