@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import {
   Bug,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Download,
   Home,
@@ -140,6 +142,11 @@ export function TvHomePage() {
     window.__omnivodsTvUpdateProgress = (pct) => {
       setUpdateProgress(pct);
       setUpdateError(null);
+      if (pct >= 100) {
+        window.setTimeout(() => {
+          setUpdateProgress((cur) => (cur !== null && cur >= 100 ? null : cur));
+        }, 4000);
+      }
     };
     window.__omnivodsTvUpdateError = (msg) => {
       setUpdateProgress(null);
@@ -217,7 +224,23 @@ export function TvHomePage() {
 
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const railRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const navRef = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
+  const [railScrollHint, setRailScrollHint] = useState<{ up: boolean; down: boolean }>({ up: false, down: false });
+
+  const updateRailScrollHint = useCallback(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const up = el.scrollTop > 4;
+    const down = el.scrollTop + el.clientHeight < el.scrollHeight - 4;
+    setRailScrollHint((prev) => (prev.up === up && prev.down === down ? prev : { up, down }));
+  }, []);
+
+  useEffect(() => {
+    updateRailScrollHint();
+    window.addEventListener('resize', updateRailScrollHint);
+    return () => window.removeEventListener('resize', updateRailScrollHint);
+  }, [updateRailScrollHint, railItems.length]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeFilterCount =
@@ -270,7 +293,8 @@ export function TvHomePage() {
   useEffect(() => {
     if (zone !== 'rail') return;
     railRefs.current[railIdx]?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
-  }, [zone, railIdx]);
+    updateRailScrollHint();
+  }, [zone, railIdx, updateRailScrollHint]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasPrev = page > 0;
@@ -892,8 +916,18 @@ export function TvHomePage() {
           </span>
         </div>
 
-        <nav className="space-y-1.5 flex-1 min-h-0 overflow-y-auto px-1.5 py-1.5">
-          {railItems.map((item, idx) => {
+        <div className="relative flex-1 min-h-0 flex flex-col">
+          {railScrollHint.up && (
+            <div className="pointer-events-none absolute top-0 inset-x-0 z-10 h-6 bg-gradient-to-b from-[#101217] via-[#101217]/85 to-transparent flex items-start justify-center">
+              <ChevronUp className="w-4 h-4 text-sky-400/90" />
+            </div>
+          )}
+          <nav
+            ref={navRef}
+            onScroll={updateRailScrollHint}
+            className="space-y-1.5 flex-1 min-h-0 overflow-y-auto px-1.5 py-1.5"
+          >
+            {railItems.map((item, idx) => {
             const focused = zone === 'rail' && railIdx === idx;
             const active = activeTab === item.id;
             return (
@@ -967,7 +1001,13 @@ export function TvHomePage() {
               </button>
             );
           })}
-        </nav>
+          </nav>
+          {railScrollHint.down && (
+            <div className="pointer-events-none absolute bottom-0 inset-x-0 z-10 h-7 bg-gradient-to-t from-[#101217] via-[#101217]/90 to-transparent flex items-end justify-center pb-0.5">
+              <ChevronDown className="w-4 h-4 text-sky-400/90" />
+            </div>
+          )}
+        </div>
 
         <div className="pt-4 border-t border-zinc-800/80 text-xs text-zinc-500 space-y-1 px-2">
           <div>D-pad: Navigate</div>
@@ -1541,7 +1581,7 @@ export function TvHomePage() {
                     </div>
                     <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
                       <div
-                        className="h-full bg-sky-400 transition-all"
+                        className="h-full bg-sky-400"
                         style={{ width: `${updateProgress}%` }}
                       />
                     </div>
