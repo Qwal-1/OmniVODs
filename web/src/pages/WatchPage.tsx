@@ -155,6 +155,16 @@ export function WatchPage() {
       return;
     }
 
+    // Start loading the lazy Kick HLS player chunk in parallel with VOD metadata
+    // so direct Kick loads don't hit a metadata -> JS chunk -> manifest waterfall.
+    if (
+      preferKick ||
+      apiVodId?.startsWith('kick:') ||
+      (isCustomVod && resolvedCustomUrl && /kick\.com/i.test(resolvedCustomUrl))
+    ) {
+      void importKickHlsPlayer().catch(() => undefined);
+    }
+
     const prevCtx = prevLoadCtxRef.current;
     const authChanged =
       prevCtx.authRevision !== authRevision || prevCtx.progressVersion !== progressVersion;

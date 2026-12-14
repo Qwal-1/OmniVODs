@@ -29,13 +29,12 @@ export function scheduleBackgroundPreload(): void {
     ensureEmotesStylesheet();
     void Promise.allSettled([
       importWatchPage(),
+      importKickHlsPlayer(),
       importChatOnlyPage(),
       importChatOnlyModal(),
       importCustomVODModal(),
       importSearchSyntaxModal(),
-    ]).then(() => {
-      void importKickHlsPlayer().catch(() => undefined);
-    });
+    ]);
   };
 
   if (typeof window.requestIdleCallback === 'function') {
