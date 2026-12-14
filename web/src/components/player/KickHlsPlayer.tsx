@@ -15,6 +15,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { Chapter, KickStoryboardSpec } from '../../api/client';
+import { useTvMode } from '../../context/TvModeContext';
 import { formatHMS } from '../../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
@@ -128,6 +129,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   },
   ref
 ) {
+  const { isTvMode } = useTvMode();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -353,6 +355,14 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
       const hls = new Hls({
         enableWorker: true,
+        backBufferLength: 30,
+        ...(isTvMode
+          ? {
+              maxBufferLength: 20,
+              maxMaxBufferLength: 45,
+              maxBufferSize: 25 * 1000 * 1000,
+            }
+          : {}),
         ...(opts.startTime > 0 ? { startPosition: opts.startTime } : {}),
         ...(isLiveRef.current ? { pLoader: createLivePlaylistLoader() } : {}),
       });
@@ -897,7 +907,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           onProgress={(e) => {
             if (audioOnlyRef.current) return;
             const v = e.currentTarget;
-            if (v.buffered.length > 0) {
+            if (!isTvMode && v.buffered.length > 0) {
               setBufferedEnd(v.buffered.end(v.buffered.length - 1));
             }
             if (isLive) {
@@ -909,7 +919,9 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             if (audioOnlyRef.current) return;
             const v = e.currentTarget;
             const t = v.currentTime;
-            setCurrentTime(t);
+            if (!isTvMode) {
+              setCurrentTime(t);
+            }
             if (isLive) {
               const d = resolveMediaDuration(v);
               if (d > 0) setDuration(d);
@@ -1163,7 +1175,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         )}
       </div>
 
-      {/* YouTube-like overlay control bar (sits below video on mobile portrait) */}
+      {/* YouTube-like overlay control bar (omitted completely on Android TV where TvWatchOverlay owns controls) */}
+      {!isTvMode && (
       <div
         data-tv-hide
         onClick={(e) => e.stopPropagation()}
@@ -1483,6 +1496,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }));

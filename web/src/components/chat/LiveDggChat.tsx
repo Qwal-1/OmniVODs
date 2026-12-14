@@ -12,8 +12,11 @@ interface RawLiveMsg {
   data?: string;
 }
 
-const MAX_LIVE_MESSAGES = 180;
-const RAW_BUFFER_LIMIT = MAX_LIVE_MESSAGES * 2 + 40;
+// TV chat isn't mouse-scrollable and only ~15–30 lines fit on screen; capping rendered
+// lines avoids animating dozens of offscreen spritesheet emotes on CrRendererMain.
+const MAX_LIVE_MESSAGES = 45;
+const RAW_BUFFER_LIMIT = 120;
+const FLUSH_INTERVAL_MS = 150;
 
 export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) {
   const { preferences, defaults } = useAuth();
@@ -23,6 +26,8 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(1);
   const seenKeysRef = useRef<Set<string>>(new Set());
+  const knownNicksRef = useRef<Map<string, string>>(new Map());
+  const [knownNicks, setKnownNicks] = useState<Map<string, string>>(() => new Map());
 
   const showTimestamps = preferences.showTimestamps ?? defaults.chatShowTimestamps;
   const highlightDestiny = preferences.highlightDestiny ?? defaults.chatHighlightDestiny;
@@ -43,7 +48,41 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
     let closed = false;
     let es: EventSource | null = null;
     let reconnectTimer: number | null = null;
+    let flushTimer: number | null = null;
+    let pending: ChatMessage[] = [];
     let lastActivityAt = Date.now();
+
+    const flushPending = () => {
+      flushTimer = null;
+      if (closed || pending.length === 0) return;
+      const batch = pending;
+      pending = [];
+
+      let nicksChanged = false;
+      for (const item of batch) {
+        const lower = item.nick.toLowerCase();
+        if (knownNicksRef.current.get(lower) !== item.nick) {
+          knownNicksRef.current.set(lower, item.nick);
+          nicksChanged = true;
+        }
+      }
+      if (knownNicksRef.current.size > 600) {
+        const excess = knownNicksRef.current.size - 500;
+        let removed = 0;
+        for (const k of knownNicksRef.current.keys()) {
+          knownNicksRef.current.delete(k);
+          if (++removed >= excess) break;
+        }
+      }
+      if (nicksChanged) {
+        setKnownNicks(new Map(knownNicksRef.current));
+      }
+
+      setMessages((prev) => {
+        const next = prev.concat(batch);
+        return next.length > RAW_BUFFER_LIMIT ? next.slice(next.length - RAW_BUFFER_LIMIT) : next;
+      });
+    };
 
     const connect = () => {
       if (closed) return;
@@ -91,10 +130,10 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
             timestamp: ts,
             text: parsed.data,
           };
-          setMessages((prev) => {
-            const next = [...prev, item];
-            return next.length > RAW_BUFFER_LIMIT ? next.slice(next.length - RAW_BUFFER_LIMIT) : next;
-          });
+          pending.push(item);
+          if (flushTimer === null) {
+            flushTimer = window.setTimeout(flushPending, FLUSH_INTERVAL_MS);
+          }
         } catch {
           // ignore malformed frame
         }
@@ -116,6 +155,7 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
       closed = true;
       window.clearInterval(watchdog);
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      if (flushTimer !== null) window.clearTimeout(flushTimer);
       es?.close();
     };
   }, []);
@@ -130,14 +170,6 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
       }),
     [messages, assets, hideNsfw, hideNsfl]
   );
-
-  const knownNicks = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const m of messages) {
-      map.set(m.nick.toLowerCase(), m.nick);
-    }
-    return map;
-  }, [messages]);
 
   useEffect(() => {
     const el = scrollRef.current;

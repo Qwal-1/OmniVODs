@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"hash/fnv"
 	"log/slog"
 	"net/http"
@@ -27,11 +28,84 @@ type LiveTrafficStats struct {
 	Watching5m     int           `json:"watching5m"`
 	Unique1h       int           `json:"unique1h"`
 	Unique24h      int           `json:"unique24h"`
+	TVActive5m     int           `json:"tvActive5m"`
+	TVUnique24h    int           `json:"tvUnique24h"`
 	TotalRequests  int64         `json:"totalRequests"`
 	ChatRequests   int64         `json:"chatRequests"`
 	KickRequests   int64         `json:"kickRequests"`
 	UptimeSec      int64         `json:"uptimeSec"`
 	WatchingNowVOD []LiveVODStat `json:"watchingNowVods"`
+}
+
+type TVReleaseStat struct {
+	TagName     string `json:"tagName"`
+	Downloads   int    `json:"downloads"`
+	HTMLURL     string `json:"htmlUrl"`
+	PublishedAt string `json:"publishedAt,omitempty"`
+}
+
+var (
+	tvReleaseMu       sync.Mutex
+	tvReleaseCached   *TVReleaseStat
+	tvReleaseCachedAt time.Time
+	tvReleaseClient   = &http.Client{Timeout: 4 * time.Second}
+)
+
+func fetchLatestTVRelease(ctx context.Context) *TVReleaseStat {
+	tvReleaseMu.Lock()
+	if tvReleaseCached != nil && time.Since(tvReleaseCachedAt) < 15*time.Minute {
+		cp := *tvReleaseCached
+		tvReleaseMu.Unlock()
+		return &cp
+	}
+	tvReleaseMu.Unlock()
+
+	reqCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, "https://api.github.com/repos/Qwal-1/OmniVODs-TV/releases/latest", nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "OmniVODs-Server")
+	resp, err := tvReleaseClient.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	var payload struct {
+		TagName     string `json:"tag_name"`
+		HTMLURL     string `json:"html_url"`
+		PublishedAt string `json:"published_at"`
+		Assets      []struct {
+			Name          string `json:"name"`
+			DownloadCount int    `json:"download_count"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil || payload.TagName == "" {
+		return nil
+	}
+	downloads := 0
+	for _, a := range payload.Assets {
+		if strings.HasSuffix(strings.ToLower(a.Name), ".apk") {
+			downloads += a.DownloadCount
+		}
+	}
+	stat := &TVReleaseStat{
+		TagName:     payload.TagName,
+		Downloads:   downloads,
+		HTMLURL:     payload.HTMLURL,
+		PublishedAt: payload.PublishedAt,
+	}
+	tvReleaseMu.Lock()
+	tvReleaseCached = stat
+	tvReleaseCachedAt = time.Now()
+	tvReleaseMu.Unlock()
+	cp := *stat
+	return &cp
 }
 
 // TrafficTracker keeps lightweight, privacy-preserving in-memory live traffic stats
@@ -44,6 +118,7 @@ type TrafficTracker struct {
 	lastSweep     time.Time
 	seenAll       map[uint64]time.Time
 	seenWatching  map[uint64]time.Time
+	seenTV        map[uint64]time.Time
 	vodViewers    map[string]map[uint64]time.Time
 	totalRequests int64
 	chatRequests  int64
@@ -65,6 +140,7 @@ type TrafficTracker struct {
 	pendingPeakWatching int
 	pendingVODViewers   map[db.VODViewer]struct{}
 	pendingHashes       map[int64]bool
+	pendingTVHashes     map[int64]struct{}
 }
 
 func NewTrafficTracker() *TrafficTracker {
@@ -75,6 +151,7 @@ func NewTrafficTracker() *TrafficTracker {
 		lastSweep:         now,
 		seenAll:           map[uint64]time.Time{},
 		seenWatching:      map[uint64]time.Time{},
+		seenTV:            map[uint64]time.Time{},
 		vodViewers:        map[string]map[uint64]time.Time{},
 		currentDay:        day,
 		dayVisitors:       map[uint64]struct{}{},
@@ -83,6 +160,7 @@ func NewTrafficTracker() *TrafficTracker {
 		pendingDay:        day,
 		pendingVODViewers: map[db.VODViewer]struct{}{},
 		pendingHashes:     map[int64]bool{},
+		pendingTVHashes:   map[int64]struct{}{},
 	}
 	_, _ = rand.Read(t.salt[:])
 	return t
@@ -171,7 +249,7 @@ func (t *TrafficTracker) takeDelta() db.TrafficDelta {
 	hasData := t.pendingVisitors > 0 || t.pendingWatchers > 0 ||
 		t.pendingRequests > 0 || t.pendingChatReqs > 0 || t.pendingKickReqs > 0 ||
 		t.pendingSearchReqs > 0 || t.pendingPeakActive > 0 || t.pendingPeakWatching > 0 ||
-		len(t.pendingVODViewers) > 0 || len(t.pendingHashes) > 0
+		len(t.pendingVODViewers) > 0 || len(t.pendingHashes) > 0 || len(t.pendingTVHashes) > 0
 	if !hasData {
 		return db.TrafficDelta{}
 	}
@@ -194,8 +272,9 @@ func (t *TrafficTracker) takeDelta() db.TrafficDelta {
 		SearchRequests: t.pendingSearchReqs,
 		PeakActive:     t.pendingPeakActive,
 		PeakWatching:   t.pendingPeakWatching,
-		VODViewers:     vodViewers,
-		VisitorHashes:  t.pendingHashes,
+		VODViewers:      vodViewers,
+		VisitorHashes:   t.pendingHashes,
+		TVVisitorHashes: t.pendingTVHashes,
 	}
 	t.pendingDay = t.currentDay
 	t.pendingVisitors = 0
@@ -208,6 +287,7 @@ func (t *TrafficTracker) takeDelta() db.TrafficDelta {
 	t.pendingPeakWatching = 0
 	t.pendingVODViewers = map[db.VODViewer]struct{}{}
 	t.pendingHashes = map[int64]bool{}
+	t.pendingTVHashes = map[int64]struct{}{}
 	return d
 }
 
@@ -235,6 +315,9 @@ func (t *TrafficTracker) restoreDelta(d db.TrafficDelta) {
 		for h, w := range d.VisitorHashes {
 			t.pendingHashes[h] = t.pendingHashes[h] || w
 		}
+		for h := range d.TVVisitorHashes {
+			t.pendingTVHashes[h] = struct{}{}
+		}
 	}
 }
 
@@ -246,6 +329,10 @@ func (t *TrafficTracker) hashIP(ip string) uint64 {
 }
 
 func (t *TrafficTracker) Record(ip string, path string, rawQuery string) {
+	t.RecordWithTV(ip, path, rawQuery, false)
+}
+
+func (t *TrafficTracker) RecordWithTV(ip string, path string, rawQuery string, isTV bool) {
 	if ip == "" {
 		return
 	}
@@ -301,6 +388,18 @@ func (t *TrafficTracker) Record(ip string, path string, rawQuery string) {
 	}
 	if len(t.pendingHashes) < 20000 {
 		t.pendingHashes[int64(key)] = t.pendingHashes[int64(key)] || isWatching
+	}
+	if isTV {
+		if len(t.pendingTVHashes) < 20000 {
+			t.pendingTVHashes[int64(key)] = struct{}{}
+		}
+		if _, exists := t.seenTV[key]; !exists && len(t.seenTV) >= 20000 {
+			for k := range t.seenTV {
+				delete(t.seenTV, k)
+				break
+			}
+		}
+		t.seenTV[key] = now
 	}
 	if isWatching {
 		if _, watchedToday := t.dayWatchers[key]; !watchedToday {
@@ -372,6 +471,11 @@ func (t *TrafficTracker) sweepLocked(now time.Time) {
 			delete(t.seenAll, k)
 		}
 	}
+	for k, ts := range t.seenTV {
+		if ts.Before(cutoff24h) {
+			delete(t.seenTV, k)
+		}
+	}
 	for k, ts := range t.seenWatching {
 		if ts.Before(cutoff10m) {
 			delete(t.seenWatching, k)
@@ -402,7 +506,7 @@ func (t *TrafficTracker) Snapshot() LiveTrafficStats {
 
 	t.sweepLocked(now)
 
-	var active5m, unique1h, unique24h, watching5m int
+	var active5m, unique1h, unique24h, watching5m, tvActive5m, tvUnique24h int
 	for _, ts := range t.seenAll {
 		if !ts.Before(cutoff24h) {
 			unique24h++
@@ -411,6 +515,14 @@ func (t *TrafficTracker) Snapshot() LiveTrafficStats {
 				if !ts.Before(cutoff5m) {
 					active5m++
 				}
+			}
+		}
+	}
+	for _, ts := range t.seenTV {
+		if !ts.Before(cutoff24h) {
+			tvUnique24h++
+			if !ts.Before(cutoff5m) {
+				tvActive5m++
 			}
 		}
 	}
@@ -457,6 +569,8 @@ func (t *TrafficTracker) Snapshot() LiveTrafficStats {
 		Watching5m:     watching5m,
 		Unique1h:       unique1h,
 		Unique24h:      unique24h,
+		TVActive5m:     tvActive5m,
+		TVUnique24h:    tvUnique24h,
 		TotalRequests:  t.totalRequests,
 		ChatRequests:   t.chatRequests,
 		KickRequests:   t.kickRequests,
@@ -519,7 +633,8 @@ func (s *Server) trafficMiddleware(next http.Handler) http.Handler {
 			// Avoid recording 404/error probes as VOD views or watching-now entries.
 			path = "/api/vods"
 		}
-		s.traffic.Record(ip, path, r.URL.RawQuery)
+		isTV := strings.Contains(r.UserAgent(), "OmniVODsTV")
+		s.traffic.RecordWithTV(ip, path, r.URL.RawQuery, isTV)
 	})
 }
 
@@ -567,9 +682,12 @@ func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	tvRelease := fetchLatestTVRelease(r.Context())
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"live":        live,
 		"db":          dbStats,
+		"tvRelease":   tvRelease,
 		"generatedAt": time.Now().UTC().Format(time.RFC3339),
 	})
 }

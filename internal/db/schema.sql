@@ -182,8 +182,13 @@ CREATE TABLE IF NOT EXISTS visitor_seen (
     ip_hash BIGINT PRIMARY KEY,
     first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    watched BOOLEAN NOT NULL DEFAULT FALSE
+    watched BOOLEAN NOT NULL DEFAULT FALSE,
+    is_tv BOOLEAN NOT NULL DEFAULT FALSE,
+    last_tv_seen_at TIMESTAMPTZ
 );
+
+ALTER TABLE visitor_seen ADD COLUMN IF NOT EXISTS is_tv BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE visitor_seen ADD COLUMN IF NOT EXISTS last_tv_seen_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS idx_visitor_seen_last ON visitor_seen(last_seen_at DESC);
 

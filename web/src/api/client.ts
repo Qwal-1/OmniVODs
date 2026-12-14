@@ -108,6 +108,8 @@ export interface AdminStatsResponse {
     watching5m: number;
     unique1h: number;
     unique24h: number;
+    tvActive5m?: number;
+    tvUnique24h?: number;
     totalRequests: number;
     chatRequests: number;
     kickRequests: number;
@@ -138,6 +140,9 @@ export interface AdminStatsResponse {
       returningVisitors: number;
       uniqueVisitors7d: number;
       uniqueVisitors30d: number;
+      tvVisitorsAllTime?: number;
+      tvVisitors7d?: number;
+      tvVisitors30d?: number;
       uniqueVisitors: number;
       uniqueWatchers: number;
       vodViews: number;
@@ -189,6 +194,12 @@ export interface AdminStatsResponse {
       }[];
     }[];
   };
+  tvRelease?: {
+    tagName: string;
+    downloads: number;
+    htmlUrl: string;
+    publishedAt?: string;
+  } | null;
   generatedAt: string;
 }
 

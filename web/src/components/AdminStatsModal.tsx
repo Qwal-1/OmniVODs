@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, BarChart3, ChevronDown, ChevronRight, Clock, Database, Eye, Flame, HardDrive, RefreshCw, TrendingUp, Users, X } from 'lucide-react';
+import { Activity, BarChart3, ChevronDown, ChevronRight, Clock, Database, Eye, Flame, HardDrive, RefreshCw, TrendingUp, Tv, Users, X } from 'lucide-react';
 import { api, type AdminStatsResponse } from '../api/client';
 import { buildVodPathFromId } from '../lib/customVodUrl';
 
@@ -249,6 +249,49 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
                     value={formatNum(data.db.allTimeTraffic.peakWatchingAllTime)}
                     sub={`${formatNum(data.db.allTimeTraffic.peakActiveAllTime)} peak active`}
                     accent="text-amber-600 dark:text-amber-400"
+                  />
+                </div>
+              </section>
+
+              {/* Android TV App */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    <Tv className="w-3.5 h-3.5 text-sky-500" />
+                    Android TV App
+                  </div>
+                  {data.tvRelease && (
+                    <a
+                      href={data.tvRelease.htmlUrl || 'https://github.com/Qwal-1/OmniVODs-TV/releases/latest'}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] text-sky-600 dark:text-sky-400 hover:underline"
+                    >
+                      Latest release: {data.tvRelease.tagName}
+                    </a>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <StatCard
+                    label="TV Active (5m)"
+                    value={formatNum(data.live.tvActive5m ?? 0)}
+                    sub={`${formatNum(data.live.tvUnique24h ?? 0)} unique 24h`}
+                    accent="text-emerald-600 dark:text-emerald-400"
+                  />
+                  <StatCard
+                    label="TV Unique (7d)"
+                    value={formatNum(data.db.allTimeTraffic.tvVisitors7d ?? 0)}
+                    sub={`${formatNum(data.db.allTimeTraffic.tvVisitors30d ?? 0)} in 30d`}
+                  />
+                  <StatCard
+                    label="TV Unique (All-Time)"
+                    value={formatNum(data.db.allTimeTraffic.tvVisitorsAllTime ?? 0)}
+                    accent="text-sky-600 dark:text-sky-400"
+                  />
+                  <StatCard
+                    label={data.tvRelease ? `APK Downloads (${data.tvRelease.tagName})` : 'Latest APK Downloads'}
+                    value={data.tvRelease ? formatNum(data.tvRelease.downloads) : '—'}
+                    sub="GitHub Releases"
                   />
                 </div>
               </section>

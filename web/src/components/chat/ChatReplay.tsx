@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { AlertTriangle, ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
 import { api, type ChatMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { useTvMode } from '../../context/TvModeContext';
 import { formatClock, formatClockUTC } from '../../lib/format';
 import {
   ChatComboRow,
@@ -174,6 +175,7 @@ export function ChatReplay({
   const [syncSearchError, setSyncSearchError] = useState<string | null>(null);
 
   const { user, preferences, defaults, updatePreferences } = useAuth();
+  const { isTvMode } = useTvMode();
   const defaultChatDelaySec = defaults.chatDelaySec;
   const defaultMaxLines = Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, defaults.chatMaxLines));
 
@@ -733,20 +735,22 @@ export function ChatReplay({
 
   lastEndIdxRef.current = endIdx;
 
-  // Slice last maxLines rendered items, collapsing consecutive pure-emote combos like DGG chat
+  const effectiveMaxLines = isTvMode ? Math.min(maxLines, 45) : maxLines;
+
+  // Slice last effectiveMaxLines rendered items, collapsing consecutive pure-emote combos like DGG chat
   const visibleItems = useMemo<RenderedChatItem[]>(() => {
     if (endIdx < 0) return [];
     const all = sortedMsgsRef.current;
     if (all.length === 0) return [];
 
-    // Take a generous raw slice so combo collapsing still yields up to maxLines rendered items
-    const rawWindow = Math.min(all.length, maxLines * 2 + 40);
+    // Take a generous raw slice so combo collapsing still yields up to effectiveMaxLines rendered items
+    const rawWindow = Math.min(all.length, effectiveMaxLines * 2 + 40);
     const startIdx = Math.max(0, endIdx - rawWindow + 1);
     const slice = all.slice(startIdx, endIdx + 1);
 
     return collapseChatItems(slice, {
       emotes: assets?.emotes,
-      maxLines,
+      maxLines: effectiveMaxLines,
       hideNsfw,
       hideNsfl,
       ignoredUsersSet,
@@ -758,7 +762,7 @@ export function ChatReplay({
     endIdx,
     bufferVersion,
     assets,
-    maxLines,
+    effectiveMaxLines,
     hideNsfw,
     hideNsfl,
     ignoredUsersSet,

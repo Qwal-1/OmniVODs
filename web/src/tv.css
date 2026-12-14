@@ -2,7 +2,7 @@
 
 html.tv-mode {
   font-size: 18px;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
   overscroll-behavior: none;
 }
 
@@ -38,6 +38,10 @@ html.tv-mode * {
 }
 
 /* Slightly larger, more legible DGG chat lines from couch distance */
+html.tv-mode .tv-chat-pane {
+  contain: layout style paint;
+}
+
 html.tv-mode .tv-chat-pane,
 html.tv-mode .tv-chat-pane [class*="text-[1"],
 html.tv-mode .tv-chat-pane [class*="text-xs"],
@@ -50,7 +54,8 @@ html.tv-mode .tv-chat-pane [class*="text-sm"] {
 html.tv-mode .tv-chat-overlay {
   background-color: rgba(10, 12, 16, var(--tv-chat-bg-opacity, 0.45)) !important;
   border-color: transparent !important;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.85);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+  transform: translateZ(0);
 }
 
 html.tv-mode .tv-chat-overlay > div,

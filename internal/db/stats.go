@@ -39,6 +39,9 @@ type AllTimeTrafficStats struct {
 	ReturningVisitors     int64 `json:"returningVisitors"`
 	UniqueVisitors7d      int64 `json:"uniqueVisitors7d"`
 	UniqueVisitors30d     int64 `json:"uniqueVisitors30d"`
+	TVVisitorsAllTime     int64 `json:"tvVisitorsAllTime"`
+	TVVisitors7d          int64 `json:"tvVisitors7d"`
+	TVVisitors30d         int64 `json:"tvVisitors30d"`
 	UniqueVisitors        int64 `json:"uniqueVisitors"`
 	UniqueWatchers        int64 `json:"uniqueWatchers"`
 	VODViews              int64 `json:"vodViews"`
@@ -69,8 +72,9 @@ type TrafficDelta struct {
 	SearchRequests int64
 	PeakActive     int
 	PeakWatching   int
-	VODViewers     []VODViewer
-	VisitorHashes  map[int64]bool // ip_hash -> watched
+	VODViewers      []VODViewer
+	VisitorHashes   map[int64]bool     // ip_hash -> watched
+	TVVisitorHashes map[int64]struct{} // ip_hash seen via OmniVODsTV UA
 }
 
 type StorageTableStat struct {
@@ -154,7 +158,7 @@ func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) e
 	hasDaily := d.UniqueVisitors > 0 || d.UniqueWatchers > 0 ||
 		d.TotalRequests > 0 || d.ChatRequests > 0 || d.KickRequests > 0 || d.SearchRequests > 0
 	hasPeak := d.PeakActive > 0 || d.PeakWatching > 0
-	if !hasDaily && !hasPeak && len(d.VODViewers) == 0 && len(d.VisitorHashes) == 0 {
+	if !hasDaily && !hasPeak && len(d.VODViewers) == 0 && len(d.VisitorHashes) == 0 && len(d.TVVisitorHashes) == 0 {
 		return nil
 	}
 
@@ -280,6 +284,24 @@ func (s *PostgresStore) FlushTrafficDelta(ctx context.Context, d TrafficDelta) e
 		}
 	}
 
+	if len(d.TVVisitorHashes) > 0 {
+		tvHashes := make([]int64, 0, len(d.TVVisitorHashes))
+		for h := range d.TVVisitorHashes {
+			tvHashes = append(tvHashes, h)
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO visitor_seen (ip_hash, first_seen_at, last_seen_at, is_tv, last_tv_seen_at)
+			SELECT h, NOW(), NOW(), TRUE, NOW()
+			FROM UNNEST($1::bigint[]) AS t(h)
+			ON CONFLICT (ip_hash) DO UPDATE SET
+				last_seen_at = NOW(),
+				is_tv = TRUE,
+				last_tv_seen_at = NOW()
+		`, tvHashes); err != nil {
+			return err
+		}
+	}
+
 	return tx.Commit(ctx)
 }
 
@@ -397,7 +419,10 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 					COUNT(*) FILTER (WHERE watched) AS watchers_all,
 					COUNT(*) FILTER (WHERE last_seen_at - first_seen_at > INTERVAL '24 hours') AS returning_all,
 					COUNT(*) FILTER (WHERE last_seen_at > NOW() - INTERVAL '7 days') AS unique_7d,
-					COUNT(*) FILTER (WHERE last_seen_at > NOW() - INTERVAL '30 days') AS unique_30d
+					COUNT(*) FILTER (WHERE last_seen_at > NOW() - INTERVAL '30 days') AS unique_30d,
+					COUNT(*) FILTER (WHERE is_tv) AS tv_all,
+					COUNT(*) FILTER (WHERE is_tv AND last_tv_seen_at > NOW() - INTERVAL '7 days') AS tv_7d,
+					COUNT(*) FILTER (WHERE is_tv AND last_tv_seen_at > NOW() - INTERVAL '30 days') AS tv_30d
 				FROM visitor_seen
 			),
 			cp AS (
@@ -413,6 +438,7 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 		SELECT
 			ds.days_tracked,
 			vs.unique_all, vs.watchers_all, vs.returning_all, vs.unique_7d, vs.unique_30d,
+			vs.tv_all, vs.tv_7d, vs.tv_30d,
 			ds.unique_visitors, ds.unique_watchers, ds.vod_views, ds.total_requests,
 			ds.chat_requests, ds.kick_requests, ds.search_requests,
 			cp.peak_watching_24h, cp.peak_watching_7d, cp.peak_watching_all,
@@ -425,6 +451,9 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 		&out.AllTimeTraffic.ReturningVisitors,
 		&out.AllTimeTraffic.UniqueVisitors7d,
 		&out.AllTimeTraffic.UniqueVisitors30d,
+		&out.AllTimeTraffic.TVVisitorsAllTime,
+		&out.AllTimeTraffic.TVVisitors7d,
+		&out.AllTimeTraffic.TVVisitors30d,
 		&out.AllTimeTraffic.UniqueVisitors,
 		&out.AllTimeTraffic.UniqueWatchers,
 		&out.AllTimeTraffic.VODViews,
