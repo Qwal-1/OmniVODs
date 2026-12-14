@@ -32,7 +32,7 @@ import { localStore } from '../lib/localStore';
 import { generateQrMatrix, qrToSvgPath } from '../lib/qrSvg';
 
 const GRID_COLS = 3;
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 12;
 const TV_BUG_REPORT_URL = 'https://github.com/Qwal-1/OmniVODs-TV/issues/new/choose';
 
 type RailTab = 'library' | 'live' | 'search' | 'filters' | 'custom_vod' | 'account' | 'update' | 'bug';
@@ -231,8 +231,10 @@ export function TvHomePage() {
   const updateRailScrollHint = useCallback(() => {
     const el = navRef.current;
     if (!el) return;
-    const up = el.scrollTop > 4;
-    const down = el.scrollTop + el.clientHeight < el.scrollHeight - 4;
+    // Use a 12px threshold so the nav's py-1.5 padding (~7px at 18px root font) and
+    // focus ring slack don't falsely show arrows when already at the first/last item.
+    const up = el.scrollTop > 12;
+    const down = el.scrollTop + el.clientHeight < el.scrollHeight - 12;
     setRailScrollHint((prev) => (prev.up === up && prev.down === down ? prev : { up, down }));
   }, []);
 
@@ -289,12 +291,22 @@ export function TvHomePage() {
     cardRefs.current[gridIdx]?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }, [zone, gridIdx]);
 
-  // Keep the focused left-rail navigation item in view.
+  // Keep the focused left-rail navigation item in view, snapping cleanly to the
+  // top/bottom edge on the first/last item so padding doesn't leave scroll arrows stuck on.
   useEffect(() => {
     if (zone !== 'rail') return;
-    railRefs.current[railIdx]?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    const nav = navRef.current;
+    if (nav && railIdx === 0) {
+      nav.scrollTop = 0;
+    } else if (nav && railIdx === railItems.length - 1) {
+      nav.scrollTop = nav.scrollHeight;
+    } else {
+      railRefs.current[railIdx]?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    }
     updateRailScrollHint();
-  }, [zone, railIdx, updateRailScrollHint]);
+    const raf = requestAnimationFrame(updateRailScrollHint);
+    return () => cancelAnimationFrame(raf);
+  }, [zone, railIdx, railItems.length, updateRailScrollHint]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasPrev = page > 0;
@@ -378,8 +390,11 @@ export function TvHomePage() {
   );
 
   const openVod = useCallback(
-    (vod: VODListItem, preferKick = false) => {
-      navigate(buildVodPath(vod, preferKick));
+    (vod: VODListItem, preferKick?: boolean) => {
+      // Default to Kick HLS on Android TV when available: native <video> + hls.js uses far less
+      // RAM and CPU than a cross-origin YouTube iframe on 3 GB TV boxes.
+      const useKick = preferKick ?? Boolean(vod.linkedKick);
+      navigate(buildVodPath(vod, useKick));
     },
     [navigate]
   );
@@ -439,6 +454,17 @@ export function TvHomePage() {
     const watched = isVodWatched(contextVod);
     const opts: { id: string; label: string; sublabel?: string; onSelect: () => void }[] = [];
 
+    if (contextVod.source === 'kick' || contextVod.linkedKick) {
+      opts.push({
+        id: 'kick',
+        label: 'Watch on Kick',
+        sublabel: contextVod.linkedKick ? 'Default · smoother on TV' : undefined,
+        onSelect: () => {
+          closeContextMenu();
+          openVod(contextVod, true);
+        },
+      });
+    }
     if (contextVod.source === 'youtube') {
       opts.push({
         id: 'yt',
@@ -446,17 +472,6 @@ export function TvHomePage() {
         onSelect: () => {
           closeContextMenu();
           openVod(contextVod, false);
-        },
-      });
-    }
-    if (contextVod.source === 'kick' || contextVod.linkedKick) {
-      opts.push({
-        id: 'kick',
-        label: 'Watch on Kick',
-        sublabel: contextVod.linkedKick ? 'HLS mirror' : undefined,
-        onSelect: () => {
-          closeContextMenu();
-          openVod(contextVod, true);
         },
       });
     }
@@ -570,7 +585,7 @@ export function TvHomePage() {
           if (action === 'select') {
             const ch = contextChapters[contextChapterIdx];
             if (ch) {
-              const targetPath = `${buildVodPath(contextVod, Boolean(contextVod.linkedKick && contextVod.source !== 'youtube'))}?t=${ch.startSec}`;
+              const targetPath = `${buildVodPath(contextVod, Boolean(contextVod.linkedKick))}?t=${ch.startSec}`;
               closeContextMenu();
               navigate(targetPath);
             }
@@ -1473,7 +1488,7 @@ export function TvHomePage() {
                         type="button"
                         onClick={() => {
                           closeContextMenu();
-                          navigate(`${buildVodPath(contextVod)}?t=${ch.startSec}`);
+                          navigate(`${buildVodPath(contextVod, Boolean(contextVod.linkedKick))}?t=${ch.startSec}`);
                         }}
                         className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition-all ${
                           focused
