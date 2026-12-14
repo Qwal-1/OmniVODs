@@ -59,8 +59,10 @@ export function buildDggEmbedUrl(platform: DggEmbedPlatform, slug: string): stri
   const clean = slug.trim().replace(/^\/+|\/+$/g, '');
   const host = typeof window !== 'undefined' ? window.location.hostname : 'omnivods.com';
   switch (platform) {
-    case 'youtube':
-      return `https://www.youtube.com/embed/${encodeURIComponent(clean)}?autoplay=1&playsinline=1&rel=0`;
+    case 'youtube': {
+      const origin = typeof window !== 'undefined' ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
+      return `https://www.youtube.com/embed/${encodeURIComponent(clean)}?autoplay=1&playsinline=1&rel=0&enablejsapi=1${origin}`;
+    }
     case 'kick':
       return `https://player.kick.com/${encodeURIComponent(clean)}?autoplay=true`;
     case 'kick-vod': {

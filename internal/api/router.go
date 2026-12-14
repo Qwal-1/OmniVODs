@@ -68,6 +68,7 @@ type Server struct {
 	siteContact       string
 	siteContactURL    string
 	defaults          UIDefaults
+	shutdownCtx       context.Context
 }
 
 type RouterOptions struct {
@@ -121,6 +122,7 @@ func NewRouter(
 		siteContact:       strings.TrimSpace(opts.SiteContact),
 		siteContactURL:    strings.TrimSpace(opts.SiteContactURL),
 		defaults:          defaults,
+		shutdownCtx:       opts.ShutdownCtx,
 	}
 	s.traffic.StartFlusher(opts.ShutdownCtx, store)
 

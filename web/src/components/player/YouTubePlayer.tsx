@@ -285,6 +285,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   });
   const isLiveRef = useRef(isLive);
   isLiveRef.current = isLive;
+  const lastLiveRecoveryAtRef = useRef(0);
   const [retryNonce, setRetryNonce] = useState(0);
   const [bgTipVisible, setBgTipVisible] = useState(false);
   const playingRef = useRef(false);
@@ -412,6 +413,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   useEffect(() => {
     let cancelled = false;
     let pollTimer: number | null = null;
+    let liveRecoveryTimer: number | null = null;
     let playerReady = false;
     embedErrorRef.current = null;
     setEmbedError(null);
@@ -419,7 +421,11 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       prevInitKeyRef.current.externalId === externalId &&
       prevInitKeyRef.current.initialTimeSec === initialTimeSec;
     prevInitKeyRef.current = { externalId, initialTimeSec };
-    const startSec = isRetry ? Math.max(0, lastValidTimeRef.current) : initialTimeSec;
+    const startSec = isRetry
+      ? isLiveRef.current
+        ? 0
+        : Math.max(0, lastValidTimeRef.current)
+      : initialTimeSec;
     lastValidTimeRef.current = startSec;
 
     loadYouTubeAPI()
@@ -438,7 +444,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
           enablejsapi: 1,
           rel: 0,
           modestbranding: 1,
-          start: Math.floor(startSec),
+          ...(startSec > 0 ? { start: Math.floor(startSec) } : {}),
           origin: window.location.origin,
           controls: 0,
           disablekb: 0,
@@ -517,6 +523,25 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             if (dur > 0) {
               setDuration(dur);
               durCbRef.current?.(dur);
+            }
+            // YouTube live DVR embeds occasionally fire a spurious ENDED (0) state on manifest
+            // hiccups. Try snapping to live edge first; if still ended after 2.5s, reload once
+            // (rate-limited to once per 30s so genuinely ended streams don't loop).
+            if (e.data === 0 && isLiveRef.current && Date.now() - lastLiveRecoveryAtRef.current > 30_000) {
+              lastLiveRecoveryAtRef.current = Date.now();
+              if (dur > 0) {
+                e.target.seekTo(dur, true);
+              }
+              e.target.playVideo?.();
+              if (liveRecoveryTimer !== null) window.clearTimeout(liveRecoveryTimer);
+              liveRecoveryTimer = window.setTimeout(() => {
+                liveRecoveryTimer = null;
+                if (cancelled) return;
+                const st = playerRef.current?.getPlayerState?.();
+                if (st === 0 || st === -1) {
+                  setRetryNonce((n) => n + 1);
+                }
+              }, 2500);
             }
           },
           onApiChange: (e) => {
@@ -597,6 +622,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     return () => {
       cancelled = true;
       if (pollTimer !== null) window.clearInterval(pollTimer);
+      if (liveRecoveryTimer !== null) window.clearTimeout(liveRecoveryTimer);
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };

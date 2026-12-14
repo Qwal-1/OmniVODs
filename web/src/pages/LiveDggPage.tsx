@@ -64,6 +64,8 @@ export function LiveDggPage() {
   const [customInput, setCustomInput] = useState('');
   const [customError, setCustomError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const embedIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const lastYtRecoveryAtRef = useRef(0);
 
   const [chatVisible, setChatVisible] = useState(true);
   const [chatSide, setChatSide] = useState<'left' | 'right'>('right');
@@ -688,12 +690,93 @@ export function LiveDggPage() {
   const chatFontPx = TV_CHAT_FONT_OPTIONS.find((f) => f.key === tvChatLayout.fontSize)?.px ?? 13;
   const isOverlayChat = Boolean(activeEmbed && tvChatLayout.mode === 'overlay');
 
+  // Work around two common YouTube live DVR embed bugs in Live DGG view:
+  // 1) Starting at 0:00 instead of the live edge on initial load.
+  // 2) Firing a spurious ENDED (0) state on a live manifest hiccup.
+  useEffect(() => {
+    if (activeEmbed?.platform !== 'youtube') return;
+    let snappedInitialLive = false;
+    let lastDuration = 0;
+    let lastState = -1;
+    let recoveryTimer: number | null = null;
+
+    const sendYtCommand = (func: string, args: unknown[] = []) => {
+      try {
+        embedIframeRef.current?.contentWindow?.postMessage(
+          JSON.stringify({ event: 'command', func, args }),
+          'https://www.youtube.com'
+        );
+      } catch {
+        // ignore cross-origin postMessage errors
+      }
+    };
+
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.origin !== 'https://www.youtube.com' && ev.origin !== 'https://www.youtube-nocookie.com') {
+        return;
+      }
+      if (typeof ev.data !== 'string' || !ev.data.startsWith('{')) return;
+      let parsed: { event?: string; info?: { playerState?: number; currentTime?: number; duration?: number } };
+      try {
+        parsed = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      if (parsed.event !== 'infoDelivery' || !parsed.info) return;
+      const { playerState, currentTime, duration } = parsed.info;
+      if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) {
+        lastDuration = duration;
+      }
+      if (typeof playerState === 'number') {
+        lastState = playerState;
+      }
+
+      // If a live DVR embed starts near 0:00 while duration > 60s, snap once to live edge.
+      if (
+        !snappedInitialLive &&
+        typeof currentTime === 'number' &&
+        lastDuration > 60 &&
+        currentTime < 15 &&
+        (lastState === 1 || lastState === 3)
+      ) {
+        snappedInitialLive = true;
+        sendYtCommand('seekTo', [lastDuration, true]);
+        sendYtCommand('playVideo');
+      } else if (typeof currentTime === 'number' && currentTime >= 15) {
+        snappedInitialLive = true;
+      }
+
+      // Spurious ENDED (0) on a live stream: try seeking to live edge, else reload once per 30s.
+      if (playerState === 0 && Date.now() - lastYtRecoveryAtRef.current > 30_000) {
+        lastYtRecoveryAtRef.current = Date.now();
+        if (lastDuration > 0) {
+          sendYtCommand('seekTo', [lastDuration, true]);
+        }
+        sendYtCommand('playVideo');
+        if (recoveryTimer !== null) window.clearTimeout(recoveryTimer);
+        recoveryTimer = window.setTimeout(() => {
+          recoveryTimer = null;
+          if (lastState === 0 || lastState === -1) {
+            setReloadNonce((n) => n + 1);
+          }
+        }, 2500);
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      if (recoveryTimer !== null) window.clearTimeout(recoveryTimer);
+    };
+  }, [activeEmbed?.key, activeEmbed?.platform, reloadNonce]);
+
   return (
     <div className={`h-dvh w-screen bg-[#0b0c0e] text-zinc-100 flex ${chatSide === 'left' ? 'flex-row-reverse' : 'flex-row'} overflow-hidden`}>
       {/* Live Stream Video Embed (omitted when "No Embed (Chat Only)" is selected) */}
       {activeEmbed && (
         <div className="relative flex-1 min-w-0 h-full bg-black">
           <iframe
+            ref={embedIframeRef}
             key={`${activeEmbed.key}-${reloadNonce}`}
             src={activeEmbed.embedUrl}
             title={activeEmbed.label}
@@ -701,6 +784,18 @@ export function LiveDggPage() {
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
             allowFullScreen
             tabIndex={-1}
+            onLoad={() => {
+              if (activeEmbed.platform === 'youtube') {
+                try {
+                  embedIframeRef.current?.contentWindow?.postMessage(
+                    JSON.stringify({ event: 'listening' }),
+                    'https://www.youtube.com'
+                  );
+                } catch {
+                  // ignore
+                }
+              }
+            }}
           />
         </div>
       )}

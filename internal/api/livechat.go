@@ -299,9 +299,15 @@ func (s *Server) handleDggLiveChatStream(w http.ResponseWriter, r *http.Request)
 	defer heartbeat.Stop()
 
 	ctx := r.Context()
+	var shutdownDone <-chan struct{}
+	if s.shutdownCtx != nil {
+		shutdownDone = s.shutdownCtx.Done()
+	}
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-shutdownDone:
 			return
 		case <-heartbeat.C:
 			_, _ = io.WriteString(w, "event: ping\ndata: 1\n\n")
