@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { BarChart3, Bug, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, Menu, MessageSquare, Play, Radio, RefreshCw, RotateCcw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
 import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODListItem, type WatchStatusFilter } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
@@ -281,7 +281,10 @@ export function HomePage() {
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [showChatOnlyModal, setShowChatOnlyModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
-  const [showTvAppModal, setShowTvAppModal] = useState(false);
+  const location = useLocation();
+  const showTvAppModal = location.pathname === '/tv';
+  const openTvAppModal = () => navigate({ pathname: '/tv', search: location.search });
+  const closeTvAppModal = () => navigate({ pathname: '/', search: location.search });
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -303,6 +306,17 @@ export function HomePage() {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [showMobileMenu]);
+
+  useEffect(() => {
+    if (!showTvAppModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        navigate({ pathname: '/', search: location.search });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showTvAppModal, navigate, location.search]);
 
   // Global '/' shortcut to focus the search input (Escape blurs it)
   useEffect(() => {
@@ -828,7 +842,7 @@ export function HomePage() {
               </button>
               <button
                 type="button"
-                onClick={() => setShowTvAppModal(true)}
+                onClick={openTvAppModal}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/35 text-sky-700 dark:text-sky-300 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
                 title="Install OmniVODs on Android TV / Shield / Fire TV"
               >
@@ -896,7 +910,7 @@ export function HomePage() {
                     role="menuitem"
                     onClick={() => {
                       setShowMobileMenu(false);
-                      setShowTvAppModal(true);
+                      openTvAppModal();
                     }}
                     className="w-full px-3 py-2 text-left hover:bg-sky-500/10 flex items-center gap-2 text-sky-700 dark:text-sky-300 font-medium cursor-pointer"
                   >
@@ -1508,11 +1522,7 @@ export function HomePage() {
                     data-tv-focusable
                     data-tv-card
                     data-tv-autofocus={idx === 0 ? '' : undefined}
-                    className={`font-semibold text-sm group-hover:text-sky-600 dark:group-hover:text-sky-400 line-clamp-2 mb-1.5 transition-colors ${
-                      watched
-                        ? 'text-zinc-400 dark:text-zinc-500'
-                        : 'text-zinc-900 dark:text-zinc-100'
-                    }`}
+                    className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 line-clamp-2 mb-1.5 transition-colors"
                   >
                     <HighlightText text={vod.title} terms={highlightTerms} />
                   </Link>
@@ -1684,7 +1694,7 @@ export function HomePage() {
           <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">·</span>
           <button
             type="button"
-            onClick={() => setShowTvAppModal(true)}
+            onClick={openTvAppModal}
             className="inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
           >
             <Tv className="w-3 h-3" />
@@ -1738,7 +1748,7 @@ export function HomePage() {
         {showTvAppModal && (
           <div
             className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
-            onClick={() => setShowTvAppModal(false)}
+            onClick={closeTvAppModal}
           >
             <div
               className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#13161e] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-6 text-zinc-900 dark:text-zinc-100"
@@ -1758,7 +1768,7 @@ export function HomePage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowTvAppModal(false)}
+                  onClick={closeTvAppModal}
                   className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                   aria-label="Close"
                 >
@@ -1882,7 +1892,6 @@ function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: nu
   const kickWatchPath = buildVodPath(vod, true);
   const imgLoading = index < 6 ? 'eager' : 'lazy';
   const imgFetchPriority = index < 3 ? 'high' : undefined;
-  const watchedImgClass = watched ? 'opacity-50 group-hover:opacity-95 transition-opacity duration-300' : '';
 
   const progressBar =
     !watched && vod.watchedSec > 0 ? (
@@ -1935,7 +1944,7 @@ function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: nu
             <img
               src={vod.thumbnailUrl}
               alt={vod.title}
-              className={`w-full h-full object-cover group-hover:scale-[1.02] transition-all duration-300 ${watchedImgClass}`}
+              className="w-full h-full object-cover group-hover:scale-[1.02] transition-all duration-300"
               loading={imgLoading}
               decoding="async"
               fetchPriority={imgFetchPriority}
@@ -2049,7 +2058,7 @@ function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: nu
           <img
             src={vod.thumbnailUrl}
             alt={`${vod.title} (YouTube)`}
-            className={`w-full h-full object-cover ${watchedImgClass}`}
+            className="w-full h-full object-cover"
             loading={imgLoading}
             decoding="async"
             fetchPriority={imgFetchPriority}
@@ -2079,7 +2088,7 @@ function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: nu
           <img
             src={kickThumb}
             alt={`${vod.title} (Kick)`}
-            className={`w-full h-full object-cover ${watchedImgClass}`}
+            className="w-full h-full object-cover"
             loading={imgLoading}
             decoding="async"
           />

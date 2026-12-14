@@ -45,6 +45,7 @@ export function App() {
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<HomeRoute />} />
+                <Route path="/tv" element={<HomeRoute />} />
                 <Route path="/live" element={<LiveRoute />} />
                 <Route path="/chat" element={<ChatOnlyPage />} />
                 <Route path="/tv-login" element={<TvLoginApprovePage />} />

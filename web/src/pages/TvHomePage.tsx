@@ -1327,7 +1327,7 @@ export function TvHomePage() {
                               alt=""
                               loading="lazy"
                               decoding="async"
-                              className={`w-full h-full object-cover ${watched ? 'opacity-65' : ''}`}
+                              className="w-full h-full object-cover"
                             />
                           )}
                           {/* Top-left source / LIVE badge */}
@@ -1373,11 +1373,7 @@ export function TvHomePage() {
                         </div>
 
                         <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
-                          <div
-                            className={`text-sm font-semibold line-clamp-2 leading-snug ${
-                              watched ? 'text-zinc-400' : 'text-zinc-100'
-                            }`}
-                          >
+                          <div className="text-sm font-semibold line-clamp-2 leading-snug text-zinc-100">
                             {vod.title}
                           </div>
                           <div className="flex items-center justify-between text-xs text-zinc-400">
