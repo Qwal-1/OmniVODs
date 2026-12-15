@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, Bug, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Database, ExternalLink, Eye, FileSpreadsheet, HelpCircle, ListVideo, Menu, MessageSquare, Play, Radio, RefreshCw, RotateCcw, Search, SlidersHorizontal, Smile, Tv, X } from 'lucide-react';
+import { Bug, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, ExternalLink, Eye, HelpCircle, ListVideo, Menu, MessageSquare, Play, RefreshCw, RotateCcw, Search, SlidersHorizontal, Tv, X } from 'lucide-react';
 import { api, type BackfillStatus, type Chapter, type SyncTarget, type VODListItem, type WatchStatusFilter } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { GitHubLogo, KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -13,16 +13,12 @@ import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS, subjectColor } from '../lib/format';
 import { localStore } from '../lib/localStore';
 import {
-  importAdminStatsModal,
   importChatOnlyModal,
   importCustomVODModal,
   importSearchSyntaxModal,
   scheduleBackgroundPreload,
 } from '../lib/preload';
 
-const AdminStatsModal = lazy(() =>
-  importAdminStatsModal().then((m) => ({ default: m.AdminStatsModal }))
-);
 const ChatOnlyModal = lazy(() =>
   importChatOnlyModal().then((m) => ({ default: m.ChatOnlyModal }))
 );
@@ -280,7 +276,6 @@ export function HomePage() {
   const prevBackfillRunningRef = useRef(false);
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [showChatOnlyModal, setShowChatOnlyModal] = useState(false);
-  const [showStatsModal, setShowStatsModal] = useState(false);
   const location = useLocation();
   const showTvAppModal = location.pathname === '/tv';
   const openTvAppModal = () => navigate({ pathname: '/tv', search: location.search });
@@ -938,153 +933,9 @@ export function HomePage() {
 
             <ThemeToggle />
             <AuthMenu
-              menuItems={
-                user?.isAdmin
-                  ? (closeMenu) => (
-                      <>
-                        <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                          Admin
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            closeMenu();
-                            setShowStatsModal(true);
-                          }}
-                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
-                        >
-                          <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
-                          Site Stats
-                        </button>
-                        <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
-                        <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                          Sync
-                        </div>
-                        <button
-                          type="button"
-                          disabled={Boolean(syncingTarget)}
-                          onClick={() => {
-                            closeMenu();
-                            void handleSync('all');
-                          }}
-                          title="Sync Kick (Live & VODs), YouTube (Live & OmniBased RSS), LWOD chapters, DGG emotes/flairs, and prune expired links"
-                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
-                        >
-                          <RefreshCw className={`w-3.5 h-3.5 text-sky-600 dark:text-sky-400 ${syncingTarget ? 'animate-spin' : ''}`} />
-                          {syncingTarget ? 'Syncing...' : 'Sync All'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={Boolean(syncingTarget)}
-                          onClick={() => {
-                            closeMenu();
-                            void handleSync('sheets');
-                          }}
-                          title="Fetch the latest LWOD Google Sheet chapters (current week & recent edits) and match them to VODs"
-                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                        >
-                          <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          Sync LWOD Chapters
-                        </button>
-                        <button
-                          type="button"
-                          disabled={Boolean(syncingTarget)}
-                          onClick={() => {
-                            closeMenu();
-                            void handleSync('youtube');
-                          }}
-                          title="Fetch recent @OmniBased YouTube RSS uploads and hand over finished live streams"
-                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                        >
-                          <YouTubeLogo className="w-4 h-3 shrink-0" />
-                          Sync YouTube VODs (OmniBased)
-                        </button>
-                        <button
-                          type="button"
-                          disabled={Boolean(syncingTarget)}
-                          onClick={() => {
-                            closeMenu();
-                            void handleSync('youtube_live');
-                          }}
-                          title="Check @destiny/live on YouTube for an active livestream and link it to Kick"
-                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                        >
-                          <Radio className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                          Sync YouTube Live (@destiny)
-                        </button>
-                        <button
-                          type="button"
-                          disabled={Boolean(syncingTarget)}
-                          onClick={() => {
-                            closeMenu();
-                            void handleSync('kick');
-                          }}
-                          title="Fetch active Kick livestream and recent Kick VODs, match to YouTube VODs, and prune expired Kick mirrors"
-                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                        >
-                          <KickLogo className="w-3.5 h-3.5" />
-                          Sync Kick (Live &amp; VODs)
-                        </button>
-                        <button
-                          type="button"
-                          disabled={Boolean(syncingTarget)}
-                          onClick={() => {
-                            closeMenu();
-                            void handleSync('assets');
-                          }}
-                          title="Refresh cached DGG chat emotes and subscriber flairs"
-                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                        >
-                          <Smile className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-                          Sync DGG Emotes &amp; Flairs
-                        </button>
-                        <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
-                        <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                          Full Archive Backfill
-                        </div>
-                        <button
-                          type="button"
-                          disabled={backfill?.running}
-                          onClick={() => {
-                            closeMenu();
-                            void handleSync('backfill_all');
-                          }}
-                          title="Full historical import of all @OmniBased YouTube uploads and all LWOD archive sheets in the background"
-                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
-                        >
-                          <Database className="w-3.5 h-3.5 text-violet-500 dark:text-violet-400 shrink-0" />
-                          Backfill All (OmniBased + LWOD)
-                        </button>
-                        <button
-                          type="button"
-                          disabled={backfill?.running}
-                          onClick={() => {
-                            closeMenu();
-                            void handleSync('backfill_omnibased');
-                          }}
-                          title="Paginate and import the entire @OmniBased YouTube upload history in the background"
-                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                        >
-                          <YouTubeLogo className="w-4 h-3 shrink-0" />
-                          Backfill OmniBased (All Uploads)
-                        </button>
-                        <button
-                          type="button"
-                          disabled={backfill?.running}
-                          onClick={() => {
-                            closeMenu();
-                            void handleSync('backfill_lwod');
-                          }}
-                          title="Discover and import all historical LWOD Google Sheets chapters in the background"
-                          className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                        >
-                          <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          Backfill LWOD (All Chapters)
-                        </button>
-                      </>
-                    )
-                  : undefined
-              }
+              onSync={handleSync}
+              syncingTarget={syncingTarget}
+              backfillRunning={Boolean(backfill?.running)}
             />
           </div>
         </div>
@@ -1722,8 +1573,6 @@ export function HomePage() {
       </footer>
 
       <Suspense fallback={null}>
-        {showStatsModal && <AdminStatsModal onClose={() => setShowStatsModal(false)} />}
-
         {showSyntaxModal && (
           <SearchSyntaxModal
             onClose={() => setShowSyntaxModal(false)}

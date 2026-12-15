@@ -447,7 +447,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
           ...(startSec > 0 ? { start: Math.floor(startSec) } : {}),
           origin: window.location.origin,
           controls: 0,
-          disablekb: 0,
+          disablekb: isTv ? 1 : 0,
           fs: 0,
           iv_load_policy: 3,
           cc_load_policy: 0,
@@ -924,10 +924,11 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       <div className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black overflow-hidden">
         <div
           ref={iframeHostRef}
-          className="w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full"
+          className={`w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full ${isTvMode ? 'pointer-events-none' : ''}`}
         />
 
         {/* Click / Double-click surface over iframe */}
+        {!isTvMode && (
         <div
           onPointerDown={(e) => {
             lastPointerTypeRef.current = e.pointerType || 'mouse';
@@ -960,6 +961,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
           }}
           className="absolute inset-0 z-10 cursor-pointer"
         />
+        )}
 
         {/* Mobile one-time toast when YouTube pauses on background/screen lock */}
         {bgTipVisible && (
@@ -1116,7 +1118,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         )}
 
         {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
-        {embedError === null && (touchOverlayVisible || !playing) && (
+        {!isTvMode && embedError === null && (touchOverlayVisible || !playing) && (
           <div
             data-tv-hide
             onClick={(e) => {
@@ -1186,13 +1188,14 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         )}
       </div>
 
-      {/* Custom Controls Overlay (sits below video on mobile portrait) */}
+      {/* Custom Controls Overlay (sits below video on mobile portrait; omitted on TV) */}
+      {!isTvMode && (
       <div
         onClick={(e) => {
           e.stopPropagation();
           focusYouTubeIframe();
         }}
-        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-1 max-lg:portrait:pb-2 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
+        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
           showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
         data-tv-hide
@@ -1211,7 +1214,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                 draggingRef.current = true;
                 seekFromClientX(e.clientX, false);
               }}
-              className="relative py-2.5 mb-1 cursor-pointer touch-none group/bar"
+              className="relative py-2.5 mb-1 max-lg:portrait:py-1.5 max-lg:portrait:mb-0.5 cursor-pointer touch-none group/bar"
             >
               {/* Floating Thumbnail + Chapter + Timestamp Tooltip */}
               {hoverPct !== null && hoverTimeSec !== null && (
@@ -1494,6 +1497,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
               </div>
             </div>
           </div>
+      )}
     </div>
   );
 }));

@@ -780,7 +780,7 @@ export function LiveDggPage() {
             key={`${activeEmbed.key}-${reloadNonce}`}
             src={activeEmbed.embedUrl}
             title={activeEmbed.label}
-            className="w-full h-full border-0"
+            className="w-full h-full border-0 pointer-events-none"
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
             allowFullScreen
             tabIndex={-1}

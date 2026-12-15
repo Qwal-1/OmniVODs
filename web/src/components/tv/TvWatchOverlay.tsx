@@ -12,6 +12,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Settings,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -23,6 +24,7 @@ import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { formatHMS } from '../../lib/format';
 import { KickLogo, YouTubeLogo } from '../BrandLogos';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
+import type { PlayerQualityState } from '../player/types';
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 export const TV_CHAT_WIDTH_OPTIONS = [20, 24, 28, 32, 36, 42] as const;
@@ -162,6 +164,8 @@ export interface TvWatchOverlayProps {
   onSeekTo: (seconds: number) => void;
   playbackRate: number;
   onSelectPlaybackRate: (rate: number) => void;
+  qualityState?: PlayerQualityState | null;
+  onSelectQuality?: (id: string) => void;
   canSwitchSource: boolean;
   activeSourceLabel: string;
   otherSourceLabel: string;
@@ -183,7 +187,7 @@ interface BarAction {
   onSelect: () => void;
 }
 
-type ActivePanel = 'none' | 'speed' | 'chapters' | 'chat_settings' | 'chat_edit';
+type ActivePanel = 'none' | 'speed' | 'quality' | 'chapters' | 'chat_settings' | 'chat_edit';
 type BarFocusRow = 'seekbar' | 'actions';
 
 export function TvWatchOverlay({
@@ -205,6 +209,8 @@ export function TvWatchOverlay({
   onSeekTo,
   playbackRate,
   onSelectPlaybackRate,
+  qualityState = null,
+  onSelectQuality,
   canSwitchSource,
   activeSourceLabel,
   otherSourceLabel,
@@ -229,6 +235,7 @@ export function TvWatchOverlay({
     const found = SPEED_OPTIONS.findIndex((r) => Math.abs(r - playbackRate) < 0.01);
     return found >= 0 ? found : 1;
   });
+  const [qualityIdx, setQualityIdx] = useState(0);
   const [chapterIdx, setChapterIdx] = useState(0);
   const [chatSettingIdx, setChatSettingIdx] = useState(0);
   const [chatResetFlash, setChatResetFlash] = useState(false);
@@ -532,6 +539,21 @@ export function TvWatchOverlay({
       },
     });
 
+    if (qualityState && qualityState.options.length > 1 && onSelectQuality) {
+      list.push({
+        id: 'quality',
+        label: 'Quality',
+        sublabel: qualityState.activeLabel,
+        icon: <Settings className="w-5 h-5" />,
+        active: panel === 'quality',
+        onSelect: () => {
+          const found = qualityState.options.findIndex((o) => o.id === qualityState.selectedId);
+          setQualityIdx(found >= 0 ? found : 0);
+          setPanel('quality');
+        },
+      });
+    }
+
     if (canSwitchSource) {
       list.push({
         id: 'source',
@@ -583,6 +605,8 @@ export function TvWatchOverlay({
     panel,
     chatDelaySec,
     playbackRate,
+    qualityState,
+    onSelectQuality,
     canSwitchSource,
     activeSourceLabel,
     otherSourceLabel,
@@ -776,6 +800,34 @@ export function TvWatchOverlay({
         }
         if (action === 'select') {
           onSelectPlaybackRate(SPEED_OPTIONS[speedIdx]);
+          setPanel('none');
+          return true;
+        }
+        if (action === 'back' || action === 'down' || action === 'menu') {
+          setPanel('none');
+          return true;
+        }
+        return true;
+      }
+
+      // 1b) Inline Quality Picker open
+      if (panel === 'quality') {
+        const opts = qualityState?.options ?? [];
+        if (opts.length === 0) {
+          setPanel('none');
+          return true;
+        }
+        if (action === 'left') {
+          setQualityIdx((i) => Math.max(0, i - 1));
+          return true;
+        }
+        if (action === 'right') {
+          setQualityIdx((i) => Math.min(opts.length - 1, i + 1));
+          return true;
+        }
+        if (action === 'select') {
+          const chosen = opts[qualityIdx];
+          if (chosen) onSelectQuality?.(chosen.id);
           setPanel('none');
           return true;
         }
@@ -1282,6 +1334,38 @@ export function TvWatchOverlay({
                     }`}
                   >
                     {rate}x
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Inline Quality Picker pill row right above the bar */}
+          {panel === 'quality' && qualityState && qualityState.options.length > 1 && (
+            <div className="mb-4 flex items-center gap-2 flex-wrap bg-[#12161f]/95 border border-zinc-700/80 rounded-2xl p-2 w-fit max-w-full shadow-2xl">
+              <span className="text-xs font-medium text-zinc-400 px-2.5 flex items-center gap-1.5">
+                <Settings className="w-3.5 h-3.5" /> Quality
+              </span>
+              {qualityState.options.map((opt, idx) => {
+                const focused = idx === qualityIdx;
+                const current = opt.id === qualityState.selectedId;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectQuality?.(opt.id);
+                      setPanel('none');
+                    }}
+                    className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+                      focused
+                        ? 'bg-sky-500 text-white ring-2 ring-sky-300 scale-105'
+                        : current
+                          ? 'bg-sky-500/25 text-sky-300'
+                          : 'bg-zinc-800 text-zinc-200'
+                    }`}
+                  >
+                    {opt.label}
                   </button>
                 );
               })}

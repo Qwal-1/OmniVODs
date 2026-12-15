@@ -126,6 +126,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     posterUrl,
     onTimeUpdate,
     onDuration,
+    onQualityStateChange,
   },
   ref
 ) {
@@ -327,6 +328,14 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       if (m) m.playbackRate = nextRate;
       setRate(nextRate);
       writeStoredPlaybackRate(nextRate);
+    },
+    setQuality(id: string) {
+      const idx = Number.parseInt(id, 10);
+      if (!Number.isFinite(idx)) return;
+      setSelectedLevel(idx);
+      if (hlsRef.current) {
+        hlsRef.current.currentLevel = idx;
+      }
     },
     enterPictureInPicture() {
       enterPip();
@@ -805,6 +814,28 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     return levels.find((l) => l.index === selectedLevel)?.label ?? 'Auto';
   }, [selectedLevel, activeAutoLevel, levels]);
 
+  useEffect(() => {
+    if (!onQualityStateChange) return;
+    if (levels.length === 0) {
+      onQualityStateChange(null);
+      return;
+    }
+    onQualityStateChange({
+      options: [
+        { id: '-1', label: 'Auto' },
+        ...levels.map((lvl) => ({ id: String(lvl.index), label: lvl.label })),
+      ],
+      selectedId: String(selectedLevel),
+      activeLabel: currentQualityLabel,
+    });
+  }, [levels, selectedLevel, currentQualityLabel, onQualityStateChange]);
+
+  useEffect(() => {
+    return () => {
+      onQualityStateChange?.(null);
+    };
+  }, [onQualityStateChange]);
+
   const resolveMediaDuration = useCallback(
     (m: HTMLMediaElement): number => {
       if (isLive && m.seekable.length > 0) {
@@ -1059,7 +1090,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         )}
 
         {/* Centered video overlay: 3-button skip/play overlay on touch/mobile, Play button on desktop when paused */}
-        {!audioOnly && !hlsError && (touchOverlayVisible || !playing) && (
+        {!isTvMode && !audioOnly && !hlsError && (touchOverlayVisible || !playing) && (
           <div
             onClick={(e) => {
               e.stopPropagation();
@@ -1180,7 +1211,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       <div
         data-tv-hide
         onClick={(e) => e.stopPropagation()}
-        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-1 max-lg:portrait:pb-2 max-lg:portrait:opacity-100 ${
+        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 ${
           openMenu || !playing || touchOverlayVisible ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
         }`}
       >
@@ -1198,7 +1229,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             draggingRef.current = true;
             seekFromClientX(e.clientX);
           }}
-          className="relative py-2.5 mb-1 cursor-pointer touch-none group/bar"
+          className="relative py-2.5 mb-1 max-lg:portrait:py-1.5 max-lg:portrait:mb-0.5 cursor-pointer touch-none group/bar"
         >
           {/* Floating Thumbnail + Chapter + Timestamp Tooltip */}
           {hoverPct !== null && hoverTimeSec !== null && (

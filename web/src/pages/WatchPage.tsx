@@ -10,7 +10,7 @@ import { loadDggAssets } from '../components/chat/dggAssets';
 import { RumblePlayer } from '../components/player/RumblePlayer';
 import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/player/SeekbarTooltip';
 import { TwitchPlayer } from '../components/player/TwitchPlayer';
-import type { PlayerHandle } from '../components/player/types';
+import type { PlayerHandle, PlayerQualityState } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
 import { ThemeToggle } from '../components/ThemeToggle';
 import {
@@ -67,6 +67,7 @@ export function WatchPage() {
     });
   }, []);
   const [tvPlaybackRate, setTvPlaybackRate] = useState(1);
+  const [tvQualityState, setTvQualityState] = useState<PlayerQualityState | null>(null);
   const userRef = useRef(user);
   userRef.current = user;
   const authLoadingRef = useRef(authLoading);
@@ -1209,6 +1210,7 @@ export function WatchPage() {
                   posterUrl={vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl}
                   onTimeUpdate={handleTimeUpdate}
                   onDuration={handleDuration}
+                  onQualityStateChange={isTvMode ? setTvQualityState : undefined}
                 />
               </Suspense>
             ) : (
@@ -1478,6 +1480,10 @@ export function WatchPage() {
           onSelectPlaybackRate={(rate) => {
             playerRef.current?.setPlaybackRate?.(rate);
             setTvPlaybackRate(rate);
+          }}
+          qualityState={tvQualityState}
+          onSelectQuality={(id) => {
+            playerRef.current?.setQuality?.(id);
           }}
           canSwitchSource={Boolean(vod.source === 'youtube' && vod.linkedKick)}
           activeSourceLabel={preferKick ? 'Kick' : 'YouTube'}
