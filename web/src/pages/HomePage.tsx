@@ -1724,6 +1724,30 @@ export function HomePage() {
 
 function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: number; watched: boolean }) {
   const [hovered, setHovered] = useState<'youtube' | 'kick' | null>(null);
+  const [ytThumbBroken, setYtThumbBroken] = useState(false);
+
+  useEffect(() => {
+    setYtThumbBroken(false);
+  }, [vod.id, vod.thumbnailUrl]);
+
+  const preferKickThumbForYt =
+    vod.source === 'youtube' &&
+    Boolean(vod.linkedKick?.thumbnailUrl) &&
+    (ytThumbBroken || (!vod.fromYoutubeRss && !vod.isLive));
+  const ytThumb = preferKickThumbForYt ? (vod.linkedKick?.thumbnailUrl || vod.thumbnailUrl) : vod.thumbnailUrl;
+  const handleYtImgError = () => {
+    if (vod.linkedKick?.thumbnailUrl && !ytThumbBroken) setYtThumbBroken(true);
+  };
+  const handleYtImgLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    if (
+      vod.linkedKick?.thumbnailUrl &&
+      !ytThumbBroken &&
+      e.currentTarget.naturalWidth === 120 &&
+      e.currentTarget.naturalHeight === 90
+    ) {
+      setYtThumbBroken(true);
+    }
+  };
   const [topLayer, setTopLayer] = useState<'youtube' | 'kick'>('kick');
   const hoveredRef = useRef<'youtube' | 'kick' | null>(null);
   const rectRef = useRef<DOMRect | null>(null);
@@ -1894,14 +1918,16 @@ function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: nu
         }`}
         title="Watch on YouTube (OmniBased)"
       >
-        {vod.thumbnailUrl ? (
+        {ytThumb ? (
           <img
-            src={vod.thumbnailUrl}
+            src={ytThumb}
             alt={`${vod.title} (YouTube)`}
             className="w-full h-full object-cover"
             loading={imgLoading}
             decoding="async"
             fetchPriority={imgFetchPriority}
+            onError={handleYtImgError}
+            onLoad={handleYtImgLoad}
           />
         ) : (
           <div className="w-full h-full bg-zinc-900" />

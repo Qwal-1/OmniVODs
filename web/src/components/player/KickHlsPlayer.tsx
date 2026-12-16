@@ -20,12 +20,13 @@ import { formatHMS } from '../../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
-import { SeekbarTooltip } from './SeekbarTooltip';
+import { SeekbarTooltip, type StoryboardSegment } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
 
 interface KickHlsProps extends PlayerProps {
   chapters?: Chapter[];
   storyboard?: StoryboardSpec | KickStoryboardSpec;
+  storyboardSegments?: StoryboardSegment[];
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
   posterUrl?: string;
@@ -121,6 +122,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     isLive = false,
     chapters = [],
     storyboard,
+    storyboardSegments,
     thumbnailTemplate,
     thumbnailDurationSec,
     posterUrl,
@@ -1239,6 +1241,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               duration={duration}
               hoverChapter={hoverChapter}
               storyboard={storyboard}
+              storyboardSegments={storyboardSegments}
               thumbnailTemplate={thumbnailTemplate}
               thumbnailDurationSec={thumbnailDurationSec}
             />

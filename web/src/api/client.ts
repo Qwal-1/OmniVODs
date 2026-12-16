@@ -49,6 +49,7 @@ export interface VOD {
   sheetGid?: string;
   sheetRow?: number;
   sheetUrl?: string;
+  fromYoutubeRss?: boolean;
   chapterCount: number;
   chatStartMs?: number;
   startTimeSource: 'manual' | 'kick' | 'sheet' | 'none';

@@ -21,7 +21,7 @@ import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { KickLogo } from '../BrandLogos';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
-import { SeekbarTooltip } from './SeekbarTooltip';
+import { SeekbarTooltip, type StoryboardSegment } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
 
 declare global {
@@ -72,6 +72,7 @@ interface YTPlayerInstance {
 interface YouTubePlayerProps extends PlayerProps {
   chapters?: Chapter[];
   storyboard?: StoryboardSpec | KickStoryboardSpec;
+  storyboardSegments?: StoryboardSegment[];
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
   onSwitchToKick?: () => void;
@@ -184,6 +185,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     isLive = false,
     chapters = [],
     storyboard,
+    storyboardSegments,
     thumbnailTemplate,
     thumbnailDurationSec,
     onSwitchToKick,
@@ -1224,6 +1226,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   duration={duration}
                   hoverChapter={hoverChapter}
                   storyboard={storyboard}
+                  storyboardSegments={storyboardSegments}
                   thumbnailTemplate={thumbnailTemplate}
                   thumbnailDurationSec={thumbnailDurationSec}
                 />

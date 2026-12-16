@@ -1317,7 +1317,11 @@ export function TvHomePage() {
                       vod.durationSec > 0 && vod.watchedSec > 0
                         ? Math.min(100, (vod.watchedSec / vod.durationSec) * 100)
                         : 0;
-                    const thumb = vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl;
+                    const fallbackThumb = vod.linkedKick?.thumbnailUrl;
+                    const thumb =
+                      vod.source === 'youtube' && !vod.fromYoutubeRss && !vod.isLive && fallbackThumb
+                        ? fallbackThumb
+                        : vod.thumbnailUrl || fallbackThumb;
 
                     return (
                       <button
@@ -1343,6 +1347,21 @@ export function TvHomePage() {
                               loading="lazy"
                               decoding="async"
                               className="w-full h-full object-cover"
+                              onError={(e) => {
+                                if (fallbackThumb && e.currentTarget.src !== fallbackThumb) {
+                                  e.currentTarget.src = fallbackThumb;
+                                }
+                              }}
+                              onLoad={(e) => {
+                                if (
+                                  fallbackThumb &&
+                                  e.currentTarget.src !== fallbackThumb &&
+                                  e.currentTarget.naturalWidth === 120 &&
+                                  e.currentTarget.naturalHeight === 90
+                                ) {
+                                  e.currentTarget.src = fallbackThumb;
+                                }
+                              }}
                             />
                           )}
                           {/* Top-left source / LIVE badge */}

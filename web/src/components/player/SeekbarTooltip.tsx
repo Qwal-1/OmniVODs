@@ -53,12 +53,20 @@ export function resolveKickSpriteUrl(template: string, sheetIndex: number): stri
   return template.replace('{index}', String(sheetIndex));
 }
 
+export interface StoryboardSegment {
+  startSec: number;
+  durationSec: number;
+  storyboard?: KickStoryboardSpec;
+  thumbnailTemplate?: string;
+}
+
 interface SeekbarTooltipProps {
   hoverPct: number;
   hoverTimeSec: number;
   duration: number;
   hoverChapter: Chapter | null;
   storyboard?: StoryboardSpec | KickStoryboardSpec;
+  storyboardSegments?: StoryboardSegment[];
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
 }
@@ -69,13 +77,34 @@ export function SeekbarTooltip({
   duration,
   hoverChapter,
   storyboard,
+  storyboardSegments,
   thumbnailTemplate,
   thumbnailDurationSec,
 }: SeekbarTooltipProps) {
   const [, setTick] = useState(0);
 
-  const effectiveDuration =
+  let activeStoryboard = storyboard;
+  let activeTemplate = thumbnailTemplate;
+  let activeTimeSec = hoverTimeSec;
+  let effectiveDuration =
     thumbnailDurationSec && thumbnailDurationSec > 0 ? thumbnailDurationSec : duration;
+
+  if (!activeStoryboard && storyboardSegments && storyboardSegments.length > 0) {
+    let seg = storyboardSegments[0];
+    for (let i = 1; i < storyboardSegments.length; i++) {
+      if (hoverTimeSec >= storyboardSegments[i].startSec) {
+        seg = storyboardSegments[i];
+      } else {
+        break;
+      }
+    }
+    activeStoryboard = seg.storyboard;
+    activeTemplate = seg.thumbnailTemplate;
+    activeTimeSec = Math.max(0, hoverTimeSec - seg.startSec);
+    if (seg.durationSec > 0) {
+      effectiveDuration = seg.durationSec;
+    }
+  }
 
   let sprite: {
     url: string;
@@ -87,37 +116,38 @@ export function SeekbarTooltip({
     status: SheetStatus;
   } | null = null;
 
-  if (storyboard && storyboard.cols > 0 && storyboard.rows > 0 && storyboard.intervalSec > 0) {
-    const tilesPerSheet = storyboard.cols * storyboard.rows;
-    const frame = hoverTimeSec / storyboard.intervalSec;
-    const kick = 'sheets' in storyboard;
-    const maxFrame = !kick && !storyboard.urlTemplate.includes('{index}')
-      ? Math.min(storyboard.count || tilesPerSheet, tilesPerSheet) - 1
-      : (storyboard.count > 0 ? storyboard.count - 1 : Number.POSITIVE_INFINITY);
+  if (activeStoryboard && activeStoryboard.cols > 0 && activeStoryboard.rows > 0 && activeStoryboard.intervalSec > 0) {
+    const sb = activeStoryboard;
+    const tilesPerSheet = sb.cols * sb.rows;
+    const frame = activeTimeSec / sb.intervalSec;
+    const kick = 'sheets' in sb;
+    const maxFrame = !kick && !sb.urlTemplate.includes('{index}')
+      ? Math.min(sb.count || tilesPerSheet, tilesPerSheet) - 1
+      : (sb.count > 0 ? sb.count - 1 : Number.POSITIVE_INFINITY);
     const frameIndex = Math.min(maxFrame, Math.max(0, kick ? Math.round(frame) : Math.floor(frame)));
     const sheetIndex = Math.floor(frameIndex / tilesPerSheet);
     const indexInSheet = frameIndex % tilesPerSheet;
-    const col = indexInSheet % storyboard.cols;
-    const row = Math.floor(indexInSheet / storyboard.cols);
-    const url = kick ? storyboard.sheets[sheetIndex] : resolveKickSpriteUrl(storyboard.urlTemplate, sheetIndex);
+    const col = indexInSheet % sb.cols;
+    const row = Math.floor(indexInSheet / sb.cols);
+    const url = kick ? sb.sheets[sheetIndex] : resolveKickSpriteUrl(sb.urlTemplate, sheetIndex);
     if (url) {
       const status = getSheetStatus(url) ?? 'loading';
       const tileW = DISPLAY_W;
-      const tileH = storyboard.tileWidth > 0 ? Math.round((DISPLAY_W * storyboard.tileHeight) / storyboard.tileWidth) : KICK_TILE_H;
-      sprite = { url, col, row, tileW, tileH, sheetW: storyboard.cols * tileW, status };
+      const tileH = sb.tileWidth > 0 ? Math.round((DISPLAY_W * sb.tileHeight) / sb.tileWidth) : KICK_TILE_H;
+      sprite = { url, col, row, tileW, tileH, sheetW: sb.cols * tileW, status };
     }
   }
-  if (!sprite && thumbnailTemplate?.includes('{index}')) {
+  if (!sprite && activeTemplate?.includes('{index}')) {
     const maxFrame =
       effectiveDuration > 0
         ? Math.max(0, Math.floor((effectiveDuration - 1) / KICK_INTERVAL_SEC))
         : Number.POSITIVE_INFINITY;
-    const frameIndex = Math.min(maxFrame, Math.max(0, Math.floor(hoverTimeSec / KICK_INTERVAL_SEC)));
+    const frameIndex = Math.min(maxFrame, Math.max(0, Math.floor(activeTimeSec / KICK_INTERVAL_SEC)));
     const sheetIndex = Math.floor(frameIndex / KICK_TILES_PER_SHEET);
     const indexInSheet = frameIndex % KICK_TILES_PER_SHEET;
     const col = indexInSheet % KICK_COLS;
     const row = Math.floor(indexInSheet / KICK_COLS);
-    const url = resolveKickSpriteUrl(thumbnailTemplate, sheetIndex);
+    const url = resolveKickSpriteUrl(activeTemplate, sheetIndex);
     const status = getSheetStatus(url) ?? 'loading';
     sprite = { url, col, row, tileW: DISPLAY_W, tileH: KICK_TILE_H, sheetW: KICK_COLS * DISPLAY_W, status };
   }

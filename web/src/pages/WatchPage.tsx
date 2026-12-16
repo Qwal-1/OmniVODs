@@ -8,7 +8,7 @@ import { ActiveChapterBar, ChapterList, detectIncompleteLwod, findActiveChapterI
 import { ChatReplay, type ChatTimeGap } from '../components/chat/ChatReplay';
 import { loadDggAssets } from '../components/chat/dggAssets';
 import { RumblePlayer } from '../components/player/RumblePlayer';
-import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/player/SeekbarTooltip';
+import { preloadThumbnailSheet, resolveKickSpriteUrl, type StoryboardSegment } from '../components/player/SeekbarTooltip';
 import { TwitchPlayer } from '../components/player/TwitchPlayer';
 import type { PlayerHandle, PlayerQualityState } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
@@ -123,6 +123,7 @@ export function WatchPage() {
   const resizeCleanupRef = useRef<(() => void) | null>(null);
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
   const [kickStoryboard, setKickStoryboard] = useState<KickStoryboardSpec | undefined>(undefined);
+  const [kickStoryboardSegments, setKickStoryboardSegments] = useState<StoryboardSegment[] | undefined>(undefined);
   const [kickThumbDurationSec, setKickThumbDurationSec] = useState<number | undefined>(undefined);
   const [ytStoryboard, setYtStoryboard] = useState<StoryboardSpec | undefined>(undefined);
   const [ytStoryboardFailed, setYtStoryboardFailed] = useState(false);
@@ -805,31 +806,72 @@ export function WatchPage() {
     return gaps.length > 0 ? gaps : undefined;
   }, [kickParts]);
   const needsSeekbarThumbnails = Boolean(
-    kickUUID && !kickUUID.startsWith('hls-') && !kickParts && (useKickPlayer || ytStoryboardFailed)
+    kickUUID && !kickUUID.startsWith('hls-') && (useKickPlayer || ytStoryboardFailed)
   );
 
   useEffect(() => {
     setKickThumbTemplate(undefined);
     setKickStoryboard(undefined);
+    setKickStoryboardSegments(undefined);
     setKickThumbDurationSec(undefined);
     if (!needsSeekbarThumbnails || !kickUUID) return;
 
     let cancelled = false;
-    async function loadKickThumbnails() {
-      const info = await api.getKickPlayback(kickUUID).catch(() => undefined);
-      if (cancelled) return;
+    async function loadSinglePart(uuid: string) {
+      const info = await api.getKickPlayback(uuid).catch(() => undefined);
       if (info?.thumbnailTemplate?.includes('{index}')) {
-        setKickThumbTemplate(info.thumbnailTemplate);
-        setKickThumbDurationSec(info.durationSec || vod?.linkedKick?.durationSec || vod?.durationSec);
-        preloadThumbnailSheet(resolveKickSpriteUrl(info.thumbnailTemplate, 0));
+        return { thumbnailTemplate: info.thumbnailTemplate, durationSec: info.durationSec };
+      }
+      const storyboard = await api.getKickStoryboard(uuid).catch(() => undefined);
+      if (storyboard) {
+        return { storyboard };
+      }
+      return {};
+    }
+
+    async function loadKickThumbnails() {
+      if (kickParts && kickParts.length > 1) {
+        const results = await Promise.all(kickParts.map((p) => loadSinglePart(p.uuid)));
+        if (cancelled) return;
+        let offsetSec = 0;
+        const segments: StoryboardSegment[] = [];
+        for (let i = 0; i < kickParts.length; i++) {
+          const part = kickParts[i];
+          const res = results[i];
+          const segDur = res.durationSec || part.durationSec;
+          segments.push({
+            startSec: offsetSec,
+            durationSec: segDur,
+            storyboard: res.storyboard,
+            thumbnailTemplate: res.thumbnailTemplate,
+          });
+          offsetSec += part.durationSec;
+        }
+        if (segments.some((s) => s.storyboard || s.thumbnailTemplate)) {
+          setKickStoryboardSegments(segments);
+          const first = segments[0];
+          if (first.thumbnailTemplate) {
+            preloadThumbnailSheet(resolveKickSpriteUrl(first.thumbnailTemplate, 0));
+          } else if (first.storyboard?.sheets[0]) {
+            preloadThumbnailSheet(first.storyboard.sheets[0]);
+          }
+        }
         return;
       }
 
-      const storyboard = await api.getKickStoryboard(kickUUID).catch(() => undefined);
-      if (cancelled || !storyboard) return;
-      setKickStoryboard(storyboard);
-      if (storyboard.sheets[0]) {
-        preloadThumbnailSheet(storyboard.sheets[0]);
+      const single = await loadSinglePart(kickUUID);
+      if (cancelled) return;
+      if (single.thumbnailTemplate) {
+        setKickThumbTemplate(single.thumbnailTemplate);
+        setKickThumbDurationSec(single.durationSec || vod?.linkedKick?.durationSec || vod?.durationSec);
+        preloadThumbnailSheet(resolveKickSpriteUrl(single.thumbnailTemplate, 0));
+        return;
+      }
+      if (single.storyboard) {
+        setKickStoryboard(single.storyboard);
+        if (single.storyboard.sheets[0]) {
+          preloadThumbnailSheet(single.storyboard.sheets[0]);
+        }
       }
     }
     void loadKickThumbnails();
@@ -837,7 +879,7 @@ export function WatchPage() {
     return () => {
       cancelled = true;
     };
-  }, [kickUUID, needsSeekbarThumbnails, vod?.linkedKick?.durationSec, vod?.durationSec]);
+  }, [kickUUID, kickParts, needsSeekbarThumbnails, vod?.linkedKick?.durationSec, vod?.durationSec]);
 
   useEffect(() => {
     setYtStoryboard(undefined);
@@ -904,10 +946,16 @@ export function WatchPage() {
     [isCustomVod, vod, vodChapters, effectiveDurationSec]
   );
 
+  const mediaThumbnailUrl = useKickPlayer
+    ? vod?.linkedKick?.thumbnailUrl || vod?.thumbnailUrl
+    : vod?.source === 'youtube' && !vod.fromYoutubeRss && !vod.isLive && vod.linkedKick?.thumbnailUrl
+      ? vod.linkedKick.thumbnailUrl
+      : vod?.thumbnailUrl || vod?.linkedKick?.thumbnailUrl;
+
   useMediaSession({
     title: vod?.title,
     date: vod?.date,
-    thumbnailUrl: vod?.thumbnailUrl || vod?.linkedKick?.thumbnailUrl,
+    thumbnailUrl: mediaThumbnailUrl,
     chapters: vodChapters,
     currentTimeSec: wholeTimeSec,
     activeChapterIdx,
@@ -1220,6 +1268,7 @@ export function WatchPage() {
                 isLive={Boolean(vod.isLive)}
                 chapters={vodChapters}
                 storyboard={ytStoryboard ?? kickStoryboard}
+                storyboardSegments={kickStoryboardSegments}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
                 onSwitchToKick={
@@ -1245,8 +1294,9 @@ export function WatchPage() {
                   chapters={vodChapters}
                   thumbnailTemplate={kickThumbTemplate}
                   thumbnailDurationSec={kickThumbDurationSec}
-                  storyboard={kickParts ? (ytStoryboard ?? kickStoryboard) : kickStoryboard}
-                  posterUrl={vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl}
+                  storyboard={kickStoryboardSegments ? undefined : kickStoryboard}
+                  storyboardSegments={kickStoryboardSegments}
+                  posterUrl={vod.linkedKick?.thumbnailUrl || vod.thumbnailUrl}
                   onTimeUpdate={handleTimeUpdate}
                   onDuration={handleDuration}
                   onQualityStateChange={isTvMode ? setTvQualityState : undefined}
