@@ -1542,15 +1542,6 @@ export function HomePage() {
             <Bug className="w-3 h-3" />
             Report Bug / Feedback
           </a>
-          <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">·</span>
-          <button
-            type="button"
-            onClick={openTvAppModal}
-            className="inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
-          >
-            <Tv className="w-3 h-3" />
-            Android TV App
-          </button>
           {siteContact && (
             <>
               <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">·</span>
