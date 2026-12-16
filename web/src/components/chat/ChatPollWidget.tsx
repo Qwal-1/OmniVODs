@@ -190,15 +190,15 @@ export const ChatPollWidget = memo(function ChatPollWidget({
               }`}
             >
               {/* .opt-info */}
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="rounded-[3px] px-0.5 text-[11px] max-lg:text-[10.5px] font-bold leading-none shrink-0">
+              <div className="flex items-start gap-1.5 min-w-0">
+                <span className="rounded-[3px] px-0.5 text-[11px] max-lg:text-[10.5px] font-bold leading-snug shrink-0">
                   {idx + 1}
                 </span>
                 <span
-                  className={`flex-1 min-w-0 font-medium leading-snug ${
+                  className={`flex-1 min-w-0 font-medium leading-snug break-words ${
                     isDense
-                      ? 'text-[11.5px] max-lg:text-[11px] truncate'
-                      : 'text-[12px] max-lg:text-[11.5px] break-words line-clamp-1'
+                      ? 'text-[11.5px] max-lg:text-[11px]'
+                      : 'text-[12px] max-lg:text-[11.5px]'
                   }`}
                 >
                   <MessageText
@@ -210,7 +210,7 @@ export const ChatPollWidget = memo(function ChatPollWidget({
                   />
                 </span>
                 <span
-                  className={`font-medium tabular-nums whitespace-nowrap shrink-0 ${
+                  className={`font-medium leading-snug tabular-nums whitespace-nowrap shrink-0 ${
                     isDense ? 'text-[11px] max-lg:text-[10.5px]' : 'text-[11.5px] max-lg:text-[11px]'
                   }`}
                 >
