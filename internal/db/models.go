@@ -22,6 +22,7 @@ type VOD struct {
 	SheetStartMs    *int64     `json:"sheetStartMs,omitempty"`
 	KickStartMs     *int64     `json:"kickStartMs,omitempty"`
 	KickVODID       string     `json:"kickVodId,omitempty"`
+	KickVODIDs      []string   `json:"kickVodIds,omitempty"`
 	ManualStartMs   *int64     `json:"manualStartMs,omitempty"`
 	ManualOffsetSec int        `json:"manualOffsetSec"`
 	WatchedSec      int        `json:"watchedSec"`
@@ -103,16 +104,24 @@ type Chapter struct {
 	Position    int    `json:"position"`
 }
 
+type KickPart struct {
+	UUID        string `json:"uuid"`
+	StartMs     int64  `json:"startMs"`
+	DurationSec int    `json:"durationSec"`
+	IsLive      bool   `json:"isLive,omitempty"`
+}
+
 type KickVOD struct {
-	UUID         string    `json:"uuid"`
-	Slug         string    `json:"slug"`
-	Title        string    `json:"title"`
-	StartMs      int64     `json:"startMs"`
-	DurationSec  int       `json:"durationSec"`
-	ThumbnailURL string    `json:"thumbnailUrl"`
-	SourceURL    string    `json:"sourceUrl,omitempty"`
-	IsLive       bool      `json:"isLive,omitempty"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	UUID         string     `json:"uuid"`
+	Slug         string     `json:"slug"`
+	Title        string     `json:"title"`
+	StartMs      int64      `json:"startMs"`
+	DurationSec  int        `json:"durationSec"`
+	ThumbnailURL string     `json:"thumbnailUrl"`
+	SourceURL    string     `json:"sourceUrl,omitempty"`
+	IsLive       bool       `json:"isLive,omitempty"`
+	Parts        []KickPart `json:"parts,omitempty"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
 type ChatCursor struct {

@@ -14,7 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { Chapter, KickStoryboardSpec } from '../../api/client';
+import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { useTvMode } from '../../context/TvModeContext';
 import { formatHMS } from '../../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
@@ -25,7 +25,7 @@ import type { PlayerHandle, PlayerProps } from './types';
 
 interface KickHlsProps extends PlayerProps {
   chapters?: Chapter[];
-  storyboard?: KickStoryboardSpec;
+  storyboard?: StoryboardSpec | KickStoryboardSpec;
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
   posterUrl?: string;

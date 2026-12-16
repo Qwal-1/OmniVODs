@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
-import { AlertTriangle, ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { AlertTriangle, ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, FastForward, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
 import { api, type ChatMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useTvMode } from '../../context/TvModeContext';
@@ -96,6 +96,24 @@ function mergeSortedBuffers(existing: BufferedMessage[], incoming: BufferedMessa
   return out;
 }
 
+export interface ChatTimeGap {
+  atVideoSec: number;
+  extraMs: number;
+  gapDurationSec: number;
+  partIndex: number;
+  totalParts: number;
+}
+
+function formatSkipDuration(sec: number): string {
+  const s = Math.max(1, Math.round(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  if (m > 0) return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
+  return `${rem}s`;
+}
+
 interface ChatReplayProps {
   vodId: string;
   vodDate?: string;
@@ -104,6 +122,7 @@ interface ChatReplayProps {
   manualOffsetSec: number;
   hasPersonalSync?: boolean;
   currentTimeSec: number;
+  timeGaps?: ChatTimeGap[];
   isPlaying?: boolean;
   isAdmin?: boolean;
   settingsOpen?: boolean;
@@ -130,6 +149,7 @@ export function ChatReplay({
   manualOffsetSec,
   hasPersonalSync = false,
   currentTimeSec,
+  timeGaps,
   isPlaying = false,
   settingsOpen,
   onSettingsOpenChange,
@@ -396,8 +416,20 @@ export function ChatReplay({
   // Positive delay shifts chat later (subtracts from effective chatStartMs).
   const effectiveStartMs =
     chatStartMs !== undefined ? chatStartMs - (totalOffset - manualOffsetSec) * 1000 : undefined;
+  let gapShiftMs = 0;
+  if (timeGaps && timeGaps.length > 0) {
+    for (let i = 0; i < timeGaps.length; i++) {
+      if (currentTimeSec >= timeGaps[i].atVideoSec) {
+        gapShiftMs = timeGaps[i].extraMs;
+      } else {
+        break;
+      }
+    }
+  }
   const playheadMs =
-    effectiveStartMs !== undefined ? effectiveStartMs + Math.floor(currentTimeSec * 1000) : undefined;
+    effectiveStartMs !== undefined
+      ? effectiveStartMs + Math.floor(currentTimeSec * 1000) + gapShiftMs
+      : undefined;
   const olderThanChatRetention = useMemo(
     () => isOutsideChatRetention(vodDate, effectiveStartMs),
     [vodDate, effectiveStartMs]
@@ -706,11 +738,22 @@ export function ChatReplay({
   const handleSeekTimestamp = useCallback(
     (timestampMs: number) => {
       if (onSeekToTime && effectiveStartMs !== undefined) {
-        const sec = Math.max(0, (timestampMs - effectiveStartMs) / 1000);
+        let relMs = timestampMs - effectiveStartMs;
+        if (timeGaps && timeGaps.length > 0) {
+          for (let i = timeGaps.length - 1; i >= 0; i--) {
+            const prevExtra = i > 0 ? timeGaps[i - 1].extraMs : 0;
+            const gapWallStart = timeGaps[i].atVideoSec * 1000 + prevExtra;
+            if (relMs >= gapWallStart) {
+              relMs = Math.max(timeGaps[i].atVideoSec * 1000, relMs - timeGaps[i].extraMs);
+              break;
+            }
+          }
+        }
+        const sec = Math.max(0, relMs / 1000);
         onSeekToTime(sec);
       }
     },
-    [onSeekToTime, effectiveStartMs]
+    [onSeekToTime, effectiveStartMs, timeGaps]
   );
 
   // Binary search up to activePlayheadMs; only recompute visibleItems when endIdx or filters actually change
@@ -737,16 +780,53 @@ export function ChatReplay({
 
   const effectiveMaxLines = isTvMode ? Math.min(maxLines, 45) : maxLines;
 
+  const resolvedGapWindows = useMemo(() => {
+    if (effectiveStartMs === undefined || !timeGaps || timeGaps.length === 0) return [];
+    return timeGaps.map((g, i) => {
+      const prevExtra = i > 0 ? timeGaps[i - 1].extraMs : 0;
+      const wallStartMs = effectiveStartMs + g.atVideoSec * 1000 + prevExtra;
+      const wallEndMs = effectiveStartMs + g.atVideoSec * 1000 + g.extraMs;
+      return {
+        ...g,
+        wallStartMs,
+        wallEndMs,
+      };
+    });
+  }, [effectiveStartMs, timeGaps]);
+
   // Slice last effectiveMaxLines rendered items, collapsing consecutive pure-emote combos like DGG chat
   const visibleItems = useMemo<RenderedChatItem[]>(() => {
     if (endIdx < 0) return [];
     const all = sortedMsgsRef.current;
     if (all.length === 0) return [];
 
-    // Take a generous raw slice so combo collapsing still yields up to effectiveMaxLines rendered items
+    // Take a generous raw slice so combo collapsing still yields up to effectiveMaxLines rendered items.
+    // Walk backwards from endIdx skipping offline gap messages so a busy disconnect doesn't push
+    // Part 1 messages out of the raw window.
     const rawWindow = Math.min(all.length, effectiveMaxLines * 2 + 40);
-    const startIdx = Math.max(0, endIdx - rawWindow + 1);
-    const slice = all.slice(startIdx, endIdx + 1);
+    let slice: BufferedMessage[];
+    if (resolvedGapWindows.length > 0) {
+      const picked: BufferedMessage[] = [];
+      for (let idx = endIdx; idx >= 0 && picked.length < rawWindow; idx--) {
+        const m = all[idx];
+        let inGap = false;
+        for (let gi = 0; gi < resolvedGapWindows.length; gi++) {
+          const w = resolvedGapWindows[gi];
+          if (m.timestamp > w.wallStartMs && m.timestamp < w.wallEndMs) {
+            inGap = true;
+            break;
+          }
+        }
+        if (!inGap) {
+          picked.push(m);
+        }
+      }
+      picked.reverse();
+      slice = picked;
+    } else {
+      const startIdx = Math.max(0, endIdx - rawWindow + 1);
+      slice = all.slice(startIdx, endIdx + 1);
+    }
 
     return collapseChatItems(slice, {
       emotes: assets?.emotes,
@@ -769,6 +849,7 @@ export function ChatReplay({
     ignoredUsersList,
     ignoredKeywordsList,
     harshIgnore,
+    resolvedGapWindows,
   ]);
 
   // Re-enable auto-scroll whenever the player jumps to a different timestamp (seekbar drag, chapter jump, etc.)
@@ -1612,32 +1693,89 @@ export function ChatReplay({
           </div>
         ) : (
           <div className="mt-auto space-y-1">
-            {visibleItems.map((item) =>
-              item.kind === 'combo' && item.comboEmote ? (
-                <ChatComboRow
-                  key={item.key}
-                  comboEmote={item.comboEmote}
-                  comboCount={item.comboCount ?? 2}
-                  hasEmote={Boolean(assets?.emotes.has(item.comboEmote))}
-                  hasHighlight={hasHighlight}
-                />
-              ) : (
-                <ChatMessageRow
-                  key={item.key}
-                  msg={item.msg}
-                  assets={assets}
-                  knownNicks={knownNicks}
-                  showTimestamps={showTimestamps}
-                  highlightDestiny={highlightDestiny}
-                  hasHighlight={hasHighlight}
-                  highlightedLower={highlightedLower}
-                  onSeekTimestamp={handleSeekTimestamp}
-                  onAuthorClick={handleAuthorClick}
-                  onMentionClick={handleMentionClick}
-                  onUserContextMenu={handleUserContextMenu}
-                />
-              )
-            )}
+            {(() => {
+              const rendered: ReactNode[] = [];
+              const shownGaps = new Set<number>();
+              const firstTs = visibleItems[0]?.msg.timestamp ?? 0;
+
+              const renderGapNotice = (g: (typeof resolvedGapWindows)[number]) => (
+                <div
+                  key={`gap-${g.partIndex}-${g.atVideoSec}`}
+                  className="my-1.5 px-2.5 py-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200/90 text-[11px] leading-snug flex items-start gap-1.5"
+                >
+                  <FastForward className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="font-semibold">
+                      {g.totalParts > 2
+                        ? `Kick VOD part ${g.partIndex}/${g.totalParts}`
+                        : `Kick VOD is in ${g.totalParts} parts`}
+                      :
+                    </strong>{' '}
+                    {formatSkipDuration(g.gapDurationSec)} was skipped (including messages) to sync up again.
+                  </span>
+                </div>
+              );
+
+              for (let idx = 0; idx < visibleItems.length; idx++) {
+                const item = visibleItems[idx];
+                if (resolvedGapWindows.length > 0) {
+                  for (let gi = 0; gi < resolvedGapWindows.length; gi++) {
+                    if (shownGaps.has(gi)) continue;
+                    const g = resolvedGapWindows[gi];
+                    if (
+                      activePlayheadMs !== undefined &&
+                      activePlayheadMs >= g.wallEndMs &&
+                      item.msg.timestamp >= g.wallEndMs &&
+                      (firstTs <= g.wallStartMs || (idx === 0 && activePlayheadMs - g.wallEndMs <= 120_000))
+                    ) {
+                      shownGaps.add(gi);
+                      rendered.push(renderGapNotice(g));
+                    }
+                  }
+                }
+                rendered.push(
+                  item.kind === 'combo' && item.comboEmote ? (
+                    <ChatComboRow
+                      key={item.key}
+                      comboEmote={item.comboEmote}
+                      comboCount={item.comboCount ?? 2}
+                      hasEmote={Boolean(assets?.emotes.has(item.comboEmote))}
+                      hasHighlight={hasHighlight}
+                    />
+                  ) : (
+                    <ChatMessageRow
+                      key={item.key}
+                      msg={item.msg}
+                      assets={assets}
+                      knownNicks={knownNicks}
+                      showTimestamps={showTimestamps}
+                      highlightDestiny={highlightDestiny}
+                      hasHighlight={hasHighlight}
+                      highlightedLower={highlightedLower}
+                      onSeekTimestamp={handleSeekTimestamp}
+                      onAuthorClick={handleAuthorClick}
+                      onMentionClick={handleMentionClick}
+                      onUserContextMenu={handleUserContextMenu}
+                    />
+                  )
+                );
+              }
+
+              // If playhead just crossed a gap boundary and no Part 2 messages have arrived yet, show the notice at the bottom
+              if (resolvedGapWindows.length > 0 && activePlayheadMs !== undefined) {
+                const lastTs = visibleItems[visibleItems.length - 1]?.msg.timestamp ?? 0;
+                for (let gi = 0; gi < resolvedGapWindows.length; gi++) {
+                  if (shownGaps.has(gi)) continue;
+                  const g = resolvedGapWindows[gi];
+                  if (activePlayheadMs >= g.wallEndMs && lastTs <= g.wallStartMs) {
+                    shownGaps.add(gi);
+                    rendered.push(renderGapNotice(g));
+                  }
+                }
+              }
+
+              return rendered;
+            })()}
           </div>
         )}
 

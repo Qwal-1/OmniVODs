@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -218,12 +219,14 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 						v.DurationSource = db.DurationYouTubeListing
 					}
 				}
-				if match := MatchKickVOD(v, allKick); match != nil {
+				if parts := MatchKickVODParts(v, allKick); len(parts) > 0 {
+					match := parts[0]
 					startMs := match.StartMs
 					v.KickStartMs = &startMs
 					v.KickVODID = match.UUID
-					if v.DurationSec == 0 && match.DurationSec > 0 {
-						v.DurationSec = match.DurationSec
+					v.KickVODIDs = kickPartUUIDs(parts)
+					if totalDur := kickPartsDuration(parts); v.DurationSec == 0 && totalDur > 0 {
+						v.DurationSec = totalDur
 					}
 					if isPlaceholderTitle(v.Title) && match.Title != "" {
 						v.Title = match.Title
@@ -261,10 +264,12 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 				SheetStartMs:   liveInfo.StartMs,
 				FromYouTubeRSS: false,
 			}
-			if match := MatchKickVOD(v, allKick); match != nil {
+			if parts := MatchKickVODParts(v, allKick); len(parts) > 0 {
+				match := parts[0]
 				startMs := match.StartMs
 				v.KickStartMs = &startMs
 				v.KickVODID = match.UUID
+				v.KickVODIDs = kickPartUUIDs(parts)
 				if isPlaceholderTitle(v.Title) && match.Title != "" {
 					v.Title = match.Title
 				}
@@ -339,9 +344,12 @@ func (s *Syncer) RunTarget(ctx context.Context, target string) (SyncStats, error
 		ytItems, _, err := s.store.ListVODs(ctx, db.ListVODsParams{Source: "youtube", Limit: 100})
 		if err == nil {
 			for _, it := range ytItems {
-				if match := MatchKickVOD(it.VOD, allKick); match != nil {
-					if err := s.store.UpdateVODKickMatch(ctx, it.ID, match.UUID, match.StartMs, match.Title); err == nil {
+				if parts := MatchKickVODParts(it.VOD, allKick); len(parts) > 0 {
+					match := parts[0]
+					partIDs := kickPartUUIDs(parts)
+					if err := s.store.UpdateVODKickMatch(ctx, it.ID, match.UUID, partIDs, match.StartMs, match.Title); err == nil {
 						it.VOD.KickVODID = match.UUID
+						it.VOD.KickVODIDs = partIDs
 						startMs := match.StartMs
 						it.VOD.KickStartMs = &startMs
 						stats.Matched++
@@ -483,13 +491,15 @@ func (s *Syncer) upsertSheetVODWithCache(ctx context.Context, item sheets.Parsed
 func (s *Syncer) upsertSheetVODWithOptions(ctx context.Context, item sheets.ParsedVOD, allKick []db.KickVOD, availCache map[string]bool, kickMirrorsKnown bool) (string, bool, error) {
 	matched := false
 	var kickMatch *db.KickVOD
-	if match := MatchKickVOD(item.VOD, allKick); match != nil {
-		kickMatch = match
+	if parts := MatchKickVODParts(item.VOD, allKick); len(parts) > 0 {
+		match := parts[0]
+		kickMatch = &match
 		startMs := match.StartMs
 		item.VOD.KickStartMs = &startMs
 		item.VOD.KickVODID = match.UUID
-		if match.DurationSec > item.VOD.DurationSec {
-			item.VOD.DurationSec = match.DurationSec
+		item.VOD.KickVODIDs = kickPartUUIDs(parts)
+		if totalDur := kickPartsDuration(parts); totalDur > item.VOD.DurationSec {
+			item.VOD.DurationSec = totalDur
 		}
 		matched = true
 	}
@@ -776,9 +786,14 @@ func (s *Syncer) handoverToOmniBased(ctx context.Context, omniVOD db.VOD, allKic
 		// Re-verify candidate's Kick match against current Kick list so a stale match
 		// (e.g. two streams on the same day with different durations) is corrected instead of wrongly merged.
 		if len(allKick) > 0 {
-			if cMatch := MatchKickVOD(c, allKick); cMatch != nil && cMatch.UUID != c.KickVODID {
-				_ = s.store.UpdateVODKickMatch(ctx, c.ID, cMatch.UUID, cMatch.StartMs, cMatch.Title)
-				c.KickVODID = cMatch.UUID
+			if cParts := MatchKickVODParts(c, allKick); len(cParts) > 0 {
+				cMatch := cParts[0]
+				cPartIDs := kickPartUUIDs(cParts)
+				if cMatch.UUID != c.KickVODID || !equalStringSlices(cPartIDs, c.KickVODIDs) {
+					_ = s.store.UpdateVODKickMatch(ctx, c.ID, cMatch.UUID, cPartIDs, cMatch.StartMs, cMatch.Title)
+					c.KickVODID = cMatch.UUID
+					c.KickVODIDs = cPartIDs
+				}
 			}
 		}
 
@@ -902,6 +917,195 @@ func MatchKickVOD(yt db.VOD, candidates []db.KickVOD) *db.KickVOD {
 		return nil
 	}
 	return best
+}
+
+const (
+	maxKickStitchParts     = 6
+	maxKickStitchGapMs     = 15 * 60 * 1000
+	maxKickStitchOverlapMs = 60 * 1000
+)
+
+// MatchKickVODParts returns an ordered slice of Kick VOD parts that together mirror yt.
+// For normal 1:1 streams it returns a single-element slice matching MatchKickVOD.
+// When Kick splits a broadcast across a brief disconnect while YouTube keeps one continuous VOD,
+// it chains contiguous Kick recordings whose combined duration matches yt.DurationSec.
+func MatchKickVODParts(yt db.VOD, candidates []db.KickVOD) []db.KickVOD {
+	anchor := MatchKickVOD(yt, candidates)
+	if anchor == nil {
+		return nil
+	}
+	single := []db.KickVOD{*anchor}
+	if yt.DurationSec <= 0 || anchor.DurationSec <= 0 || anchor.DurationSec >= yt.DurationSec-120 {
+		return single
+	}
+
+	sorted := make([]db.KickVOD, len(candidates))
+	copy(sorted, candidates)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].StartMs != sorted[j].StartMs {
+			return sorted[i].StartMs < sorted[j].StartMs
+		}
+		return sorted[i].UUID < sorted[j].UUID
+	})
+
+	ytNorm := ""
+	if !isPlaceholderTitle(yt.Title) {
+		ytNorm = normalizeTitle(yt.Title)
+	}
+	anchorNorm := ""
+	if !isPlaceholderTitle(anchor.Title) {
+		anchorNorm = normalizeTitle(anchor.Title)
+	}
+
+	titleCompatible := func(cand db.KickVOD) bool {
+		candNorm := ""
+		if !isPlaceholderTitle(cand.Title) {
+			candNorm = normalizeTitle(cand.Title)
+		}
+		if candNorm == "" || (anchorNorm == "" && ytNorm == "") {
+			return true
+		}
+		if anchorNorm != "" && titleSimilarity(anchorNorm, candNorm) >= 0.65 {
+			return true
+		}
+		if ytNorm != "" && titleSimilarity(ytNorm, candNorm) >= 0.65 {
+			return true
+		}
+		return false
+	}
+
+	used := map[string]bool{anchor.UUID: true}
+	chain := []db.KickVOD{*anchor}
+	totalDur := anchor.DurationSec
+
+	// 1) Extend backwards if anchor was actually a later segment (e.g. longer Part 2).
+	for len(chain) < maxKickStitchParts && totalDur < yt.DurationSec-120 {
+		head := chain[0]
+		var bestPrev *db.KickVOD
+		bestGap := int64(math.MaxInt64)
+		for i := range sorted {
+			cand := &sorted[i]
+			if used[cand.UUID] || cand.DurationSec <= 0 {
+				continue
+			}
+			candEndMs := cand.StartMs + int64(cand.DurationSec)*1000
+			gapMs := head.StartMs - candEndMs
+			if gapMs < -maxKickStitchOverlapMs || gapMs > maxKickStitchGapMs {
+				continue
+			}
+			if !titleCompatible(*cand) {
+				continue
+			}
+			if totalDur+cand.DurationSec > yt.DurationSec+300 {
+				continue
+			}
+			absGap := gapMs
+			if absGap < 0 {
+				absGap = -absGap
+			}
+			if absGap < bestGap {
+				bestGap = absGap
+				bestPrev = cand
+			}
+		}
+		if bestPrev == nil {
+			break
+		}
+		used[bestPrev.UUID] = true
+		chain = append([]db.KickVOD{*bestPrev}, chain...)
+		totalDur += bestPrev.DurationSec
+	}
+
+	// 2) Extend forwards across brief disconnects after the tail segment.
+	for len(chain) < maxKickStitchParts && totalDur < yt.DurationSec-120 {
+		tail := chain[len(chain)-1]
+		if tail.DurationSec <= 0 {
+			break
+		}
+		tailEndMs := tail.StartMs + int64(tail.DurationSec)*1000
+		var bestNext *db.KickVOD
+		bestGap := int64(math.MaxInt64)
+		for i := range sorted {
+			cand := &sorted[i]
+			if used[cand.UUID] || (cand.DurationSec <= 0 && !cand.IsLive) {
+				continue
+			}
+			gapMs := cand.StartMs - tailEndMs
+			if gapMs < -maxKickStitchOverlapMs || gapMs > maxKickStitchGapMs {
+				continue
+			}
+			if !titleCompatible(*cand) {
+				continue
+			}
+			if !cand.IsLive && totalDur+cand.DurationSec > yt.DurationSec+300 {
+				continue
+			}
+			absGap := gapMs
+			if absGap < 0 {
+				absGap = -absGap
+			}
+			if absGap < bestGap {
+				bestGap = absGap
+				bestNext = cand
+			}
+		}
+		if bestNext == nil {
+			break
+		}
+		used[bestNext.UUID] = true
+		chain = append(chain, *bestNext)
+		totalDur += bestNext.DurationSec
+		if bestNext.IsLive {
+			break
+		}
+	}
+
+	if len(chain) <= 1 {
+		return single
+	}
+
+	lastIsLive := chain[len(chain)-1].IsLive
+	if lastIsLive {
+		return chain
+	}
+	diffSingle := math.Abs(float64(yt.DurationSec - anchor.DurationSec))
+	diffChain := math.Abs(float64(yt.DurationSec - totalDur))
+	ratio := float64(totalDur) / float64(yt.DurationSec)
+	if diffChain < diffSingle && (ratio >= 0.85 || diffChain <= 300) {
+		return chain
+	}
+	return single
+}
+
+func kickPartUUIDs(parts []db.KickVOD) []string {
+	if len(parts) <= 1 {
+		return nil
+	}
+	out := make([]string, len(parts))
+	for i, p := range parts {
+		out[i] = p.UUID
+	}
+	return out
+}
+
+func kickPartsDuration(parts []db.KickVOD) int {
+	total := 0
+	for _, p := range parts {
+		total += p.DurationSec
+	}
+	return total
+}
+
+func equalStringSlices(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func isPlaceholderTitle(s string) bool {

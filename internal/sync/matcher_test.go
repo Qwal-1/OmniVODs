@@ -209,12 +209,13 @@ func (m *syncMemStore) ExpireKickVOD(ctx context.Context, uuid string) (int64, i
 	}
 	return unlinked, deleted, nil
 }
-func (m *syncMemStore) UpdateVODKickMatch(ctx context.Context, vodID, kickUUID string, kickStartMs int64, kickTitle string) error {
+func (m *syncMemStore) UpdateVODKickMatch(ctx context.Context, vodID, kickUUID string, kickPartUUIDs []string, kickStartMs int64, kickTitle string) error {
 	v, ok := m.vods[vodID]
 	if !ok {
 		return nil
 	}
 	v.KickVODID = kickUUID
+	v.KickVODIDs = kickPartUUIDs
 	v.KickStartMs = &kickStartMs
 	if kickTitle != "" && (!v.FromYouTubeRSS || isPlaceholderTitle(v.Title)) {
 		v.Title = kickTitle
@@ -762,5 +763,82 @@ func TestPruneExpiredKickVODs(t *testing.T) {
 	}
 	if _, exists := store.vods["kick:recent-grace"]; !exists {
 		t.Errorf("expected kick:recent-grace to be preserved within grace window")
+	}
+}
+
+func TestMatchKickVODParts_SplitKickSingleYouTube(t *testing.T) {
+	// Reproduces the 2026-12-15/16 production stream:
+	// YouTube VOD runs 32,972s, while Kick split into Part 1 (24,212s) + 78s gap + Part 2 (8,759s).
+	sheetStart := int64(1797366960000) // 2026-12-15T20:36:00Z
+	yt := db.VOD{
+		ID:           "yt:FJ5kyWhuwaU",
+		Source:       "youtube",
+		ExternalID:   "FJ5kyWhuwaU",
+		Title:        "debating Ryan Mullally at 6:30 PM ET",
+		Date:         "2026-12-15",
+		DurationSec:  32972,
+		SheetStartMs: &sheetStart,
+	}
+
+	kicks := []db.KickVOD{
+		{
+			UUID:        "01a27cde-09c0-721f-b1e6-8551719506ee",
+			Title:       "debating Ryan Mullally at 6:30 PM ET",
+			StartMs:     1797391256000, // 2026-12-16T03:20:56Z (78s after part 1 ended)
+			DurationSec: 8759,
+		},
+		{
+			UUID:        "01a27b6b-66f0-7ab5-abe8-9b3ec06c2934",
+			Title:       "debating Ryan Mullally at 6:30 PM ET",
+			StartMs:     1797366966000, // 2026-12-15T20:36:06Z
+			DurationSec: 24212,
+		},
+		{
+			UUID:        "01a275c0-f288-724d-a7ab-f66e86f4d1f5",
+			Title:       "streamin' and memein' and dreamin'",
+			StartMs:     1797280000000,
+			DurationSec: 35672,
+		},
+	}
+
+	parts := MatchKickVODParts(yt, kicks)
+	if len(parts) != 2 {
+		t.Fatalf("expected 2 stitched Kick parts, got %d: %+v", len(parts), parts)
+	}
+	if parts[0].UUID != "01a27b6b-66f0-7ab5-abe8-9b3ec06c2934" || parts[1].UUID != "01a27cde-09c0-721f-b1e6-8551719506ee" {
+		t.Fatalf("unexpected part order: %s, %s", parts[0].UUID, parts[1].UUID)
+	}
+
+	// Verify backwards extension too when Part 1 is shorter than Part 2.
+	shortPart1 := db.KickVOD{
+		UUID:        "part-1-short",
+		Title:       "Long stream",
+		StartMs:     1797366966000,
+		DurationSec: 3600,
+	}
+	longPart2 := db.KickVOD{
+		UUID:        "part-2-long",
+		Title:       "Long stream",
+		StartMs:     1797366966000 + 3600*1000 + 45*1000,
+		DurationSec: 18000,
+	}
+	yt2 := db.VOD{
+		ID:          "yt:ReverseOrder",
+		Source:      "youtube",
+		Title:       "Long stream",
+		Date:        "2026-12-15",
+		DurationSec: 21600,
+	}
+	parts2 := MatchKickVODParts(yt2, []db.KickVOD{longPart2, shortPart1})
+	if len(parts2) != 2 || parts2[0].UUID != "part-1-short" || parts2[1].UUID != "part-2-long" {
+		t.Fatalf("expected [part-1-short, part-2-long], got %+v", parts2)
+	}
+
+	// Separate streams (gap > 15m) must NOT be stitched.
+	farPart2 := longPart2
+	farPart2.StartMs = shortPart1.StartMs + int64(shortPart1.DurationSec)*1000 + 30*60*1000
+	parts3 := MatchKickVODParts(yt2, []db.KickVOD{farPart2, shortPart1})
+	if len(parts3) != 1 {
+		t.Fatalf("expected 1 part when gap exceeds 15m, got %d", len(parts3))
 	}
 }

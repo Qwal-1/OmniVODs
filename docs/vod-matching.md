@@ -35,6 +35,14 @@ Kick requires the channel to be live and the recording's reported duration to be
 
 In the last cell only, multiply the score by 0.75 when the YouTube runtime is zero and the Kick recording lasts 1–599 seconds. This makes a brief crash recording less likely to win against a full broadcast. There is no universal duration-mismatch veto in this matcher. When nothing qualifies, a new row can remain standalone. An ordinary upsert with an empty incoming Kick UUID preserves an existing link. [Matcher and sync targets](../internal/sync/syncer.go)
 
+### Split Kick recordings matched to one YouTube VOD
+
+When Kick splits a stream across a brief disconnect while YouTube keeps a single continuous VOD (for example, the Dec 15–16, 2026 stream where YouTube ran 32,972s and Kick produced a 24,212s Part 1 followed 77s later by an 8,759s Part 2), `MatchKickVODParts` extends the primary `MatchKickVOD` anchor backwards and forwards across contiguous cached Kick recordings:
+
+- Each adjacent part must start within `-60s` to `+15 min` of the previous part's end, have a compatible title (`S >= 0.65` or placeholder), and keep the combined duration within `yt.DurationSec + 300s` (or be currently live).
+- A multi-part chain (up to 6 parts) is stored in `vods.kick_vod_ids` (with `vods.kick_vod_id` remaining Part 1) only when the combined duration is closer to `yt.DurationSec` than the single anchor and covers at least 85% of it (or is within 300s), or when the final part is live.
+- All linked Kick UUIDs are hidden as standalone rows in the all-sources library view, resolve to the canonical YouTube row on `kick:<uuid>` lookup, and stream as one continuous HLS playlist via `/api/kick/stitch/manifest.m3u8` using `#EXT-X-DISCONTINUITY`. Disconnect gaps between parts are passed to `ChatReplay` so chat stays aligned in later parts on both YouTube and Kick.
+
 ## Which runtime wins
 
 | Database duration_source | Evidence | Write behavior |

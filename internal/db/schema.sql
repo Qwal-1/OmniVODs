@@ -26,8 +26,10 @@ ALTER TABLE vods ADD COLUMN IF NOT EXISTS sheet_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE vods ADD COLUMN IF NOT EXISTS sheet_gid TEXT NOT NULL DEFAULT '';
 ALTER TABLE vods ADD COLUMN IF NOT EXISTS sheet_row INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE vods ADD COLUMN IF NOT EXISTS from_youtube_rss BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE vods ADD COLUMN IF NOT EXISTS kick_vod_ids TEXT[] NOT NULL DEFAULT '{}';
 
 CREATE INDEX IF NOT EXISTS idx_vods_kick_vod_id ON vods(kick_vod_id) WHERE kick_vod_id <> '';
+CREATE INDEX IF NOT EXISTS idx_vods_kick_vod_ids ON vods USING GIN (kick_vod_ids) WHERE cardinality(kick_vod_ids) > 0;
 CREATE INDEX IF NOT EXISTS idx_vods_source_date ON vods(source, date DESC);
 
 CREATE TABLE IF NOT EXISTS chapters (

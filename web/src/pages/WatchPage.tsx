@@ -5,7 +5,7 @@ import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type V
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
 import { ActiveChapterBar, ChapterList, detectIncompleteLwod, findActiveChapterIndex } from '../components/chapters/ChapterPanel';
-import { ChatReplay } from '../components/chat/ChatReplay';
+import { ChatReplay, type ChatTimeGap } from '../components/chat/ChatReplay';
 import { loadDggAssets } from '../components/chat/dggAssets';
 import { RumblePlayer } from '../components/player/RumblePlayer';
 import { preloadThumbnailSheet, resolveKickSpriteUrl } from '../components/player/SeekbarTooltip';
@@ -178,7 +178,9 @@ export function WatchPage() {
       const sameCanonical =
         existing.id === apiVodId ||
         (apiVodId.startsWith('kick:') &&
-          (existing.kickVodId === apiVodId.slice(5) || existing.linkedKick?.uuid === apiVodId.slice(5)));
+          (existing.kickVodId === apiVodId.slice(5) ||
+            existing.linkedKick?.uuid === apiVodId.slice(5) ||
+            Boolean(existing.kickVodIds?.includes(apiVodId.slice(5)))));
       if (sameCanonical && !authChanged) {
         if (timeParamChanged && hasExplicitTime) {
           playerRef.current?.seekTo(querySec);
@@ -222,7 +224,17 @@ export function WatchPage() {
         !detail.completed &&
         detail.watchedSec > 5 &&
         (detail.durationSec <= 0 || detail.watchedSec < detail.durationSec - 30);
-      const resumeAt = canResume ? detail.watchedSec : querySec;
+      let partOffsetSec = 0;
+      if (apiVodId?.startsWith('kick:') && detail.linkedKick?.parts && detail.linkedKick.parts.length > 1) {
+        const reqUuid = apiVodId.slice(5);
+        const idx = detail.linkedKick.parts.findIndex((p) => p.uuid === reqUuid);
+        if (idx > 0) {
+          for (let i = 0; i < idx; i++) {
+            partOffsetSec += detail.linkedKick.parts[i].durationSec;
+          }
+        }
+      }
+      const resumeAt = canResume ? detail.watchedSec : partOffsetSec + querySec;
       setStartSec(resumeAt);
       setCurrentTimeSec(resumeAt);
       latestSecRef.current = resumeAt;
@@ -762,11 +774,38 @@ export function WatchPage() {
       ? vod.playbackUrl
       : vod.linkedKick?.sourceUrl
     : undefined;
+  const kickParts = vod?.linkedKick?.parts && vod.linkedKick.parts.length > 1 ? vod.linkedKick.parts : null;
   const kickPlaybackUrl =
-    staticKickUrl ||
-    (useKickPlayer && kickUUID ? `/api/kick/${encodeURIComponent(kickUUID)}/manifest.m3u8` : undefined);
+    kickParts
+      ? `/api/kick/stitch/manifest.m3u8?uuids=${kickParts.map((p) => encodeURIComponent(p.uuid)).join(',')}`
+      : staticKickUrl ||
+        (useKickPlayer && kickUUID ? `/api/kick/${encodeURIComponent(kickUUID)}/manifest.m3u8` : undefined);
+  const chatTimeGaps = useMemo<ChatTimeGap[] | undefined>(() => {
+    if (!kickParts || kickParts.length < 2) return undefined;
+    const baseStartMs = kickParts[0].startMs;
+    let cumVideoSec = 0;
+    let prevExtraMs = 0;
+    const gaps: ChatTimeGap[] = [];
+    for (let i = 1; i < kickParts.length; i++) {
+      cumVideoSec += kickParts[i - 1].durationSec;
+      const expectedWallMs = baseStartMs + cumVideoSec * 1000;
+      const extraMs = kickParts[i].startMs - expectedWallMs;
+      const thisGapMs = extraMs - prevExtraMs;
+      if (thisGapMs > 5000) {
+        gaps.push({
+          atVideoSec: cumVideoSec,
+          extraMs,
+          gapDurationSec: Math.round(thisGapMs / 1000),
+          partIndex: i + 1,
+          totalParts: kickParts.length,
+        });
+        prevExtraMs = extraMs;
+      }
+    }
+    return gaps.length > 0 ? gaps : undefined;
+  }, [kickParts]);
   const needsSeekbarThumbnails = Boolean(
-    kickUUID && !kickUUID.startsWith('hls-') && (useKickPlayer || ytStoryboardFailed)
+    kickUUID && !kickUUID.startsWith('hls-') && !kickParts && (useKickPlayer || ytStoryboardFailed)
   );
 
   useEffect(() => {
@@ -1206,7 +1245,7 @@ export function WatchPage() {
                   chapters={vodChapters}
                   thumbnailTemplate={kickThumbTemplate}
                   thumbnailDurationSec={kickThumbDurationSec}
-                  storyboard={kickStoryboard}
+                  storyboard={kickParts ? (ytStoryboard ?? kickStoryboard) : kickStoryboard}
                   posterUrl={vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl}
                   onTimeUpdate={handleTimeUpdate}
                   onDuration={handleDuration}
@@ -1419,6 +1458,7 @@ export function WatchPage() {
                 manualOffsetSec={vod.manualOffsetSec}
                 hasPersonalSync={Boolean(vod.hasPersonalSync)}
                 currentTimeSec={currentTimeSec}
+                timeGaps={chatTimeGaps}
                 isPlaying={isPlaying}
                 isAdmin={Boolean(user?.isAdmin) && !isCustomVod}
                 settingsOpen={chatSettingsOpen}

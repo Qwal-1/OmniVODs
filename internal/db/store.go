@@ -32,7 +32,7 @@ type Store interface {
 	ListKickVODs(ctx context.Context) ([]KickVOD, error)
 	GetKickVOD(ctx context.Context, uuid string) (*KickVOD, error)
 	ExpireKickVOD(ctx context.Context, uuid string) (unlinked int64, deletedStandalone int64, err error)
-	UpdateVODKickMatch(ctx context.Context, vodID string, kickUUID string, kickStartMs int64, kickTitle string) error
+	UpdateVODKickMatch(ctx context.Context, vodID string, kickUUID string, kickPartUUIDs []string, kickStartMs int64, kickTitle string) error
 	FindYouTubeVODsByKickID(ctx context.Context, kickUUID string) ([]VOD, error)
 	FindYouTubeVODsByDate(ctx context.Context, date string) ([]VOD, error)
 	ListAllYouTubeVODs(ctx context.Context) ([]VOD, error)
@@ -162,12 +162,17 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 	}
 	defer tx.Rollback(ctx)
 
+	kickVODIDs := v.KickVODIDs
+	if len(kickVODIDs) <= 1 {
+		kickVODIDs = []string{}
+	}
+
 	_, err = tx.Exec(ctx, `
 		INSERT INTO vods (
 			id, source, external_id, title, date, duration_sec, thumbnail_url,
-			playback_url, sheet_start_ms, kick_start_ms, kick_vod_id, manual_start_ms, manual_offset_sec,
+			playback_url, sheet_start_ms, kick_start_ms, kick_vod_id, kick_vod_ids, manual_start_ms, manual_offset_sec,
 			sheet_id, sheet_gid, sheet_row, from_youtube_rss, duration_source, updated_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,NOW())
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,NOW())
 		ON CONFLICT (id) DO UPDATE SET
 			title = CASE
 				WHEN EXCLUDED.title <> '' AND EXCLUDED.title NOT LIKE 'Destiny VOD (%' THEN EXCLUDED.title
@@ -186,6 +191,11 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 			sheet_start_ms = COALESCE(EXCLUDED.sheet_start_ms, vods.sheet_start_ms),
 			kick_start_ms = COALESCE(EXCLUDED.kick_start_ms, vods.kick_start_ms),
 			kick_vod_id = CASE WHEN EXCLUDED.kick_vod_id <> '' THEN EXCLUDED.kick_vod_id ELSE vods.kick_vod_id END,
+			kick_vod_ids = CASE
+				WHEN cardinality(EXCLUDED.kick_vod_ids) > 1 THEN EXCLUDED.kick_vod_ids
+				WHEN EXCLUDED.kick_vod_id <> '' AND EXCLUDED.kick_vod_id <> vods.kick_vod_id THEN '{}'::text[]
+				ELSE vods.kick_vod_ids
+			END,
 			sheet_id = CASE WHEN EXCLUDED.sheet_id <> '' THEN EXCLUDED.sheet_id ELSE vods.sheet_id END,
 			sheet_gid = CASE WHEN EXCLUDED.sheet_gid <> '' THEN EXCLUDED.sheet_gid ELSE vods.sheet_gid END,
 			sheet_row = CASE WHEN EXCLUDED.sheet_row > 0 THEN EXCLUDED.sheet_row ELSE vods.sheet_row END,
@@ -193,7 +203,7 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 			updated_at = NOW()
 	`,
 		v.ID, v.Source, v.ExternalID, v.Title, v.Date, v.DurationSec, v.ThumbnailURL,
-		v.PlaybackURL, v.SheetStartMs, v.KickStartMs, v.KickVODID, v.ManualStartMs, v.ManualOffsetSec,
+		v.PlaybackURL, v.SheetStartMs, v.KickStartMs, v.KickVODID, kickVODIDs, v.ManualStartMs, v.ManualOffsetSec,
 		v.SheetID, v.SheetGID, v.SheetRow, v.FromYouTubeRSS, v.DurationSource,
 	)
 	if err != nil {
@@ -203,6 +213,13 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 	if v.Source == "youtube" && v.KickVODID != "" {
 		if err := mergeVODViewsTx(ctx, tx, "kick:"+v.KickVODID, v.ID); err != nil {
 			return err
+		}
+		for _, partUUID := range kickVODIDs {
+			if partUUID != "" && partUUID != v.KickVODID {
+				if err := mergeVODViewsTx(ctx, tx, "kick:"+partUUID, v.ID); err != nil {
+					return err
+				}
+			}
 		}
 	}
 
@@ -349,8 +366,17 @@ func (s *PostgresStore) ExpireKickVOD(ctx context.Context, uuid string) (int64, 
 
 	unlinkTag, err := tx.Exec(ctx, `
 		UPDATE vods
-		SET kick_vod_id = '', updated_at = NOW()
-		WHERE source <> 'kick' AND kick_vod_id = $1
+		SET
+			kick_vod_id = CASE
+				WHEN kick_vod_id = $1 THEN COALESCE((array_remove(kick_vod_ids, $1))[1], '')
+				ELSE kick_vod_id
+			END,
+			kick_vod_ids = CASE
+				WHEN cardinality(array_remove(kick_vod_ids, $1)) > 1 THEN array_remove(kick_vod_ids, $1)
+				ELSE '{}'::text[]
+			END,
+			updated_at = NOW()
+		WHERE source <> 'kick' AND (kick_vod_id = $1 OR $1 = ANY(kick_vod_ids))
 	`, uuid)
 	if err != nil {
 		return 0, 0, err
@@ -374,29 +400,41 @@ func (s *PostgresStore) ExpireKickVOD(ctx context.Context, uuid string) (int64, 
 	return unlinkTag.RowsAffected(), delTag.RowsAffected(), nil
 }
 
-func (s *PostgresStore) UpdateVODKickMatch(ctx context.Context, vodID string, kickUUID string, kickStartMs int64, kickTitle string) error {
+func (s *PostgresStore) UpdateVODKickMatch(ctx context.Context, vodID string, kickUUID string, kickPartUUIDs []string, kickStartMs int64, kickTitle string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
 
+	if len(kickPartUUIDs) <= 1 {
+		kickPartUUIDs = []string{}
+	}
+
 	if _, err := tx.Exec(ctx, `
 		UPDATE vods SET
 			kick_vod_id = $2,
-			kick_start_ms = $3,
+			kick_vod_ids = $3,
+			kick_start_ms = $4,
 			title = CASE
-				WHEN $4 <> '' AND (NOT from_youtube_rss OR title = '' OR title LIKE 'Destiny VOD (%') THEN $4
+				WHEN $5 <> '' AND (NOT from_youtube_rss OR title = '' OR title LIKE 'Destiny VOD (%') THEN $5
 				ELSE title
 			END,
 			updated_at = NOW()
 		WHERE id = $1
-	`, vodID, kickUUID, kickStartMs, kickTitle); err != nil {
+	`, vodID, kickUUID, kickPartUUIDs, kickStartMs, kickTitle); err != nil {
 		return err
 	}
 	if kickUUID != "" && vodID != "kick:"+kickUUID {
 		if err := mergeVODViewsTx(ctx, tx, "kick:"+kickUUID, vodID); err != nil {
 			return err
+		}
+	}
+	for _, partUUID := range kickPartUUIDs {
+		if partUUID != "" && partUUID != kickUUID && vodID != "kick:"+partUUID {
+			if err := mergeVODViewsTx(ctx, tx, "kick:"+partUUID, vodID); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit(ctx)
@@ -475,12 +513,12 @@ func (s *PostgresStore) FindYouTubeVODsByKickID(ctx context.Context, kickUUID st
 		SELECT
 			v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
 			v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
-			v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
+			v.kick_vod_id, v.kick_vod_ids, v.manual_start_ms, v.manual_offset_sec,
 			v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
 			(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
 			v.created_at, v.updated_at
 		FROM vods v
-		WHERE v.source = 'youtube' AND v.kick_vod_id = $1
+		WHERE v.source = 'youtube' AND (v.kick_vod_id = $1 OR $1 = ANY(v.kick_vod_ids))
 		ORDER BY v.from_youtube_rss DESC, v.created_at ASC
 	`, kickUUID)
 }
@@ -493,7 +531,7 @@ func (s *PostgresStore) FindYouTubeVODsByDate(ctx context.Context, date string) 
 		SELECT
 			v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
 			v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
-			v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
+			v.kick_vod_id, v.kick_vod_ids, v.manual_start_ms, v.manual_offset_sec,
 			v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
 			(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
 			v.created_at, v.updated_at
@@ -508,7 +546,7 @@ func (s *PostgresStore) ListAllYouTubeVODs(ctx context.Context) ([]VOD, error) {
 		SELECT
 			v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
 			v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
-			v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
+			v.kick_vod_id, v.kick_vod_ids, v.manual_start_ms, v.manual_offset_sec,
 			v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
 			(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
 			v.created_at, v.updated_at
@@ -539,7 +577,7 @@ func (s *PostgresStore) queryYouTubeVODs(ctx context.Context, query string, arg 
 		if err := rows.Scan(
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
-			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec,
+			&v.KickVODID, &v.KickVODIDs, &v.ManualStartMs, &v.ManualOffsetSec,
 			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
 			&v.ChapterCount, &v.CreatedAt, &v.UpdatedAt,
 		); err != nil {
@@ -571,14 +609,14 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 			SELECT
 				id, source, external_id, title, date, duration_sec,
 				thumbnail_url, playback_url, sheet_start_ms, kick_start_ms,
-				kick_vod_id, manual_start_ms, manual_offset_sec,
+				kick_vod_id, kick_vod_ids, manual_start_ms, manual_offset_sec,
 				sheet_id, sheet_gid, sheet_row, from_youtube_rss,
 				(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = vods.id) AS chapter_count
 			FROM vods WHERE id = $1
 		`, id).Scan(
 			&dst.ID, &dst.Source, &dst.ExternalID, &dst.Title, &dst.Date, &dst.DurationSec,
 			&dst.ThumbnailURL, &dst.PlaybackURL, &dst.SheetStartMs, &dst.KickStartMs,
-			&dst.KickVODID, &dst.ManualStartMs, &dst.ManualOffsetSec,
+			&dst.KickVODID, &dst.KickVODIDs, &dst.ManualStartMs, &dst.ManualOffsetSec,
 			&dst.SheetID, &dst.SheetGID, &dst.SheetRow, &dst.FromYouTubeRSS,
 			&dst.ChapterCount,
 		)
@@ -618,6 +656,13 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 	if kickVODID == "" {
 		kickVODID = from.KickVODID
 	}
+	kickVODIDs := target.KickVODIDs
+	if len(kickVODIDs) <= 1 && len(from.KickVODIDs) > 1 {
+		kickVODIDs = from.KickVODIDs
+	}
+	if len(kickVODIDs) <= 1 {
+		kickVODIDs = []string{}
+	}
 	kickStartMs := target.KickStartMs
 	if kickStartMs == nil {
 		kickStartMs = from.KickStartMs
@@ -642,13 +687,14 @@ func (s *PostgresStore) MergeVODInto(ctx context.Context, fromID string, targetI
 			sheet_row = $4,
 			sheet_start_ms = $5,
 			kick_vod_id = $6,
-			kick_start_ms = $7,
-			duration_sec = CASE WHEN duration_source > 0 THEN duration_sec ELSE $8 END,
-			manual_start_ms = $9,
-			manual_offset_sec = $10,
+			kick_vod_ids = $7,
+			kick_start_ms = $8,
+			duration_sec = CASE WHEN duration_source > 0 THEN duration_sec ELSE $9 END,
+			manual_start_ms = $10,
+			manual_offset_sec = $11,
 			updated_at = NOW()
 		WHERE id = $1
-	`, targetID, sheetID, sheetGID, sheetRow, sheetStartMs, kickVODID, kickStartMs, durationSec, manualStartMs, manualOffsetSec)
+	`, targetID, sheetID, sheetGID, sheetRow, sheetStartMs, kickVODID, kickVODIDs, kickStartMs, durationSec, manualStartMs, manualOffsetSec)
 	if err != nil {
 		return fmt.Errorf("merge update target %s: %w", targetID, err)
 	}
@@ -728,7 +774,7 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 		// In "All Sources" view, hide standalone Kick entries that are already merged into a YouTube VOD.
 		conditions = append(conditions, `NOT (
 			v.source = 'kick' AND EXISTS (
-				SELECT 1 FROM vods yt WHERE yt.source = 'youtube' AND yt.kick_vod_id = v.external_id
+				SELECT 1 FROM vods yt WHERE yt.source = 'youtube' AND (yt.kick_vod_id = v.external_id OR v.external_id = ANY(yt.kick_vod_ids))
 			)
 		)`)
 	}
@@ -820,7 +866,7 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 		SELECT
 			v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
 			v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
-			v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
+			v.kick_vod_id, v.kick_vod_ids, v.manual_start_ms, v.manual_offset_sec,
 			%s,
 			v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
 			(SELECT COUNT(*) FROM chapters c WHERE c.vod_id = v.id) AS chapter_count,
@@ -860,7 +906,7 @@ func (s *PostgresStore) ListVODs(ctx context.Context, params ListVODsParams) ([]
 		if err := rows.Scan(
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
-			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec,
+			&v.KickVODID, &v.KickVODIDs, &v.ManualStartMs, &v.ManualOffsetSec,
 			&v.WatchedSec, &v.Completed, &v.LastWatchedAt,
 			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
 			&v.ChapterCount, &v.CreatedAt, &v.UpdatedAt,
@@ -1121,7 +1167,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 	whereClause := "WHERE v.id = $1"
 	if kickUUID, ok := strings.CutPrefix(id, "kick:"); ok && kickUUID != "" {
 		lookupVal = kickUUID
-		whereClause = "WHERE v.kick_vod_id = $1 ORDER BY CASE WHEN v.source = 'youtube' THEN 0 ELSE 1 END LIMIT 1"
+		whereClause = "WHERE (v.kick_vod_id = $1 OR $1 = ANY(v.kick_vod_ids)) ORDER BY CASE WHEN v.source = 'youtube' THEN 0 ELSE 1 END LIMIT 1"
 	}
 
 	if userID != "" {
@@ -1129,7 +1175,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 			SELECT
 				v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
 				v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
-				v.kick_vod_id,
+				v.kick_vod_id, v.kick_vod_ids,
 				CASE WHEN us.vod_id IS NOT NULL THEN COALESCE(us.manual_start_ms, v.manual_start_ms) ELSE v.manual_start_ms END,
 				CASE WHEN us.vod_id IS NOT NULL THEN us.manual_offset_sec ELSE v.manual_offset_sec END,
 				(us.vod_id IS NOT NULL) AS has_personal_sync,
@@ -1145,7 +1191,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 			`+whereClause, lookupVal, userID).Scan(
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
-			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec, &hasPersonalSync,
+			&v.KickVODID, &v.KickVODIDs, &v.ManualStartMs, &v.ManualOffsetSec, &hasPersonalSync,
 			&v.WatchedSec, &v.Completed, &v.LastWatchedAt,
 			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
 			&v.CreatedAt, &v.UpdatedAt,
@@ -1157,7 +1203,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 			SELECT
 				v.id, v.source, v.external_id, v.title, v.date, v.duration_sec,
 				v.thumbnail_url, v.playback_url, v.sheet_start_ms, v.kick_start_ms,
-				v.kick_vod_id, v.manual_start_ms, v.manual_offset_sec,
+				v.kick_vod_id, v.kick_vod_ids, v.manual_start_ms, v.manual_offset_sec,
 				v.sheet_id, v.sheet_gid, v.sheet_row, v.from_youtube_rss,
 				v.created_at, v.updated_at,
 				kv.uuid, kv.slug, kv.title, kv.start_ms, kv.duration_sec,
@@ -1167,7 +1213,7 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 			`+whereClause, lookupVal).Scan(
 			&v.ID, &v.Source, &v.ExternalID, &v.Title, &v.Date, &v.DurationSec,
 			&v.ThumbnailURL, &v.PlaybackURL, &v.SheetStartMs, &v.KickStartMs,
-			&v.KickVODID, &v.ManualStartMs, &v.ManualOffsetSec,
+			&v.KickVODID, &v.KickVODIDs, &v.ManualStartMs, &v.ManualOffsetSec,
 			&v.SheetID, &v.SheetGID, &v.SheetRow, &v.FromYouTubeRSS,
 			&v.CreatedAt, &v.UpdatedAt,
 			&kvUUID, &kvSlug, &kvTitle, &kvStartMs, &kvDur,
@@ -1236,6 +1282,43 @@ func (s *PostgresStore) GetVODDetail(ctx context.Context, id string, userID stri
 		}
 		isLive = isKickVODLive(kv)
 		kv.IsLive = isLive
+		if len(v.KickVODIDs) > 1 {
+			partRows, pErr := s.pool.Query(ctx, `
+				SELECT uuid, start_ms, duration_sec, is_live, updated_at
+				FROM kick_vods
+				WHERE uuid = ANY($1)
+			`, v.KickVODIDs)
+			if pErr == nil {
+				byUUID := make(map[string]KickPart, len(v.KickVODIDs))
+				for partRows.Next() {
+					var p KickPart
+					var pUpdated time.Time
+					if scanErr := partRows.Scan(&p.UUID, &p.StartMs, &p.DurationSec, &p.IsLive, &pUpdated); scanErr == nil {
+						p.IsLive = p.IsLive && time.Since(pUpdated) < 2*time.Hour
+						byUUID[p.UUID] = p
+					}
+				}
+				partRows.Close()
+				parts := make([]KickPart, 0, len(v.KickVODIDs))
+				totalDur := 0
+				for _, u := range v.KickVODIDs {
+					if p, ok := byUUID[u]; ok {
+						parts = append(parts, p)
+						totalDur += p.DurationSec
+						if p.IsLive {
+							isLive = true
+						}
+					}
+				}
+				if len(parts) > 1 {
+					kv.Parts = parts
+					if totalDur > 0 {
+						kv.DurationSec = totalDur
+					}
+					kv.IsLive = isLive
+				}
+			}
+		}
 		linkedKick = &kv
 	}
 

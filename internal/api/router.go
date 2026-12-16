@@ -204,6 +204,8 @@ func NewRouter(
 			g.Use(middleware.Timeout(25 * time.Second))
 			g.Use(applyRL(upstreamRL))
 			g.With(maxBodyBytesMiddleware(16<<10)).Post("/vods/custom", s.handleCreateCustomVOD)
+			g.Get("/kick/stitch/manifest.m3u8", s.handleKickStitchManifest)
+			g.Get("/kick/stitch/variant.m3u8", s.handleKickStitchVariant)
 			g.Get("/kick/{uuid}/playback", s.handleKickPlayback)
 			g.Get("/kick/{uuid}/storyboard", s.handleKickStoryboard)
 			g.Get("/kick/{uuid}/manifest.m3u8", s.handleKickManifest)
@@ -1391,6 +1393,73 @@ func (s *Server) handleKickManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(manifest)
+}
+
+func parseStitchUUIDs(raw string) ([]string, bool) {
+	parts := strings.Split(strings.TrimSpace(raw), ",")
+	if len(parts) < 2 || len(parts) > 6 {
+		return nil, false
+	}
+	out := make([]string, 0, len(parts))
+	seen := make(map[string]bool, len(parts))
+	for _, p := range parts {
+		u := strings.TrimSpace(p)
+		if !kickUUIDPattern.MatchString(u) || seen[u] {
+			return nil, false
+		}
+		seen[u] = true
+		out = append(out, u)
+	}
+	return out, true
+}
+
+func (s *Server) handleKickStitchManifest(w http.ResponseWriter, r *http.Request) {
+	uuids, ok := parseStitchUUIDs(r.URL.Query().Get("uuids"))
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "2 to 6 distinct valid uuids are required")
+		return
+	}
+	manifest, err := s.kickCache.GetStitchedMasterManifest(r.Context(), uuids, "/api/kick/stitch/variant.m3u8")
+	if err != nil {
+		slog.Warn("kick stitched master manifest failed", "uuids", uuids, "err", err)
+		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(manifest)
+}
+
+func (s *Server) handleKickStitchVariant(w http.ResponseWriter, r *http.Request) {
+	uuids, ok := parseStitchUUIDs(r.URL.Query().Get("uuids"))
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "2 to 6 distinct valid uuids are required")
+		return
+	}
+	subLang := strings.TrimSpace(r.URL.Query().Get("sub"))
+	resHeight := 0
+	if subLang == "" {
+		resHeight, _ = strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("res")))
+	}
+	lastIsLive := false
+	if kv, err := s.store.GetKickVOD(r.Context(), uuids[len(uuids)-1]); err == nil && kv != nil {
+		lastIsLive = kv.IsLive && time.Since(kv.UpdatedAt) < 2*time.Hour
+	}
+	playlist, err := s.kickCache.GetStitchedVariantPlaylist(r.Context(), uuids, resHeight, subLang, lastIsLive)
+	if err != nil {
+		slog.Warn("kick stitched variant playlist failed", "uuids", uuids, "res", resHeight, "sub", subLang, "err", err)
+		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	if lastIsLive {
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=300")
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(playlist)
 }
 
 func (s *Server) handleYouTubeStoryboard(w http.ResponseWriter, r *http.Request) {

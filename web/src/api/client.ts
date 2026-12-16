@@ -8,6 +8,13 @@ export interface Chapter {
   position: number;
 }
 
+export interface KickPart {
+  uuid: string;
+  startMs: number;
+  durationSec: number;
+  isLive?: boolean;
+}
+
 export interface KickVOD {
   uuid: string;
   slug: string;
@@ -17,6 +24,7 @@ export interface KickVOD {
   thumbnailUrl: string;
   sourceUrl?: string;
   isLive?: boolean;
+  parts?: KickPart[];
 }
 
 export interface VOD {
@@ -31,6 +39,7 @@ export interface VOD {
   sheetStartMs?: number;
   kickStartMs?: number;
   kickVodId?: string;
+  kickVodIds?: string[];
   manualStartMs?: number;
   manualOffsetSec: number;
   watchedSec: number;
