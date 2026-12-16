@@ -126,19 +126,30 @@ func NewRouter(
 	}
 	s.traffic.StartFlusher(opts.ShutdownCtx, store)
 	if opts.ShutdownCtx != nil {
-		globalLiveChatHub.StartPollArchiver(opts.ShutdownCtx, func(poll db.DggPoll) {
-			saveCtx, cancel := context.WithTimeout(opts.ShutdownCtx, 5*time.Second)
-			defer cancel()
-			if err := s.store.UpsertDggPoll(saveCtx, poll); err != nil {
-				slog.Warn("save archived dgg poll failed", "id", poll.ID, "completed", poll.Completed, "err", err)
-				return
-			}
-			if poll.Completed {
-				slog.Info("archived completed dgg poll", "id", poll.ID, "question", poll.Question, "votes", poll.TotalVotes)
-			} else {
-				slog.Debug("archived active dgg poll", "id", poll.ID, "question", poll.Question)
-			}
-		})
+		chatArchiver := newLiveChatArchiver(s.store)
+		chatArchiver.Start(opts.ShutdownCtx)
+		if s.chatSvc != nil {
+			s.chatSvc.SetLiveCoverage(chatArchiver.CoversLiveBucket)
+		}
+		globalLiveChatHub.StartArchiver(
+			opts.ShutdownCtx,
+			func(poll db.DggPoll) {
+				saveCtx, cancel := context.WithTimeout(opts.ShutdownCtx, 5*time.Second)
+				defer cancel()
+				if err := s.store.UpsertDggPoll(saveCtx, poll); err != nil {
+					slog.Warn("save archived dgg poll failed", "id", poll.ID, "completed", poll.Completed, "err", err)
+					return
+				}
+				if poll.Completed {
+					slog.Info("archived completed dgg poll", "id", poll.ID, "question", poll.Question, "votes", poll.TotalVotes)
+				} else {
+					slog.Debug("archived active dgg poll", "id", poll.ID, "question", poll.Question)
+				}
+			},
+			chatArchiver.OnMessage,
+			chatArchiver.OnConnected,
+			chatArchiver.OnDisconnected,
+		)
 	}
 
 	readRL := NewRateLimiter(120, 40, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)

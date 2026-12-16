@@ -72,6 +72,15 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 CREATE INDEX IF NOT EXISTS idx_chat_messages_ts_id ON chat_messages(timestamp_ms ASC, id ASC);
 DROP INDEX IF EXISTS idx_chat_messages_timestamp_ms;
 
+-- Strictly negative ascending IDs for self-archived DGG messages:
+-- never collide with Polecat's positive IDs, preserve arrival order within the same ms,
+-- and stay safely inside JavaScript's Number.MAX_SAFE_INTEGER (2^53 - 1).
+CREATE SEQUENCE IF NOT EXISTS dgg_chat_msg_id_seq
+    START WITH -9000000000000000
+    INCREMENT BY 1
+    MINVALUE -9000000000000000
+    MAXVALUE -1;
+
 CREATE TABLE IF NOT EXISTS chat_cache_windows (
     window_key TEXT PRIMARY KEY,
     start_ms BIGINT NOT NULL,

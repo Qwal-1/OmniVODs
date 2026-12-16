@@ -22,6 +22,7 @@ import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { SeekbarTooltip, type StoryboardSegment } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
+import { formatSkipDelta, usePendingSkip } from './usePendingSkip';
 
 interface KickHlsProps extends PlayerProps {
   chapters?: Chapter[];
@@ -129,6 +130,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     onTimeUpdate,
     onDuration,
     onQualityStateChange,
+    onIntentionalSkip,
   },
   ref
 ) {
@@ -646,14 +648,17 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     (deltaSec: number) => {
       const m = getActiveMedia();
       if (!m) return;
+      onIntentionalSkip?.();
       const max = Number.isFinite(m.duration) && m.duration > 0 ? m.duration : Infinity;
       const next = Math.min(max, Math.max(0, m.currentTime + deltaSec));
       m.currentTime = next;
       setCurrentTime(next);
       onTimeUpdate(next, !m.paused);
     },
-    [getActiveMedia, onTimeUpdate]
+    [getActiveMedia, onTimeUpdate, onIntentionalSkip]
   );
+
+  const { pendingSkipSec, queueSkip } = usePendingSkip(seekBy);
 
   const toggleMute = useCallback(() => {
     const m = getActiveMedia();
@@ -729,11 +734,11 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           break;
         case 'j':
           e.preventDefault();
-          seekBy(-SEEK_STEP_SEC);
+          queueSkip(-SEEK_STEP_SEC);
           break;
         case 'l':
           e.preventDefault();
-          seekBy(SEEK_STEP_SEC);
+          queueSkip(SEEK_STEP_SEC);
           break;
         case 'm':
           e.preventDefault();
@@ -751,7 +756,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [getActiveMedia, togglePlay, toggleMute, toggleSubtitles, toggleFullscreen, seekBy]);
+  }, [getActiveMedia, togglePlay, toggleMute, toggleSubtitles, toggleFullscreen, seekBy, queueSkip]);
 
   const selectQuality = (levelIdx: number) => {
     setSelectedLevel(levelIdx);
@@ -1038,17 +1043,24 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               />
             )}
             <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-8">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  seekBy(-SEEK_STEP_SEC);
-                }}
-                aria-label={`Back ${SEEK_STEP_SEC} seconds`}
-                className="w-11 h-11 shrink-0 rounded-full bg-black/55 hover:bg-black/75 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-              >
-                <SeekBack10Icon className="w-6 h-6" />
-              </button>
+              <div className="relative flex items-center">
+                {pendingSkipSec < 0 && (
+                  <span className="pointer-events-none absolute right-full mr-2 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
+                    {formatSkipDelta(pendingSkipSec)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    queueSkip(-SEEK_STEP_SEC);
+                  }}
+                  aria-label={`Back ${SEEK_STEP_SEC} seconds`}
+                  className="w-11 h-11 shrink-0 rounded-full bg-black/55 hover:bg-black/75 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+                >
+                  <SeekBack10Icon className="w-6 h-6" />
+                </button>
+              </div>
 
               <div className="flex flex-col items-center gap-2 min-w-0">
                 <div className="w-12 h-12 rounded-full bg-[#53FC18]/15 border border-[#53FC18]/50 text-[#53FC18] flex items-center justify-center shadow-lg">
@@ -1076,17 +1088,24 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  seekBy(SEEK_STEP_SEC);
-                }}
-                aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
-                className="w-11 h-11 shrink-0 rounded-full bg-black/55 hover:bg-black/75 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-              >
-                <SeekForward10Icon className="w-6 h-6" />
-              </button>
+              <div className="relative flex items-center">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    queueSkip(SEEK_STEP_SEC);
+                  }}
+                  aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
+                  className="w-11 h-11 shrink-0 rounded-full bg-black/55 hover:bg-black/75 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+                >
+                  <SeekForward10Icon className="w-6 h-6" />
+                </button>
+                {pendingSkipSec > 0 && (
+                  <span className="pointer-events-none absolute left-full ml-2 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
+                    {formatSkipDelta(pendingSkipSec)}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -1114,18 +1133,25 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 touchOverlayVisible ? 'flex' : 'flex lg:hidden'
               } items-center gap-6 sm:gap-8 pointer-events-auto`}
             >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  seekBy(-SEEK_STEP_SEC);
-                  showTouchOverlay(playing);
-                }}
-                aria-label={`Back ${SEEK_STEP_SEC} seconds`}
-                className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-              >
-                <SeekBack10Icon className="w-6 h-6" />
-              </button>
+              <div className="relative flex items-center">
+                {pendingSkipSec < 0 && (
+                  <span className="pointer-events-none absolute right-full mr-2.5 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
+                    {formatSkipDelta(pendingSkipSec)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    queueSkip(-SEEK_STEP_SEC);
+                    showTouchOverlay(playing);
+                  }}
+                  aria-label={`Back ${SEEK_STEP_SEC} seconds`}
+                  className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+                >
+                  <SeekBack10Icon className="w-6 h-6" />
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -1146,18 +1172,25 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  seekBy(SEEK_STEP_SEC);
-                  showTouchOverlay(playing);
-                }}
-                aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
-                className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-              >
-                <SeekForward10Icon className="w-6 h-6" />
-              </button>
+              <div className="relative flex items-center">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    queueSkip(SEEK_STEP_SEC);
+                    showTouchOverlay(playing);
+                  }}
+                  aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
+                  className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+                >
+                  <SeekForward10Icon className="w-6 h-6" />
+                </button>
+                {pendingSkipSec > 0 && (
+                  <span className="pointer-events-none absolute left-full ml-2.5 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
+                    {formatSkipDelta(pendingSkipSec)}
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Desktop paused Play button */}
@@ -1297,7 +1330,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
             <button
               type="button"
-              onClick={() => seekBy(-SEEK_STEP_SEC)}
+              onClick={() => queueSkip(-SEEK_STEP_SEC)}
               className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
               title={`Back ${SEEK_STEP_SEC}s (J)`}
               aria-label={`Back ${SEEK_STEP_SEC} seconds`}
@@ -1307,13 +1340,19 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
             <button
               type="button"
-              onClick={() => seekBy(SEEK_STEP_SEC)}
+              onClick={() => queueSkip(SEEK_STEP_SEC)}
               className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
               title={`Forward ${SEEK_STEP_SEC}s (L)`}
               aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
             >
               <SeekForward10Icon className="w-[18px] h-[18px]" />
             </button>
+
+            {pendingSkipSec !== 0 && (
+              <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white/15 text-white text-[11px] font-semibold tabular-nums">
+                {formatSkipDelta(pendingSkipSec)}
+              </span>
+            )}
 
             <div className="flex items-center gap-1.5 group/vol">
               <button onClick={toggleMute} className="hover:text-white cursor-pointer" title="Mute (M)">

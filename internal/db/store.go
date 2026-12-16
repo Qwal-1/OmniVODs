@@ -57,6 +57,8 @@ type Store interface {
 
 	HasCachedChatWindow(ctx context.Context, windowKey string) (bool, error)
 	SaveChatMessages(ctx context.Context, windowKey string, startMs, endMs int64, msgs []ChatMessage) error
+	InsertLiveChatMessages(ctx context.Context, msgs []ChatMessage) error
+	MarkChatWindowComplete(ctx context.Context, windowKey string, startMs, endMs int64, msgCount int) error
 	GetChatMessages(ctx context.Context, startMs, endMs int64, limit int, after ChatCursor) ([]ChatMessage, error)
 	SearchChatMessages(ctx context.Context, startMs, endMs int64, query, nick string, aroundMs int64, limit int) ([]ChatMessage, error)
 	GetRecentUserChatMessages(ctx context.Context, nick string, startMs, endMs int64, limit int) ([]ChatMessage, error)
@@ -1719,6 +1721,18 @@ func (s *PostgresStore) SaveChatMessages(ctx context.Context, windowKey string, 
 	}
 	defer tx.Rollback(ctx)
 
+	// When backfilling from an upstream provider (e.g. Polecat) after a partial or missed
+	// live-archive window, replace any partial self-archived 'dgg' rows in this range so
+	// we never end up with duplicate messages.
+	if len(msgs) > 0 && endMs >= startMs {
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM chat_messages
+			WHERE timestamp_ms >= $1 AND timestamp_ms <= $2 AND provider = 'dgg'
+		`, startMs, endMs); err != nil {
+			return err
+		}
+	}
+
 	const chunkSize = 4000
 	for start := 0; start < len(msgs); start += chunkSize {
 		end := start + chunkSize
@@ -1765,6 +1779,44 @@ func (s *PostgresStore) SaveChatMessages(ctx context.Context, windowKey string, 
 	}
 
 	return tx.Commit(ctx)
+}
+
+func (s *PostgresStore) InsertLiveChatMessages(ctx context.Context, msgs []ChatMessage) error {
+	if len(msgs) == 0 {
+		return nil
+	}
+	n := len(msgs)
+	timestamps := make([]int64, n)
+	nicks := make([]string, n)
+	flairs := make([]string, n)
+	texts := make([]string, n)
+	for i, m := range msgs {
+		timestamps[i] = m.TimestampMs
+		nicks[i] = m.Nick
+		flairs[i] = m.Flairs
+		texts[i] = m.Text
+	}
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO chat_messages (id, timestamp_ms, nick, flairs, text, provider)
+		SELECT nextval('dgg_chat_msg_id_seq'), t.ts, t.nick, t.flairs, t.text, 'dgg'
+		FROM UNNEST($1::bigint[], $2::text[], $3::text[], $4::text[]) AS t(ts, nick, flairs, text)
+	`, timestamps, nicks, flairs, texts)
+	return err
+}
+
+func (s *PostgresStore) MarkChatWindowComplete(ctx context.Context, windowKey string, startMs, endMs int64, msgCount int) error {
+	if windowKey == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO chat_cache_windows (window_key, start_ms, end_ms, complete, message_count, fetched_at)
+		VALUES ($1, $2, $3, TRUE, $4, NOW())
+		ON CONFLICT (window_key) DO UPDATE SET
+			complete = TRUE,
+			message_count = EXCLUDED.message_count,
+			fetched_at = NOW()
+	`, windowKey, startMs, endMs, msgCount)
+	return err
 }
 
 func (s *PostgresStore) GetChatMessages(ctx context.Context, startMs, endMs int64, limit int, after ChatCursor) ([]ChatMessage, error) {

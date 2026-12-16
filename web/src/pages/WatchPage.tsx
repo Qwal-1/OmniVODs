@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FileSpreadsheet, ListVideo, Loader2, MessageSquare, Settings, Share2 } from 'lucide-react';
+import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FastForward, FileSpreadsheet, ListVideo, Loader2, MessageSquare, Rewind, RotateCcw, Settings, Share2, X } from 'lucide-react';
 import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -42,6 +42,21 @@ const MIN_CHAT_WIDTH = 180;
 const MAX_CHAT_WIDTH = 1600;
 const MIN_PLAYER_WIDTH = 160;
 const EMPTY_CHAPTERS: Chapter[] = [];
+const SEEK_UNDO_THRESHOLD_SEC = 60;
+const SEEK_UNDO_TOAST_MS = 10_000;
+const SEEK_UNDO_CHAIN_MS = 2_500;
+const SEEK_UNDO_COOLDOWN_MS = 120_000;
+const SEEK_PROGRESS_HOLD_MS = 10_000;
+
+function formatJumpDelta(deltaSec: number): string {
+  const sign = deltaSec >= 0 ? '+' : '-';
+  const abs = Math.abs(Math.round(deltaSec));
+  const h = Math.floor(abs / 3600);
+  const m = Math.floor((abs % 3600) / 60);
+  if (h > 0 && m > 0) return `${sign}${h}h ${m}m`;
+  if (h > 0) return `${sign}${h}h`;
+  return `${sign}${Math.max(1, m)}m`;
+}
 
 function resolvePrefChatWidth(val?: number): number | null {
   if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return null;
@@ -111,6 +126,16 @@ export function WatchPage() {
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [copiedAtSec, setCopiedAtSec] = useState<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
+  const [seekUndo, setSeekUndo] = useState<{ fromSec: number; toSec: number } | null>(null);
+  const seekUndoTimerRef = useRef<number | null>(null);
+  const seekUndoPendingVisibleRef = useRef<boolean>(false);
+  const seekUndoLastJumpAtRef = useRef<number>(0);
+  const seekUndoCooldownUntilRef = useRef<number>(0);
+  const lastObservedSecRef = useRef<number | null>(null);
+  const suppressJumpUntilRef = useRef<number>(0);
+  const progressHoldUntilRef = useRef<number>(0);
+  const startSecRef = useRef<number>(querySec);
+  startSecRef.current = startSec;
   const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(
     () => (preferences.chapterBarPos ?? defaults.chapterBarPos) === 'video' ? 'video' : 'sidebar'
   );
@@ -184,6 +209,8 @@ export function WatchPage() {
             Boolean(existing.kickVodIds?.includes(apiVodId.slice(5)))));
       if (sameCanonical && !authChanged) {
         if (timeParamChanged && hasExplicitTime) {
+          suppressJumpUntilRef.current = Date.now() + 1500;
+          lastObservedSecRef.current = querySec;
           playerRef.current?.seekTo(querySec);
           setCurrentTimeSec(querySec);
           latestSecRef.current = querySec;
@@ -318,6 +345,8 @@ export function WatchPage() {
       latestSecRef.current < 3 &&
       (next.durationSec <= 0 || guestProgress < next.durationSec - 30)
     ) {
+      suppressJumpUntilRef.current = Date.now() + 1500;
+      lastObservedSecRef.current = guestProgress;
       setStartSec(guestProgress);
       setCurrentTimeSec(guestProgress);
       latestSecRef.current = guestProgress;
@@ -469,9 +498,12 @@ export function WatchPage() {
   }, [vod?.id, isRecentOrLive]);
 
   const persistProgress = useCallback(
-    (sec: number, force = false) => {
+    (sec: number, force = false, bypassHold = false) => {
       if (!vod || isCustomVod || sec < 3) return;
       const now = Date.now();
+      if (!bypassHold && now < progressHoldUntilRef.current) {
+        return;
+      }
       const minIntervalMs = user ? 20_000 : 5_000;
       if (!force && (now - lastSaveTimeRef.current < minIntervalMs || Math.abs(sec - lastSavedSecRef.current) < 3)) {
         return;
@@ -500,6 +532,7 @@ export function WatchPage() {
   useEffect(() => {
     if (!vod || isCustomVod) return;
     const onHide = () => {
+      if (Date.now() < progressHoldUntilRef.current) return;
       const targetSec = latestSecRef.current;
       if (
         dirtyProgressRef.current &&
@@ -529,8 +562,100 @@ export function WatchPage() {
     };
   }, [vod, isCustomVod, user]);
 
+  const clearSeekUndo = useCallback(() => {
+    if (seekUndoTimerRef.current !== null) {
+      window.clearTimeout(seekUndoTimerRef.current);
+      seekUndoTimerRef.current = null;
+    }
+    seekUndoPendingVisibleRef.current = false;
+    setSeekUndo(null);
+  }, []);
+
+  const scheduleSeekUndoDismiss = useCallback(() => {
+    if (seekUndoTimerRef.current !== null) {
+      window.clearTimeout(seekUndoTimerRef.current);
+    }
+    seekUndoTimerRef.current = window.setTimeout(() => {
+      seekUndoTimerRef.current = null;
+      seekUndoPendingVisibleRef.current = false;
+      setSeekUndo(null);
+    }, SEEK_UNDO_TOAST_MS);
+  }, []);
+
+  const recordPotentialJump = useCallback(
+    (fromSec: number, toSec: number) => {
+      if (isTvMode) return;
+      const now = Date.now();
+      if (now < suppressJumpUntilRef.current) return;
+      if (Math.abs(toSec - fromSec) < SEEK_UNDO_THRESHOLD_SEC) return;
+      // Ignore initial player boot jump from 0 to startSec
+      if (fromSec < 2 && Math.abs(toSec - startSecRef.current) < 5) return;
+
+      const isActiveToast = seekUndoTimerRef.current !== null || seekUndoPendingVisibleRef.current;
+      const chained = isActiveToast && now - seekUndoLastJumpAtRef.current <= SEEK_UNDO_CHAIN_MS;
+
+      if (!chained && now < seekUndoCooldownUntilRef.current) {
+        // User is actively skipping around: keep extending the 2m quiet-watching cooldown.
+        seekUndoCooldownUntilRef.current = now + SEEK_UNDO_COOLDOWN_MS;
+        return;
+      }
+
+      const isHidden = document.visibilityState === 'hidden';
+      seekUndoLastJumpAtRef.current = now;
+      seekUndoCooldownUntilRef.current = isHidden ? 0 : now + SEEK_UNDO_COOLDOWN_MS;
+      progressHoldUntilRef.current = now + (isHidden ? 60_000 : SEEK_PROGRESS_HOLD_MS);
+
+      setSeekUndo((prev) => ({
+        fromSec: chained && prev ? prev.fromSec : Math.max(0, Math.floor(fromSec)),
+        toSec: Math.max(0, Math.floor(toSec)),
+      }));
+
+      if (isHidden) {
+        // Wait until the user returns to the app / unlocks screen before starting the 10s countdown.
+        if (seekUndoTimerRef.current !== null) {
+          window.clearTimeout(seekUndoTimerRef.current);
+          seekUndoTimerRef.current = null;
+        }
+        seekUndoPendingVisibleRef.current = true;
+      } else {
+        seekUndoPendingVisibleRef.current = false;
+        scheduleSeekUndoDismiss();
+      }
+    },
+    [isTvMode, scheduleSeekUndoDismiss]
+  );
+
+  // Reset cooldown when backgrounding / locking screen, and start any deferred toast countdown on return.
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        seekUndoCooldownUntilRef.current = 0;
+      } else if (seekUndoPendingVisibleRef.current) {
+        seekUndoPendingVisibleRef.current = false;
+        progressHoldUntilRef.current = Date.now() + SEEK_PROGRESS_HOLD_MS;
+        scheduleSeekUndoDismiss();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [scheduleSeekUndoDismiss]);
+
+  useEffect(() => {
+    lastObservedSecRef.current = null;
+    progressHoldUntilRef.current = 0;
+    seekUndoCooldownUntilRef.current = 0;
+    clearSeekUndo();
+  }, [vod?.id, clearSeekUndo]);
+
+  useEffect(() => () => clearSeekUndo(), [clearSeekUndo]);
+
   const handleTimeUpdate = useCallback(
     (sec: number, playing: boolean) => {
+      const prev = lastObservedSecRef.current;
+      if (prev !== null) {
+        recordPotentialJump(prev, sec);
+      }
+      lastObservedSecRef.current = sec;
       setCurrentTimeSec(sec);
       setIsPlaying(playing);
       latestSecRef.current = sec;
@@ -546,7 +671,7 @@ export function WatchPage() {
         persistProgress(sec, true);
       }
     },
-    [persistProgress]
+    [persistProgress, recordPotentialJump]
   );
 
   const handleDuration = useCallback((dur: number) => {
@@ -558,13 +683,36 @@ export function WatchPage() {
 
   const handleSeek = useCallback(
     (sec: number) => {
+      const prev = lastObservedSecRef.current;
+      if (prev !== null) {
+        recordPotentialJump(prev, sec);
+      }
+      lastObservedSecRef.current = sec;
       playerRef.current?.seekTo(sec);
       setCurrentTimeSec(sec);
       latestSecRef.current = sec;
       persistProgress(sec, true);
     },
-    [persistProgress]
+    [persistProgress, recordPotentialJump]
   );
+
+  const handleIntentionalSkip = useCallback(() => {
+    suppressJumpUntilRef.current = Date.now() + 1500;
+  }, []);
+
+  const handleUndoSeek = useCallback(() => {
+    if (!seekUndo) return;
+    const target = seekUndo.fromSec;
+    clearSeekUndo();
+    progressHoldUntilRef.current = 0;
+    seekUndoCooldownUntilRef.current = 0;
+    suppressJumpUntilRef.current = Date.now() + 1500;
+    lastObservedSecRef.current = target;
+    playerRef.current?.seekTo(target);
+    setCurrentTimeSec(target);
+    latestSecRef.current = target;
+    persistProgress(target, true, true);
+  }, [seekUndo, clearSeekUndo, persistProgress]);
 
   const handleMediaPlay = useCallback(() => {
     playerRef.current?.play?.();
@@ -910,6 +1058,9 @@ export function WatchPage() {
   const switchPlayer = useCallback(
     (toKick: boolean) => {
       if (!vod) return;
+      lastObservedSecRef.current = null;
+      suppressJumpUntilRef.current = Date.now() + 2000;
+      clearSeekUndo();
       setStartSec(latestSecRef.current);
       const nextPath = buildVodPath(vod, toKick);
       const nextParams = new URLSearchParams(searchParams);
@@ -917,7 +1068,7 @@ export function WatchPage() {
       const qs = nextParams.toString();
       navigate(qs ? `${nextPath}?${qs}` : nextPath, { replace: true });
     },
-    [vod, searchParams, navigate]
+    [vod, searchParams, navigate, clearSeekUndo]
   );
 
   const handleSwitchToKick = useCallback(() => {
@@ -1251,6 +1402,7 @@ export function WatchPage() {
                 initialTimeSec={startSec}
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
+                onIntentionalSkip={handleIntentionalSkip}
               />
             ) : vod.source === 'rumble' && !kickPlaybackUrl ? (
               <RumblePlayer
@@ -1259,6 +1411,7 @@ export function WatchPage() {
                 initialTimeSec={startSec}
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
+                onIntentionalSkip={handleIntentionalSkip}
               />
             ) : !useKickPlayer ? (
               <YouTubePlayer
@@ -1276,6 +1429,7 @@ export function WatchPage() {
                 }
                 onTimeUpdate={handleTimeUpdate}
                 onDuration={handleDuration}
+                onIntentionalSkip={handleIntentionalSkip}
               />
             ) : kickPlaybackUrl ? (
               <Suspense
@@ -1299,6 +1453,7 @@ export function WatchPage() {
                   posterUrl={vod.linkedKick?.thumbnailUrl || vod.thumbnailUrl}
                   onTimeUpdate={handleTimeUpdate}
                   onDuration={handleDuration}
+                  onIntentionalSkip={handleIntentionalSkip}
                   onQualityStateChange={isTvMode ? setTvQualityState : undefined}
                 />
               </Suspense>
@@ -1314,6 +1469,48 @@ export function WatchPage() {
                   <ExternalLink className="w-3.5 h-3.5" />
                   Open VOD on Kick.com
                 </a>
+              </div>
+            )}
+
+            {seekUndo && !isTvMode && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="pointer-events-auto absolute top-3 right-3 max-lg:top-2.5 max-lg:right-2.5 z-30 flex items-center gap-2.5 max-lg:gap-3 rounded-lg bg-zinc-900/70 border border-sky-400/45 text-zinc-100 shadow-xl shadow-black/50 backdrop-blur-md pl-3 pr-2 py-1.5 max-lg:pl-3.5 max-lg:pr-2.5 max-lg:py-2 text-xs max-lg:text-[13px] max-w-[calc(100%-1.5rem)]"
+              >
+                <span
+                  className="inline-flex items-center gap-1.5 text-zinc-100 truncate"
+                  title={`${formatHMS(seekUndo.fromSec)} → ${formatHMS(seekUndo.toSec)}`}
+                >
+                  {seekUndo.toSec >= seekUndo.fromSec ? (
+                    <FastForward className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  ) : (
+                    <Rewind className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    Jumped{' '}
+                    <span className="tabular-nums font-semibold text-white">
+                      {formatJumpDelta(seekUndo.toSec - seekUndo.fromSec)}
+                    </span>
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleUndoSeek}
+                  className="inline-flex items-center gap-1 rounded-md bg-sky-500/85 hover:bg-sky-400 active:bg-sky-300 text-zinc-950 px-2.5 py-1 max-lg:px-3 max-lg:py-1.5 font-semibold cursor-pointer transition-colors shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Accident? Undo
+                </button>
+                <button
+                  type="button"
+                  onClick={clearSeekUndo}
+                  className="p-0.5 max-lg:p-1 text-zinc-400 hover:text-white cursor-pointer transition-colors shrink-0"
+                  title="Dismiss"
+                  aria-label="Dismiss"
+                >
+                  <X className="w-3.5 h-3.5 max-lg:w-4 max-lg:h-4" />
+                </button>
               </div>
             )}
           </div>

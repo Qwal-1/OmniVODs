@@ -29,4 +29,5 @@ export interface PlayerProps {
   onTimeUpdate: (seconds: number, playing: boolean) => void;
   onDuration?: (seconds: number) => void;
   onQualityStateChange?: (state: PlayerQualityState | null) => void;
+  onIntentionalSkip?: () => void;
 }

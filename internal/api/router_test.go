@@ -251,6 +251,14 @@ func (m *memStore) SaveChatMessages(ctx context.Context, key string, startMs, en
 	m.msgs = append(m.msgs, msgs...)
 	return nil
 }
+func (m *memStore) InsertLiveChatMessages(ctx context.Context, msgs []db.ChatMessage) error {
+	m.msgs = append(m.msgs, msgs...)
+	return nil
+}
+func (m *memStore) MarkChatWindowComplete(ctx context.Context, key string, startMs, endMs int64, msgCount int) error {
+	m.cached[key] = true
+	return nil
+}
 func (m *memStore) PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error) {
 	return 0, 0, nil
 }

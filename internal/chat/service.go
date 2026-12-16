@@ -21,8 +21,9 @@ const (
 
 // Service coordinates cached PostgreSQL reads with the plug-and-play Provider.
 type Service struct {
-	store    db.Store
-	provider Provider
+	store        db.Store
+	provider     Provider
+	liveCoverage func(bStart, bEnd int64) bool
 
 	bucketSF         singleflight.Group
 	completedMu      sync.RWMutex
@@ -38,6 +39,12 @@ func NewService(store db.Store, provider Provider) *Service {
 		completedBuckets: make(map[string]time.Time),
 		recentFetched:    make(map[string]time.Time),
 	}
+}
+
+// SetLiveCoverage registers a callback that reports whether a live self-archiver
+// has continuous coverage for [bStart, bEnd] in PostgreSQL (skipping upstream fallback).
+func (s *Service) SetLiveCoverage(fn func(bStart, bEnd int64) bool) {
+	s.liveCoverage = fn
 }
 
 func (s *Service) GetMessages(ctx context.Context, startMs, endMs int64, limit int, after db.ChatCursor) ([]db.ChatMessage, error) {
@@ -120,8 +127,13 @@ func (s *Service) SearchUserMessages(ctx context.Context, nick, query string, st
 
 func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) error {
 	key := fmt.Sprintf("%s:1h:%d", s.provider.Name(), bStart)
+	dggKey := fmt.Sprintf("dgg:1h:%d", bStart)
 
 	if s.isCompletedInMemory(key) {
+		return nil
+	}
+
+	if s.liveCoverage != nil && s.liveCoverage(bStart, bEnd) {
 		return nil
 	}
 
@@ -137,6 +149,13 @@ func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) er
 
 		fetchCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
+
+		if archived, err := s.store.HasCachedChatWindow(fetchCtx, dggKey); err != nil {
+			return nil, err
+		} else if archived {
+			s.markCompletedInMemory(key)
+			return nil, nil
+		}
 
 		cached, err := s.store.HasCachedChatWindow(fetchCtx, key)
 		if err != nil {

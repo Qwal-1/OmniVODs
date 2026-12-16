@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -34,6 +35,22 @@ func (s *stubChatStore) SaveChatMessages(_ context.Context, windowKey string, _,
 		s.cachedWindows[windowKey] = true
 	}
 	s.savedMsgs = append(s.savedMsgs, msgs...)
+	return nil
+}
+
+func (s *stubChatStore) InsertLiveChatMessages(_ context.Context, msgs []db.ChatMessage) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.savedMsgs = append(s.savedMsgs, msgs...)
+	return nil
+}
+
+func (s *stubChatStore) MarkChatWindowComplete(_ context.Context, windowKey string, _, _ int64, _ int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if windowKey != "" {
+		s.cachedWindows[windowKey] = true
+	}
 	return nil
 }
 
@@ -111,5 +128,57 @@ func TestServiceSingleflightAndCompletedBucketCache(t *testing.T) {
 	}
 	if after := st.hasWindowCalls.Load(); after != beforeChecks {
 		t.Fatalf("expected 0 additional HasCachedChatWindow DB calls, got %d", after-beforeChecks)
+	}
+}
+
+func TestServiceSkipsPolecatWhenSelfArchivedOrLiveCovered(t *testing.T) {
+	bStart := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC).UnixMilli()
+	bEnd := bStart + cacheBucketMs - 1
+
+	// Case 1: Sealed dgg:1h window in DB skips upstream provider completely.
+	st := &stubChatStore{
+		cachedWindows: map[string]bool{
+			fmt.Sprintf("dgg:1h:%d", bStart): true,
+		},
+		savedMsgs: []db.ChatMessage{
+			{ID: -9000000000000000, TimestampMs: bStart + 500, Nick: "Qwal", Text: "archived", Provider: "dgg"},
+		},
+	}
+	prov := &stubChatProvider{}
+	svc := NewService(st, prov)
+
+	msgs, err := svc.GetMessages(context.Background(), bStart, bEnd, 500, db.ChatCursor{})
+	if err != nil {
+		t.Fatalf("GetMessages failed: %v", err)
+	}
+	if len(msgs) != 1 || msgs[0].ID != -9000000000000000 {
+		t.Fatalf("unexpected msgs: %+v", msgs)
+	}
+	if got := prov.fetchCalls.Load(); got != 0 {
+		t.Fatalf("expected 0 Polecat calls for self-archived hour, got %d", got)
+	}
+
+	// Case 2: Live coverage callback skips upstream provider for in-progress hour.
+	liveStart := time.Now().UTC().Truncate(time.Hour).UnixMilli()
+	liveEnd := liveStart + cacheBucketMs - 1
+	st2 := &stubChatStore{
+		cachedWindows: map[string]bool{},
+		savedMsgs: []db.ChatMessage{
+			{ID: -8999999999999999, TimestampMs: liveStart + 1000, Nick: "LiveUser", Text: "live", Provider: "dgg"},
+		},
+	}
+	prov2 := &stubChatProvider{}
+	svc2 := NewService(st2, prov2)
+	svc2.SetLiveCoverage(func(start, _ int64) bool { return start == liveStart })
+
+	msgs2, err := svc2.GetMessages(context.Background(), liveStart, liveEnd, 500, db.ChatCursor{})
+	if err != nil {
+		t.Fatalf("live GetMessages failed: %v", err)
+	}
+	if len(msgs2) != 1 || msgs2[0].Nick != "LiveUser" {
+		t.Fatalf("unexpected live msgs: %+v", msgs2)
+	}
+	if got := prov2.fetchCalls.Load(); got != 0 {
+		t.Fatalf("expected 0 Polecat calls when live-covered, got %d", got)
 	}
 }

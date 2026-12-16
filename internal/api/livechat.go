@@ -31,14 +31,18 @@ const (
 )
 
 type liveChatHub struct {
-	mu        sync.Mutex
-	clients   map[chan string]struct{}
-	ring      []string
-	running   bool
-	archiving bool
-	onPoll    func(db.DggPoll)
-	stopCh    chan struct{}
-	idleStop  *time.Timer
+	mu             sync.Mutex
+	clients        map[chan string]struct{}
+	ring           []string
+	running        bool
+	archiving      bool
+	connected      bool
+	onPoll         func(db.DggPoll)
+	onMsg          func(string)
+	onConnected    func()
+	onDisconnected func()
+	stopCh         chan struct{}
+	idleStop       *time.Timer
 }
 
 var globalLiveChatHub = &liveChatHub{
@@ -68,15 +72,25 @@ func (h *liveChatHub) subscribe() (chan string, []string, bool) {
 	return ch, history, true
 }
 
-// StartPollArchiver keeps the shared DGG chat WebSocket open for the lifetime of ctx
-// and invokes onPoll whenever a POLLSTART or POLLSTOP frame arrives.
-func (h *liveChatHub) StartPollArchiver(ctx context.Context, onPoll func(db.DggPoll)) {
-	if ctx == nil || onPoll == nil {
+// StartArchiver keeps the shared DGG chat WebSocket open for the lifetime of ctx
+// and invokes callbacks for POLLSTART/POLLSTOP frames, MSG frames, and connection transitions.
+func (h *liveChatHub) StartArchiver(
+	ctx context.Context,
+	onPoll func(db.DggPoll),
+	onMsg func(string),
+	onConnected func(),
+	onDisconnected func(),
+) {
+	if ctx == nil {
 		return
 	}
 	h.mu.Lock()
 	h.onPoll = onPoll
+	h.onMsg = onMsg
+	h.onConnected = onConnected
+	h.onDisconnected = onDisconnected
 	h.archiving = true
+	alreadyConnected := h.connected
 	if h.idleStop != nil {
 		h.idleStop.Stop()
 		h.idleStop = nil
@@ -88,13 +102,20 @@ func (h *liveChatHub) StartPollArchiver(ctx context.Context, onPoll func(db.DggP
 	}
 	h.mu.Unlock()
 
-	slog.Info("started dgg poll archiver")
+	if alreadyConnected && onConnected != nil {
+		onConnected()
+	}
+
+	slog.Info("started dgg live chat & poll archiver")
 
 	go func() {
 		<-ctx.Done()
 		h.mu.Lock()
 		h.archiving = false
 		h.onPoll = nil
+		h.onMsg = nil
+		h.onConnected = nil
+		h.onDisconnected = nil
 		if h.idleStop != nil {
 			h.idleStop.Stop()
 			h.idleStop = nil
@@ -231,6 +252,23 @@ func (h *liveChatHub) streamOnce(stopCh chan struct{}) (bool, error) {
 		}
 	}
 
+	h.mu.Lock()
+	h.connected = true
+	onConn := h.onConnected
+	h.mu.Unlock()
+	if onConn != nil {
+		onConn()
+	}
+	defer func() {
+		h.mu.Lock()
+		h.connected = false
+		onDisc := h.onDisconnected
+		h.mu.Unlock()
+		if onDisc != nil {
+			onDisc()
+		}
+	}()
+
 	for {
 		_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 		opcode, payload, err := readWSFrame(br)
@@ -248,6 +286,12 @@ func (h *liveChatHub) streamOnce(stopCh chan struct{}) (bool, error) {
 				raw := strings.TrimSpace(txt[4:])
 				if json.Valid([]byte(raw)) {
 					h.broadcast(raw)
+					h.mu.Lock()
+					msgCb := h.onMsg
+					h.mu.Unlock()
+					if msgCb != nil {
+						msgCb(raw)
+					}
 				}
 			} else if strings.HasPrefix(txt, "POLLSTART ") || strings.HasPrefix(txt, "POLLSTOP ") {
 				if poll, ok := parseDggPollFrame(txt, time.Now().UTC()); ok {

@@ -23,6 +23,7 @@ import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { SeekbarTooltip, type StoryboardSegment } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
+import { formatSkipDelta, usePendingSkip } from './usePendingSkip';
 
 declare global {
   interface Window {
@@ -191,6 +192,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     onSwitchToKick,
     onTimeUpdate,
     onDuration,
+    onIntentionalSkip,
   },
   ref
 ) {
@@ -780,6 +782,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     (deltaSec: number) => {
       const p = playerRef.current;
       if (!p) return;
+      onIntentionalSkip?.();
       const cur = p.getCurrentTime?.() ?? lastValidTimeRef.current;
       const next = Math.min(duration > 0 ? duration : Infinity, Math.max(0, cur + deltaSec));
       p.seekTo(next, true);
@@ -787,8 +790,10 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       setCurrentTime(next);
       timeCbRef.current(next, p.getPlayerState?.() === 1);
     },
-    [duration]
+    [duration, onIntentionalSkip]
   );
+
+  const { pendingSkipSec, queueSkip } = usePendingSkip(seekBy);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -818,12 +823,12 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
           break;
         case 'j':
           e.preventDefault();
-          seekBy(-10);
+          queueSkip(-SEEK_STEP_SEC);
           bumpControlsVisibility();
           break;
         case 'l':
           e.preventDefault();
-          seekBy(10);
+          queueSkip(SEEK_STEP_SEC);
           bumpControlsVisibility();
           break;
         case 'm':
@@ -844,7 +849,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, bumpControlsVisibility]);
+  }, [togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, queueSkip, bumpControlsVisibility]);
 
   const seekFromClientX = useCallback(
     (clientX: number, commit: boolean) => {
@@ -1141,18 +1146,25 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                 touchOverlayVisible ? 'flex' : 'flex lg:hidden'
               } items-center gap-6 sm:gap-8 pointer-events-auto`}
             >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  seekBy(-SEEK_STEP_SEC);
-                  showTouchOverlay(playing);
-                }}
-                aria-label={`Back ${SEEK_STEP_SEC} seconds`}
-                className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-              >
-                <SeekBack10Icon className="w-6 h-6" />
-              </button>
+              <div className="relative flex items-center">
+                {pendingSkipSec < 0 && (
+                  <span className="pointer-events-none absolute right-full mr-2.5 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
+                    {formatSkipDelta(pendingSkipSec)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    queueSkip(-SEEK_STEP_SEC);
+                    showTouchOverlay(playing);
+                  }}
+                  aria-label={`Back ${SEEK_STEP_SEC} seconds`}
+                  className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+                >
+                  <SeekBack10Icon className="w-6 h-6" />
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -1173,18 +1185,25 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  seekBy(SEEK_STEP_SEC);
-                  showTouchOverlay(playing);
-                }}
-                aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
-                className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-              >
-                <SeekForward10Icon className="w-6 h-6" />
-              </button>
+              <div className="relative flex items-center">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    queueSkip(SEEK_STEP_SEC);
+                    showTouchOverlay(playing);
+                  }}
+                  aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
+                  className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+                >
+                  <SeekForward10Icon className="w-6 h-6" />
+                </button>
+                {pendingSkipSec > 0 && (
+                  <span className="pointer-events-none absolute left-full ml-2.5 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
+                    {formatSkipDelta(pendingSkipSec)}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -1287,7 +1306,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
 
                 <button
                   type="button"
-                  onClick={() => seekBy(-SEEK_STEP_SEC)}
+                  onClick={() => queueSkip(-SEEK_STEP_SEC)}
                   className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
                   title={`Back ${SEEK_STEP_SEC}s (J)`}
                   aria-label={`Back ${SEEK_STEP_SEC} seconds`}
@@ -1297,13 +1316,19 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
 
                 <button
                   type="button"
-                  onClick={() => seekBy(SEEK_STEP_SEC)}
+                  onClick={() => queueSkip(SEEK_STEP_SEC)}
                   className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
                   title={`Forward ${SEEK_STEP_SEC}s (L)`}
                   aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
                 >
                   <SeekForward10Icon className="w-[18px] h-[18px]" />
                 </button>
+
+                {pendingSkipSec !== 0 && (
+                  <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white/15 text-white text-[11px] font-semibold tabular-nums">
+                    {formatSkipDelta(pendingSkipSec)}
+                  </span>
+                )}
 
                 <div className="flex items-center gap-1.5 group/vol">
                   <button
