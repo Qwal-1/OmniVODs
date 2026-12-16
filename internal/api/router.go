@@ -125,6 +125,21 @@ func NewRouter(
 		shutdownCtx:       opts.ShutdownCtx,
 	}
 	s.traffic.StartFlusher(opts.ShutdownCtx, store)
+	if opts.ShutdownCtx != nil {
+		globalLiveChatHub.StartPollArchiver(opts.ShutdownCtx, func(poll db.DggPoll) {
+			saveCtx, cancel := context.WithTimeout(opts.ShutdownCtx, 5*time.Second)
+			defer cancel()
+			if err := s.store.UpsertDggPoll(saveCtx, poll); err != nil {
+				slog.Warn("save archived dgg poll failed", "id", poll.ID, "completed", poll.Completed, "err", err)
+				return
+			}
+			if poll.Completed {
+				slog.Info("archived completed dgg poll", "id", poll.ID, "question", poll.Question, "votes", poll.TotalVotes)
+			} else {
+				slog.Debug("archived active dgg poll", "id", poll.ID, "question", poll.Question)
+			}
+		})
+	}
 
 	readRL := NewRateLimiter(120, 40, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	chatRL := NewRateLimiter(60, 20, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
@@ -194,6 +209,7 @@ func NewRouter(
 			g.Get("/chat", s.handleGetChat)
 			g.Get("/chat/search", s.handleSearchChat)
 			g.Get("/chat/user-recent", s.handleUserRecentChat)
+			g.Get("/polls", s.handleGetDggPolls)
 		})
 
 		// Long-lived Live DGG Chat SSE stream (no request timeout)

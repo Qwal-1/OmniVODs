@@ -62,6 +62,9 @@ type Store interface {
 	GetRecentUserChatMessages(ctx context.Context, nick string, startMs, endMs int64, limit int) ([]ChatMessage, error)
 	PruneOldChatLogs(ctx context.Context, cutoffMs int64) (int64, int64, error)
 
+	UpsertDggPoll(ctx context.Context, poll DggPoll) error
+	GetDggPolls(ctx context.Context, startMs, endMs int64) ([]DggPoll, error)
+
 	GetAdminStats(ctx context.Context) (AdminDBStats, error)
 	FlushTrafficDelta(ctx context.Context, delta TrafficDelta) error
 	GetOrCreateVisitorSalt(ctx context.Context) ([]byte, error)
@@ -1904,5 +1907,84 @@ func (s *PostgresStore) PruneOldChatLogs(ctx context.Context, cutoffMs int64) (i
 	if err != nil {
 		return totalMsgs, 0, err
 	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM dgg_polls WHERE end_ms < $1`, cutoffMs); err != nil {
+		return totalMsgs, winTag.RowsAffected(), err
+	}
 	return totalMsgs, winTag.RowsAffected(), nil
+}
+
+func (s *PostgresStore) UpsertDggPoll(ctx context.Context, poll DggPoll) error {
+	if poll.ID == "" || poll.Question == "" || len(poll.Options) == 0 || poll.StartMs <= 0 {
+		return nil
+	}
+	optsJSON, err := json.Marshal(poll.Options)
+	if err != nil {
+		return fmt.Errorf("marshal poll options: %w", err)
+	}
+	votes := poll.Votes
+	if votes == nil {
+		votes = make([]int, len(poll.Options))
+	}
+	votesJSON, err := json.Marshal(votes)
+	if err != nil {
+		return fmt.Errorf("marshal poll votes: %w", err)
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO dgg_polls (
+			id, question, options, votes, total_votes, weighted,
+			started_by, duration_ms, start_ms, end_ms, completed, updated_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW())
+		ON CONFLICT (id) DO UPDATE SET
+			question = CASE WHEN EXCLUDED.question <> '' THEN EXCLUDED.question ELSE dgg_polls.question END,
+			options = CASE WHEN jsonb_array_length(EXCLUDED.options) > 0 THEN EXCLUDED.options ELSE dgg_polls.options END,
+			votes = CASE WHEN EXCLUDED.completed OR NOT dgg_polls.completed THEN EXCLUDED.votes ELSE dgg_polls.votes END,
+			total_votes = CASE WHEN EXCLUDED.completed OR NOT dgg_polls.completed THEN EXCLUDED.total_votes ELSE dgg_polls.total_votes END,
+			weighted = EXCLUDED.weighted OR dgg_polls.weighted,
+			started_by = CASE WHEN EXCLUDED.started_by <> '' THEN EXCLUDED.started_by ELSE dgg_polls.started_by END,
+			duration_ms = CASE WHEN EXCLUDED.duration_ms > 0 THEN EXCLUDED.duration_ms ELSE dgg_polls.duration_ms END,
+			end_ms = CASE WHEN EXCLUDED.completed OR EXCLUDED.end_ms > dgg_polls.end_ms THEN EXCLUDED.end_ms ELSE dgg_polls.end_ms END,
+			completed = dgg_polls.completed OR EXCLUDED.completed,
+			updated_at = NOW()
+	`,
+		poll.ID, poll.Question, optsJSON, votesJSON, poll.TotalVotes, poll.Weighted,
+		poll.StartedBy, poll.DurationMs, poll.StartMs, poll.EndMs, poll.Completed,
+	)
+	return err
+}
+
+func (s *PostgresStore) GetDggPolls(ctx context.Context, startMs, endMs int64) ([]DggPoll, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, question, options, votes, total_votes, weighted,
+		       started_by, duration_ms, start_ms, end_ms, completed
+		FROM dgg_polls
+		WHERE end_ms >= $1 AND start_ms <= $2
+		ORDER BY start_ms ASC
+		LIMIT 500
+	`, startMs, endMs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := []DggPoll{}
+	for rows.Next() {
+		var p DggPoll
+		var optsRaw, votesRaw []byte
+		if err := rows.Scan(
+			&p.ID, &p.Question, &optsRaw, &votesRaw, &p.TotalVotes, &p.Weighted,
+			&p.StartedBy, &p.DurationMs, &p.StartMs, &p.EndMs, &p.Completed,
+		); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal(optsRaw, &p.Options)
+		_ = json.Unmarshal(votesRaw, &p.Votes)
+		if p.Options == nil {
+			p.Options = []string{}
+		}
+		if p.Votes == nil {
+			p.Votes = []int{}
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }

@@ -262,6 +262,20 @@ export interface ChatMessage {
   text: string;
 }
 
+export interface DggPoll {
+  id: string;
+  question: string;
+  options: string[];
+  votes: number[];
+  totalVotes: number;
+  weighted: boolean;
+  startedBy: string;
+  durationMs: number;
+  startMs: number;
+  endMs: number;
+  completed: boolean;
+}
+
 export interface DggEmote {
   prefix: string;
   image: { url: string; width: number; height: number }[];
@@ -519,6 +533,14 @@ export const api = {
     });
     if (cursor) sp.set('cursor', cursor);
     return fetchJSON<{ messages: ChatMessage[]; nextCursor?: string }>(`/api/chat?${sp.toString()}`);
+  },
+
+  getPolls(startMs: number, endMs: number, signal?: AbortSignal) {
+    const sp = new URLSearchParams({
+      startMs: String(Math.floor(startMs)),
+      endMs: String(Math.floor(endMs)),
+    });
+    return fetchJSON<{ polls: DggPoll[] }>(`/api/polls?${sp.toString()}`, { signal });
   },
 
   searchChat(params: { q: string; nick?: string; aroundMs?: number; date?: string }) {

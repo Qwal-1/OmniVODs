@@ -63,6 +63,17 @@ html.dark .dgg-scroll::-webkit-scrollbar-thumb:hover {
   margin: 0 1px;
 }
 
+.poll-widget .emote {
+  zoom: 0.58;
+  vertical-align: middle;
+}
+
+@media (max-width: 1023px) {
+  .poll-widget .emote {
+    zoom: 0.5;
+  }
+}
+
 .msg-chat {
   line-height: 1.55;
 }

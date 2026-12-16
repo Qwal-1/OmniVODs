@@ -213,3 +213,22 @@ CREATE TABLE IF NOT EXISTS user_vod_sync (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, vod_id)
 );
+
+CREATE TABLE IF NOT EXISTS dgg_polls (
+    id TEXT PRIMARY KEY,
+    question TEXT NOT NULL,
+    options JSONB NOT NULL DEFAULT '[]'::jsonb,
+    votes JSONB NOT NULL DEFAULT '[]'::jsonb,
+    total_votes INTEGER NOT NULL DEFAULT 0,
+    weighted BOOLEAN NOT NULL DEFAULT FALSE,
+    started_by TEXT NOT NULL DEFAULT '',
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    start_ms BIGINT NOT NULL,
+    end_ms BIGINT NOT NULL,
+    completed BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_dgg_polls_start_ms ON dgg_polls(start_ms ASC);
+CREATE INDEX IF NOT EXISTS idx_dgg_polls_end_ms ON dgg_polls(end_ms ASC);

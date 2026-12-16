@@ -53,6 +53,12 @@ func (m *memStore) FlushTrafficDelta(ctx context.Context, delta db.TrafficDelta)
 func (m *memStore) GetOrCreateVisitorSalt(ctx context.Context) ([]byte, error) {
 	return make([]byte, 16), nil
 }
+func (m *memStore) UpsertDggPoll(ctx context.Context, poll db.DggPoll) error {
+	return nil
+}
+func (m *memStore) GetDggPolls(ctx context.Context, startMs, endMs int64) ([]db.DggPoll, error) {
+	return nil, nil
+}
 func (m *memStore) Close() {}
 func (m *memStore) PlayerDuration(ctx context.Context, id string) (int, error) {
 	if v := m.vods[id]; v.DurationSource == db.DurationYouTubePlayer {

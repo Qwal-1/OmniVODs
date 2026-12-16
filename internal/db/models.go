@@ -138,6 +138,20 @@ type ChatMessage struct {
 	Provider    string `json:"-"`
 }
 
+type DggPoll struct {
+	ID         string   `json:"id"`
+	Question   string   `json:"question"`
+	Options    []string `json:"options"`
+	Votes      []int    `json:"votes"`
+	TotalVotes int      `json:"totalVotes"`
+	Weighted   bool     `json:"weighted"`
+	StartedBy  string   `json:"startedBy"`
+	DurationMs int      `json:"durationMs"`
+	StartMs    int64    `json:"startMs"`
+	EndMs      int64    `json:"endMs"`
+	Completed  bool     `json:"completed"`
+}
+
 type VODListItem struct {
 	VOD
 	ChatStartMs     *int64    `json:"chatStartMs,omitempty"`

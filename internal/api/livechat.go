@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Qwal-1/omnivods/internal/db"
 )
 
 const (
@@ -29,12 +31,14 @@ const (
 )
 
 type liveChatHub struct {
-	mu       sync.Mutex
-	clients  map[chan string]struct{}
-	ring     []string
-	running  bool
-	stopCh   chan struct{}
-	idleStop *time.Timer
+	mu        sync.Mutex
+	clients   map[chan string]struct{}
+	ring      []string
+	running   bool
+	archiving bool
+	onPoll    func(db.DggPoll)
+	stopCh    chan struct{}
+	idleStop  *time.Timer
 }
 
 var globalLiveChatHub = &liveChatHub{
@@ -64,6 +68,45 @@ func (h *liveChatHub) subscribe() (chan string, []string, bool) {
 	return ch, history, true
 }
 
+// StartPollArchiver keeps the shared DGG chat WebSocket open for the lifetime of ctx
+// and invokes onPoll whenever a POLLSTART or POLLSTOP frame arrives.
+func (h *liveChatHub) StartPollArchiver(ctx context.Context, onPoll func(db.DggPoll)) {
+	if ctx == nil || onPoll == nil {
+		return
+	}
+	h.mu.Lock()
+	h.onPoll = onPoll
+	h.archiving = true
+	if h.idleStop != nil {
+		h.idleStop.Stop()
+		h.idleStop = nil
+	}
+	if !h.running {
+		h.running = true
+		h.stopCh = make(chan struct{})
+		go h.runUpstream(h.stopCh)
+	}
+	h.mu.Unlock()
+
+	slog.Info("started dgg poll archiver")
+
+	go func() {
+		<-ctx.Done()
+		h.mu.Lock()
+		h.archiving = false
+		h.onPoll = nil
+		if h.idleStop != nil {
+			h.idleStop.Stop()
+			h.idleStop = nil
+		}
+		if h.running && len(h.clients) == 0 {
+			close(h.stopCh)
+			h.running = false
+		}
+		h.mu.Unlock()
+	}()
+}
+
 func (h *liveChatHub) unsubscribe(ch chan string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -71,11 +114,11 @@ func (h *liveChatHub) unsubscribe(ch chan string) {
 		delete(h.clients, ch)
 		close(ch)
 	}
-	if len(h.clients) == 0 && h.running && h.idleStop == nil {
+	if len(h.clients) == 0 && !h.archiving && h.running && h.idleStop == nil {
 		h.idleStop = time.AfterFunc(dggChatIdleStop, func() {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			if len(h.clients) == 0 && h.running {
+			if len(h.clients) == 0 && !h.archiving && h.running {
 				close(h.stopCh)
 				h.running = false
 				h.idleStop = nil
@@ -111,7 +154,10 @@ func (h *liveChatHub) runUpstream(stopCh chan struct{}) {
 		default:
 		}
 
-		err := h.streamOnce(stopCh)
+		connected, err := h.streamOnce(stopCh)
+		if connected {
+			backoff = time.Second
+		}
 		select {
 		case <-stopCh:
 			return
@@ -131,14 +177,14 @@ func (h *liveChatHub) runUpstream(stopCh chan struct{}) {
 	}
 }
 
-func (h *liveChatHub) streamOnce(stopCh chan struct{}) error {
+func (h *liveChatHub) streamOnce(stopCh chan struct{}) (bool, error) {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	conn, err := tls.DialWithDialer(dialer, "tcp", dggChatWSAddr, &tls.Config{
 		ServerName: dggChatWSHost,
 		MinVersion: tls.VersionTLS12,
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer conn.Close()
 
@@ -155,7 +201,7 @@ func (h *liveChatHub) streamOnce(stopCh chan struct{}) error {
 
 	keyBytes := make([]byte, 16)
 	if _, err := rand.Read(keyBytes); err != nil {
-		return err
+		return false, err
 	}
 	wsKey := base64.StdEncoding.EncodeToString(keyBytes)
 
@@ -164,21 +210,21 @@ func (h *liveChatHub) streamOnce(stopCh chan struct{}) error {
 		dggChatWSPath, dggChatWSHost, wsKey,
 	)
 	if _, err := io.WriteString(conn, req); err != nil {
-		return err
+		return false, err
 	}
 
 	br := bufio.NewReaderSize(conn, 16*1024)
 	statusLine, err := br.ReadString('\n')
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !strings.Contains(statusLine, "101") {
-		return fmt.Errorf("unexpected ws status: %s", strings.TrimSpace(statusLine))
+		return false, fmt.Errorf("unexpected ws status: %s", strings.TrimSpace(statusLine))
 	}
 	for {
 		line, err := br.ReadString('\n')
 		if err != nil {
-			return err
+			return false, err
 		}
 		if line == "\r\n" || line == "\n" {
 			break
@@ -189,11 +235,11 @@ func (h *liveChatHub) streamOnce(stopCh chan struct{}) error {
 		_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 		opcode, payload, err := readWSFrame(br)
 		if err != nil {
-			return err
+			return true, err
 		}
 		switch opcode {
 		case 0x8: // close
-			return io.EOF
+			return true, io.EOF
 		case 0x9: // ping -> reply pong (masked client frame)
 			_ = writeMaskedWSFrame(conn, 0xA, payload)
 		case 0x1: // text
@@ -202,6 +248,15 @@ func (h *liveChatHub) streamOnce(stopCh chan struct{}) error {
 				raw := strings.TrimSpace(txt[4:])
 				if json.Valid([]byte(raw)) {
 					h.broadcast(raw)
+				}
+			} else if strings.HasPrefix(txt, "POLLSTART ") || strings.HasPrefix(txt, "POLLSTOP ") {
+				if poll, ok := parseDggPollFrame(txt, time.Now().UTC()); ok {
+					h.mu.Lock()
+					cb := h.onPoll
+					h.mu.Unlock()
+					if cb != nil {
+						go cb(*poll)
+					}
 				}
 			} else if strings.HasPrefix(txt, "PING ") {
 				_ = writeMaskedWSFrame(conn, 0x1, []byte("PONG "+txt[5:]))

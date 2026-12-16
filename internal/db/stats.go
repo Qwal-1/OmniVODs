@@ -656,6 +656,7 @@ type storageTableMeta struct {
 var storageTableCatalog = map[string]storageTableMeta{
 	"chat_messages":      {categoryKey: "chat", categoryLabel: "Chat Cache", tableLabel: "Cached chat messages"},
 	"chat_cache_windows": {categoryKey: "chat", categoryLabel: "Chat Cache", tableLabel: "Chat cache windows"},
+	"dgg_polls":          {categoryKey: "chat", categoryLabel: "Chat Cache", tableLabel: "Archived DGG polls"},
 	"chapters":           {categoryKey: "chapters", categoryLabel: "Chapter Cache", tableLabel: "Chapters & search indexes"},
 	"vods":               {categoryKey: "vods", categoryLabel: "VOD Library", tableLabel: "VOD metadata & search indexes"},
 	"kick_vods":          {categoryKey: "vods", categoryLabel: "VOD Library", tableLabel: "Kick VOD cache"},

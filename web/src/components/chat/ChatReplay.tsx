@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { AlertTriangle, ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, FastForward, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
-import { api, type ChatMessage } from '../../api/client';
+import { api, type ChatMessage, type DggPoll } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useTvMode } from '../../context/TvModeContext';
 import { formatClock, formatClockUTC } from '../../lib/format';
@@ -12,6 +12,7 @@ import {
   isGreentextMessage,
   type RenderedChatItem,
 } from './ChatMessageRenderer';
+import { ChatPollWidget } from './ChatPollWidget';
 import { loadDggAssets, resolveUserFlairs, type DggAssetMaps } from './dggAssets';
 
 const CHUNK_MS = 5 * 60 * 1000; // Fetch 5-minute slices
@@ -314,6 +315,8 @@ export function ChatReplay({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [polls, setPolls] = useState<DggPoll[]>([]);
+  const [dismissedPollId, setDismissedPollId] = useState<string | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
   const [bufferVersion, setBufferVersion] = useState(0);
 
@@ -535,6 +538,43 @@ export function ChatReplay({
       }
     }
   }, []);
+
+  // Load archived DGG polls overlapping this VOD's time window once per VOD/start time
+  useEffect(() => {
+    setPolls([]);
+    setDismissedPollId(null);
+    if (effectiveStartMs === undefined) return;
+    const controller = new AbortController();
+    const startMs = effectiveStartMs - 5 * 60 * 1000;
+    const endMs = effectiveStartMs + 16 * 60 * 60 * 1000;
+    api
+      .getPolls(startMs, endMs, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setPolls(res.polls ?? []);
+        }
+      })
+      .catch(() => {
+        // Polls are optional; silently ignore network errors
+      });
+    return () => controller.abort();
+  }, [vodId, effectiveStartMs]);
+
+  const activePoll = useMemo(() => {
+    if (activePlayheadMs === undefined || polls.length === 0) return null;
+    const RESULT_HOLD_MS = 20_000;
+    let match: DggPoll | null = null;
+    for (let i = 0; i < polls.length; i++) {
+      const p = polls[i];
+      if (activePlayheadMs >= p.startMs && activePlayheadMs <= p.endMs + RESULT_HOLD_MS) {
+        match = p;
+      } else if (p.startMs > activePlayheadMs) {
+        break;
+      }
+    }
+    if (match && match.id === dismissedPollId) return null;
+    return match;
+  }, [polls, activePlayheadMs, dismissedPollId]);
 
   const currentChunk = playheadMs === undefined ? undefined : Math.floor(playheadMs / CHUNK_MS) * CHUNK_MS;
   const prefetchNext = playheadMs !== undefined && currentChunk !== undefined && playheadMs - currentChunk >= CHUNK_MS / 2;
@@ -1607,6 +1647,15 @@ export function ChatReplay({
             </>
           )}
         </div>
+      )}
+
+      {activePoll && activePlayheadMs !== undefined && (
+        <ChatPollWidget
+          poll={activePoll}
+          playheadMs={activePlayheadMs}
+          assets={assets}
+          onDismiss={() => setDismissedPollId(activePoll.id)}
+        />
       )}
 
       {/* Chat Messages Area */}
