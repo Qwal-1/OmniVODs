@@ -54,7 +54,31 @@ func (s *PostgresStore) QueueLiveActivity(ctx context.Context, start int64) erro
 	_, err := s.pool.Exec(ctx, `INSERT INTO chat_activity_live(hour_ms,dataset)
  SELECT $1::bigint,'live' WHERE EXISTS (SELECT FROM kick_vods
  WHERE is_live AND updated_at>now()-interval '2 hours' AND start_ms < $1::bigint+300000)
- ON CONFLICT DO NOTHING`, start)
+ ON CONFLICT(hour_ms) DO UPDATE SET dataset='live',revision=excluded.revision,
+ attempts=0,due=now(),payload=NULL WHERE chat_activity_live.dataset='recovered'`, start)
+	return err
+}
+
+// RecoverLiveActivity probes at most one day of finished blocks. A stored
+// message is evidence for its own bin only, never for a complete cache window.
+func (s *PostgresStore) RecoverLiveActivity(ctx context.Context, cutoff, end int64) error {
+	if end <= cutoff {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+ WITH active AS (
+   SELECT min(start_ms) AS first_ms FROM kick_vods
+   WHERE is_live AND updated_at>now()-interval '2 hours' AND start_ms>0
+ ), blocks AS (
+   SELECT generate_series(greatest(first_ms/$3*$3,$1::bigint),$2::bigint-$3,$3) AS b
+   FROM active WHERE first_ms IS NOT NULL
+ )
+ INSERT INTO chat_activity_live(hour_ms,dataset)
+ SELECT b,'recovered' FROM blocks
+ WHERE NOT EXISTS (SELECT FROM chat_activity_live WHERE hour_ms=b)
+ AND NOT EXISTS (SELECT FROM chat_activity WHERE hour_ms=b/3600000*3600000 AND payload IS NOT NULL AND rules=$4)
+ AND (SELECT true FROM chat_messages WHERE timestamp_ms>=b AND timestamp_ms<b+$3 LIMIT 1)
+ ORDER BY b ON CONFLICT DO NOTHING`, max(cutoff, end-24*HourMS), end, LiveActivityMS, ActivityRules)
 	return err
 }
 
@@ -93,10 +117,10 @@ func (s *PostgresStore) PublishActivity(ctx context.Context, a ActivityHour) err
 }
 
 func (s *PostgresStore) Activity(ctx context.Context, from, to int64) ([]ActivityHour, error) {
-	rows, err := s.pool.Query(ctx, `SELECT hour_ms,revision,CASE WHEN rules=$3 THEN payload END,catalog,due IS NOT NULL,requested,false
+	rows, err := s.pool.Query(ctx, `SELECT hour_ms,revision,CASE WHEN rules=$3 THEN payload END,catalog,due IS NOT NULL,requested,false,dataset
  FROM chat_activity WHERE hour_ms >= $1 AND hour_ms < $2
  UNION ALL
- SELECT l.hour_ms,l.revision,l.payload,l.catalog,l.due IS NOT NULL,false,true
+ SELECT l.hour_ms,l.revision,l.payload,l.catalog,l.due IS NOT NULL,false,true,l.dataset
  FROM chat_activity_live l WHERE l.hour_ms >= $1 AND l.hour_ms < $2 AND l.rules=$3 AND l.payload IS NOT NULL
  AND NOT EXISTS (SELECT FROM chat_activity h WHERE h.hour_ms=l.hour_ms/3600000*3600000 AND h.payload IS NOT NULL AND h.rules=$3)
  ORDER BY hour_ms`, from, to, ActivityRules)
@@ -107,7 +131,7 @@ func (s *PostgresStore) Activity(ctx context.Context, from, to int64) ([]Activit
 	var hours []ActivityHour
 	for rows.Next() {
 		var a ActivityHour
-		if err := rows.Scan(&a.Hour, &a.Revision, &a.Payload, &a.Catalog, &a.Pending, &a.Requested, &a.Live); err != nil {
+		if err := rows.Scan(&a.Hour, &a.Revision, &a.Payload, &a.Catalog, &a.Pending, &a.Requested, &a.Live, &a.Dataset); err != nil {
 			return nil, err
 		}
 		hours = append(hours, a)

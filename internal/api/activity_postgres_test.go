@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"net/url"
@@ -330,5 +331,59 @@ func TestLiveActivityHandoff(t *testing.T) {
 	check(err)
 	if len(rows) != 1 || rows[0].Live {
 		t.Fatal("double-counted live block")
+	}
+}
+
+func TestRecoverLiveActivity(t *testing.T) {
+	store, _ := activityTestDB(t)
+	ctx := context.Background()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	const block = db.LiveActivityMS
+	start := time.Now().Truncate(time.Hour).Add(-time.Hour).UnixMilli()
+	end := start + 3*block
+	check(store.UpsertKickVOD(ctx, db.KickVOD{UUID: "live", StartMs: start + 1, IsLive: true}))
+	check(store.InsertLiveChatMessages(ctx, []db.ChatMessage{
+		{TimestampMs: start - 1, Nick: "Before"},
+		{TimestampMs: start + 1000, Nick: "Ana"},
+		{TimestampMs: end, Nick: "Open"},
+	}))
+	check(store.SaveChatMessages(ctx, "", start+2*block, end-1, []db.ChatMessage{{ID: 100, TimestampMs: end - 1, Nick: "Ben", Provider: "polecat"}}))
+	check(store.RecoverLiveActivity(ctx, 0, end))
+	check(store.RecoverLiveActivity(ctx, 0, end))
+	for _, want := range []int64{start + 2*block, start} {
+		a, err := store.NextActivity(ctx, 0, false, true)
+		check(err)
+		if !a.Live || a.Hour != want || a.Dataset != "recovered" {
+			t.Fatal("incorrect recovery", a)
+		}
+		a.Catalog = "v1"
+		a.Payload = []byte(`[{},{"m":2},{}]`)
+		check(store.PublishActivity(ctx, a))
+	}
+	check(store.RecoverLiveActivity(ctx, 0, end))
+	a, err := store.NextActivity(ctx, 0, false, true)
+	check(err)
+	if a.Hour != 0 {
+		t.Fatal("requeued, empty or unfinished block", a)
+	}
+	rows, err := store.Activity(ctx, start, end)
+	check(err)
+	body, err := renderActivity(rows, nil, false, false)
+	check(err)
+	var p activityPage
+	check(json.Unmarshal(body, &p))
+	if len(p.Intervals) != 2 || p.Intervals[0].Start != start+15000 || p.Intervals[1].Start != start+2*block+15000 || len(p.Covered) != 0 {
+		t.Fatal("incorrect gaps", p)
+	}
+	check(store.QueueLiveActivity(ctx, start))
+	a, err = store.NextActivity(ctx, 0, false, true)
+	check(err)
+	if a.Dataset != "live" || a.Hour != start {
+		t.Fatal("continuous coverage must replace recovered coverage", a)
 	}
 }

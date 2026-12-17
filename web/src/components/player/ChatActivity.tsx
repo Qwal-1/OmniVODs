@@ -90,10 +90,22 @@ function useActivity({ live, currentTime, player, id, origin, duration, gaps = e
   useEffect(() => {
     if (!live || !enabled) return;
     const events = new EventSource('/api/chat-activity/events');
+    // Ask once per live player, independent of playback, filters and SSE updates.
+    const controller = new AbortController();
+    const recovery = window.setTimeout(() => {
+      void fetch('/api/vods/' + encodeURIComponent(id) + '/chat-activity?recover=1', {
+        method: 'POST',
+        signal: controller.signal,
+      }).catch(() => {}); // The worker also checks at every five-minute boundary.
+    }, 250);
     events.onmessage = () => refresh((n) => n + 1);
     // A proxy may interrupt a long-lived connection. EventSource reconnects
     // automatically and gets a fresh snapshot on every connection.
-    return () => events.close();
+    return () => {
+      window.clearTimeout(recovery);
+      controller.abort();
+      events.close();
+    };
   }, [live, enabled, id]);
   useEffect(() => {
     setError('');

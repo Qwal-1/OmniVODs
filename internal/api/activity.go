@@ -25,9 +25,10 @@ import (
 
 type activityCache struct {
 	sync.Mutex
-	entries    map[string][]byte
-	touched    map[int64]bool
-	liveUpdate chan struct{}
+	entries     map[string][]byte
+	touched     map[int64]bool
+	liveUpdate  chan struct{}
+	recoverLive bool
 }
 
 func activityBudgetBytes() int64 {
@@ -112,7 +113,8 @@ func (s *Server) runActivity(ctx context.Context, store *db.PostgresStore) {
 	const idle = 2 * time.Second
 	tick := time.NewTimer(idle)
 	defer tick.Stop()
-	var refreshed, trimmed time.Time
+	var refreshed, trimmed, lastRecovery time.Time
+	var recoveredThrough int64
 	lastReport := time.Now()
 	for {
 		select {
@@ -147,6 +149,27 @@ func (s *Server) runActivity(ctx context.Context, store *db.PostgresStore) {
 					continue
 				}
 				refreshed = time.Now()
+			}
+			// Give the archiver first chance to seal continuously captured blocks.
+			// Recheck on startup, after each boundary, and on coalesced player opens.
+			through := (time.Now().UnixMilli() - chatArchiverSealGraceMs - 5000) / db.LiveActivityMS * db.LiveActivityMS
+			if time.Since(lastRecovery) >= 15*time.Second {
+				c := &s.activityCache
+				c.Lock()
+				recoverNow := c.recoverLive || through > recoveredThrough
+				c.recoverLive = false
+				c.Unlock()
+				if recoverNow {
+					lastRecovery = time.Now()
+					if err := store.RecoverLiveActivity(ctx, max(s.activityCutoff(), generationFloor()), through); err != nil {
+						slog.Warn("live activity recovery failed", "error", err)
+						c.Lock()
+						c.recoverLive = true
+						c.Unlock()
+					} else {
+						recoveredThrough = through
+					}
+				}
 			}
 			if err := s.activityStep(ctx, store); err != nil {
 				slog.Warn("activity worker failed", "error", err)
@@ -319,6 +342,9 @@ func renderActivity(hours []db.ActivityHour, selection map[string]bool, canGener
 			p.ReactionsPending = append(p.ReactionsPending, a.Hour/db.HourMS*db.HourMS)
 		}
 		for i, b := range summary {
+			if a.Dataset == "recovered" && b.Messages == 0 {
+				continue
+			}
 			interval := b.Filter(selection, available)
 			interval.Start = a.Hour + int64(i)*chat.IntervalMS
 			p.Intervals = append(p.Intervals, interval)
@@ -383,6 +409,17 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
 		if !generation() {
 			writeErr(w, 403, "generation disabled")
+			return
+		}
+		if q.Get("recover") == "1" {
+			if !v.IsLive {
+				writeErr(w, 422, "stream is offline")
+				return
+			}
+			s.activityCache.Lock()
+			s.activityCache.recoverLive = true
+			s.activityCache.Unlock()
+			w.WriteHeader(http.StatusAccepted)
 			return
 		}
 		hours := activityHours(from, min(to, archiveEnd.UnixMilli()), max(s.activityCutoff(), generationFloor()))
