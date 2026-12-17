@@ -75,3 +75,13 @@ test('signed-in edits never touch guest storage (Account A logout -> guest / Acc
   assert.deepEqual(readGuestPreferences(storage), {});
   assert.deepEqual(storage.dump(), {});
 });
+
+test('heatmap guest settings keep zero counts, false toggles and ignore temporary filters', () => {
+  const storage = createMemoryStorage();
+  writeGuestPreferences({ heatmapVisible: false, heatmapMarkers: false, heatmapEmoteCount: 0,
+    heatmapDotCount: 15, heatmapFilter: ['YEE', 'A', 'YEE', 'bad name', 'a,b'] }, storage);
+  assert.deepEqual(readGuestPreferences(storage), {
+    heatmapVisible: false, heatmapMarkers: false, heatmapEmoteCount: 0,
+    heatmapDotCount: 15,
+  });
+});

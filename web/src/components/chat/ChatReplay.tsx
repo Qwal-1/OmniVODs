@@ -119,6 +119,7 @@ interface ChatReplayProps {
   vodId: string;
   vodDate?: string;
   chatStartMs?: number;
+  onReplayOrigin?: (origin?: number) => void;
   startTimeSource: 'manual' | 'kick' | 'sheet' | 'none';
   manualOffsetSec: number;
   hasPersonalSync?: boolean;
@@ -146,6 +147,7 @@ export function ChatReplay({
   vodId,
   vodDate,
   chatStartMs,
+  onReplayOrigin,
   startTimeSource,
   manualOffsetSec,
   hasPersonalSync = false,
@@ -419,6 +421,7 @@ export function ChatReplay({
   // Positive delay shifts chat later (subtracts from effective chatStartMs).
   const effectiveStartMs =
     chatStartMs !== undefined ? chatStartMs - (totalOffset - manualOffsetSec) * 1000 : undefined;
+  useEffect(() => onReplayOrigin?.(effectiveStartMs), [effectiveStartMs, onReplayOrigin]);
   let gapShiftMs = 0;
   if (timeGaps && timeGaps.length > 0) {
     for (let i = 0; i < timeGaps.length; i++) {

@@ -30,6 +30,7 @@ import (
 )
 
 type UIDefaults struct {
+	ChatActivity         bool   `json:"chatActivity"`
 	ChatDelaySec         int    `json:"chatDelaySec"`
 	ChatMaxLines         int    `json:"chatMaxLines"`
 	ChatShowTimestamps   bool   `json:"chatShowTimestamps"`
@@ -52,6 +53,11 @@ func DefaultUIDefaults() UIDefaults {
 }
 
 type Server struct {
+	activityCache          activityCache
+	replayTimings          *replayTimings
+	activityBudget         int64
+	nextActivityImport     time.Time // owned by the single activity worker
+	retentionDays          int
 	store             db.Store
 	chatSvc           *chat.Service
 	assets            *chat.AssetsCache
@@ -72,6 +78,7 @@ type Server struct {
 }
 
 type RouterOptions struct {
+	RetentionDays          int
 	ShutdownCtx            context.Context
 	StaticDir              string
 	PublicBaseURL     string
@@ -106,6 +113,8 @@ func NewRouter(
 	}
 
 	s := &Server{
+		retentionDays:          opts.RetentionDays,
+		activityBudget:         activityBudgetBytes(),
 		store:             store,
 		chatSvc:           chatSvc,
 		assets:            assets,
@@ -127,10 +136,17 @@ func NewRouter(
 	s.traffic.StartFlusher(opts.ShutdownCtx, store)
 	if opts.ShutdownCtx != nil {
 		chatArchiver := newLiveChatArchiver(s.store)
-		chatArchiver.Start(opts.ShutdownCtx)
 		if s.chatSvc != nil {
 			s.chatSvc.SetLiveCoverage(chatArchiver.CoversLiveBucket)
 		}
+		if pg, ok := store.(*db.PostgresStore); ok && generation() && chatSvc != nil && assets != nil {
+			if requestedOnly() {
+				s.replayTimings = &replayTimings{}
+			}
+			chatArchiver.queueLive = pg.QueueLiveActivity
+			go s.runActivity(opts.ShutdownCtx, pg)
+		}
+		chatArchiver.Start(opts.ShutdownCtx)
 		globalLiveChatHub.StartArchiver(
 			opts.ShutdownCtx,
 			func(poll db.DggPoll) {
@@ -152,11 +168,13 @@ func NewRouter(
 		)
 	}
 
+	activityRL := NewRateLimiter(4, 2, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	readRL := NewRateLimiter(120, 40, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	chatRL := NewRateLimiter(60, 20, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	upstreamRL := NewRateLimiter(20, 10, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	authRL := NewRateLimiter(15, 5, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	if !opts.DisableRateLimit {
+		activityRL.StartSweeper(opts.ShutdownCtx)
 		readRL.StartSweeper(opts.ShutdownCtx)
 		chatRL.StartSweeper(opts.ShutdownCtx)
 		upstreamRL.StartSweeper(opts.ShutdownCtx)
@@ -201,6 +219,8 @@ func NewRouter(
 			g.With(s.optionalAuthMiddleware).Get("/vods", s.handleListVODs)
 			g.With(s.optionalAuthMiddleware, maxBodyBytesMiddleware(64<<10)).Post("/vods/query", s.handleQueryVODs)
 			g.With(s.optionalAuthMiddleware).Get("/vods/{id}", s.handleGetVOD)
+			g.With(s.optionalAuthMiddleware).Get("/vods/{id}/chat-activity", s.handleActivity)
+			g.With(applyRL(activityRL), s.optionalAuthMiddleware).Post("/vods/{id}/chat-activity", s.handleActivity)
 			g.Get("/vods/{id}/chapters", s.handleGetVODChapters)
 			g.Get("/dgg/emotes", s.handleEmotes)
 			g.Get("/dgg/flairs", s.handleFlairs)
@@ -223,6 +243,7 @@ func NewRouter(
 			g.Get("/polls", s.handleGetDggPolls)
 		})
 
+		api.With(applyRL(chatRL), s.optionalAuthMiddleware).Get("/chat-activity/events", s.activityEvents)
 		// Long-lived Live DGG Chat SSE stream (no request timeout)
 		api.With(applyRL(chatRL)).Get("/dgg/chat/stream", s.handleDggLiveChatStream)
 
@@ -296,10 +317,12 @@ func (s *Server) requireAdminMiddleware(next http.Handler) http.Handler {
 
 func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	defaults := s.defaults
+	defaults.ChatActivity = s.activityAllowed(r)
 	resp := map[string]any{
 		"user":      auth.UserFromContext(r.Context()),
 		"providers": s.authMgr.EnabledProviders(),
-		"defaults":  s.defaults,
+		"defaults":  defaults,
 	}
 	if s.siteContact != "" {
 		resp["siteContact"] = s.siteContact
@@ -322,7 +345,7 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	clean := make(map[string]any)
-	for _, k := range []string{"showTimestamps", "highlightDestiny", "hideNsfw", "hideNsfl", "harshIgnore"} {
+	for _, k := range []string{"showTimestamps", "highlightDestiny", "hideNsfw", "hideNsfl", "harshIgnore", "heatmapVisible", "heatmapMarkers"} {
 		if v, ok := raw[k]; ok {
 			if b, ok := v.(bool); ok {
 				clean[k] = b
@@ -334,6 +357,11 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 			if str, ok := v.(string); ok {
 				clean[k] = truncateUTF8Bytes(str, 1000)
 			}
+		}
+	}
+	for key, limit := range map[string]int{"heatmapEmoteCount": 10, "heatmapDotCount": 15} {
+		if n, ok := raw[key].(float64); ok && n >= 0 && n <= float64(limit) && n == float64(int(n)) {
+			clean[key] = int(n)
 		}
 	}
 	if v, ok := raw["maxLines"]; ok {

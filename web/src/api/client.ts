@@ -72,6 +72,10 @@ export interface VODDetail extends VOD {
 }
 
 export interface UserPreferences {
+  heatmapVisible?: boolean;
+  heatmapMarkers?: boolean;
+  heatmapEmoteCount?: number;
+  heatmapDotCount?: number;
   showTimestamps?: boolean;
   highlightDestiny?: boolean;
   hideNsfw?: boolean;
@@ -95,6 +99,7 @@ export interface AuthUser {
 }
 
 export interface UIDefaults {
+  chatActivity?: boolean;
   chatDelaySec: number;
   chatMaxLines: number;
   chatShowTimestamps: boolean;
@@ -187,6 +192,7 @@ export interface AdminStatsResponse {
     cachedChatMessages: number;
     dbSizeBytes: number;
     chatTableSizeBytes: number;
+    heatmapSizeBytes: number;
     storageBreakdown?: {
       key: string;
       label: string;

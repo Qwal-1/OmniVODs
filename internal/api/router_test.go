@@ -548,3 +548,14 @@ func TestChatContinuationReadsOnlyCachedMessages(t *testing.T) {
 		t.Fatalf("expected 400 for out-of-range timestamps, got %d", badRes.Code)
 	}
 }
+
+func TestHeatmapPreferences(t *testing.T) {
+	store := newMemStore()
+	server := Server{store: store, authMgr: auth.NewManager(store, config.Config{})}
+	req := httptest.NewRequest("PUT", "/api/me/preferences", strings.NewReader(`{"heatmapVisible":false,"heatmapMarkers":true,"heatmapEmoteCount":0,"heatmapDotCount":15,"heatmapFilter":["YEE","A","YEE","two words","x,y"]}`))
+	w := httptest.NewRecorder()
+	server.handleUpdatePreferences(w, req.WithContext(auth.WithUser(req.Context(), &auth.User{ID: "one"})))
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"preferences":{"heatmapDotCount":15,"heatmapEmoteCount":0,"heatmapMarkers":true,"heatmapVisible":false}}` {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}

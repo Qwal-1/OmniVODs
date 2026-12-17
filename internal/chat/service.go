@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"sync"
@@ -12,11 +13,13 @@ import (
 	"github.com/Qwal-1/omnivods/internal/db"
 )
 
+var errMissingDay = errors.New("archive day unavailable")
+
 const (
-	cacheBucketMs            = int64(60 * time.Minute / time.Millisecond)
-	liveBucketRefreshWindow  = 30 * time.Second
-	completedBucketCacheTTL  = 30 * time.Minute
-	completedBucketMaxKeys   = 4096
+	cacheBucketMs           = int64(60 * time.Minute / time.Millisecond)
+	liveBucketRefreshWindow = 30 * time.Second
+	completedBucketCacheTTL = 30 * time.Minute
+	completedBucketMaxKeys  = 4096
 )
 
 // Service coordinates cached PostgreSQL reads with the plug-and-play Provider.
@@ -70,7 +73,7 @@ func (s *Service) GetMessages(ctx context.Context, startMs, endMs int64, limit i
 		if b > math.MaxInt64-(cacheBucketMs-1) {
 			bEnd = math.MaxInt64
 		}
-		if err := s.ensureBucketCached(ctx, b, bEnd); err != nil {
+		if err := s.ensureBucketCached(ctx, b, bEnd); err != nil && !errors.Is(err, errMissingDay) {
 			return nil, err
 		}
 		if b > lastBucket-cacheBucketMs {
@@ -105,7 +108,7 @@ func (s *Service) SearchMessages(ctx context.Context, startMs, endMs int64, quer
 			if b > math.MaxInt64-(cacheBucketMs-1) {
 				bEnd = math.MaxInt64
 			}
-			if err := s.ensureBucketCached(ctx, b, bEnd); err != nil {
+			if err := s.ensureBucketCached(ctx, b, bEnd); err != nil && !errors.Is(err, errMissingDay) {
 				return nil, err
 			}
 			if b > lastBucket-cacheBucketMs {
@@ -171,7 +174,14 @@ func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) er
 			return nil, nil
 		}
 
+		missingKey := fmt.Sprintf("missing:%d", bStart/(24*cacheBucketMs))
+		if s.wasRecentlyFetched(missingKey) {
+			return nil, errMissingDay
+		}
 		msgs, err := s.provider.FetchRange(fetchCtx, bStart, bEnd)
+		if errors.Is(err, errMissingDay) {
+			s.markRecentlyFetched(missingKey)
+		}
 		if err != nil {
 			return nil, err
 		}

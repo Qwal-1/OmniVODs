@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { formatHMS, subjectColor } from '../../lib/format';
 
@@ -61,6 +61,7 @@ export interface StoryboardSegment {
 }
 
 interface SeekbarTooltipProps {
+  children?: ReactNode;
   hoverPct: number;
   hoverTimeSec: number;
   duration: number;
@@ -72,6 +73,7 @@ interface SeekbarTooltipProps {
 }
 
 export function SeekbarTooltip({
+  children,
   hoverPct,
   hoverTimeSec,
   duration,
@@ -184,11 +186,11 @@ export function SeekbarTooltip({
   return (
     <div
       style={{
-        left: `clamp(104px, ${(hoverPct * 100).toFixed(3)}%, calc(100% - 104px))`,
+        left: `clamp(112px, ${(hoverPct * 100).toFixed(3)}%, calc(100% - 112px))`,
       }}
-      className="pointer-events-none absolute bottom-7 -translate-x-1/2 z-30 flex flex-col items-center"
+      className="seek-preview pointer-events-none absolute bottom-7 -translate-x-1/2 z-30 flex flex-col items-center"
     >
-      <div className="max-w-[260px] rounded-lg bg-[#111318]/95 border border-zinc-700/90 p-1.5 shadow-2xl text-center backdrop-blur flex flex-col items-center">
+      <div className="seek-card w-[220px] rounded-lg bg-[#111318]/95 border border-zinc-700/90 p-1.5 shadow-2xl text-center backdrop-blur flex flex-col items-center">
         {showThumbnail && sprite && (
           <div
             style={{
@@ -199,12 +201,12 @@ export function SeekbarTooltip({
               backgroundSize: `${sprite.sheetW}px auto`,
               backgroundRepeat: 'no-repeat',
             }}
-            className="rounded overflow-hidden bg-zinc-900 border border-zinc-800/80 mb-1.5 shrink-0"
+            className="seek-thumbnail rounded overflow-hidden bg-zinc-900 border border-zinc-800/80 mb-1.5 shrink-0"
           />
         )}
-        <div className="px-1">
+        <div className="seek-details px-1">
           {hoverChapter && (
-            <div className="mb-0.5 space-y-0.5">
+            <div className="seek-chapter mb-0.5 space-y-0.5">
               {hoverChapter.subject && (
                 <span
                   className={`inline-block px-1.5 py-0 rounded border text-[10px] font-medium ${subjectColor(
@@ -222,6 +224,7 @@ export function SeekbarTooltip({
           <span className="font-mono text-[11px] text-zinc-200 font-semibold">
             {formatHMS(hoverTimeSec)}
           </span>
+          {children}
         </div>
       </div>
     </div>

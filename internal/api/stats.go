@@ -626,7 +626,13 @@ func (s *Server) trafficMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		rec := &statusCaptureWriter{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(rec, r)
+		if s.replayTimings != nil && r.URL.Path == "/api/chat" {
+			started := time.Now()
+			next.ServeHTTP(rec, r)
+			s.replayTimings.record(time.Since(started), rec.status)
+		} else {
+			next.ServeHTTP(rec, r)
+		}
 		ip := clientIPWithCloudflare(r, s.trustProxyHeaders, s.trustCloudflareHeaders)
 		path := r.URL.Path
 		if rec.status >= 400 && strings.HasPrefix(path, "/api/vods/") {

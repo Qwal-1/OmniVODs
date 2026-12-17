@@ -257,6 +257,9 @@ func (p *PolecatProvider) fetchPage(ctx context.Context, dayStr string, size, of
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusNotFound {
+		if offset == 0 {
+			return nil, errMissingDay
+		}
 		return nil, nil
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {

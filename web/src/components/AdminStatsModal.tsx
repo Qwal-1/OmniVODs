@@ -521,7 +521,7 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
                   <StatCard
                     label="Postgres Size"
                     value={formatBytes(data.db.dbSizeBytes)}
-                    sub={`chat: ${formatBytes(data.db.chatTableSizeBytes)}`}
+                    sub={`Chat ${formatBytes(data.db.chatTableSizeBytes)} · Heatmaps ${formatBytes(data.db.heatmapSizeBytes)}`}
                   />
                 </div>
                 {data.db.storageBreakdown && data.db.storageBreakdown.length > 0 && (

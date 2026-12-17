@@ -63,15 +63,15 @@ type VODViewer struct {
 }
 
 type TrafficDelta struct {
-	Day            string
-	UniqueVisitors int
-	UniqueWatchers int
-	TotalRequests  int64
-	ChatRequests   int64
-	KickRequests   int64
-	SearchRequests int64
-	PeakActive     int
-	PeakWatching   int
+	Day             string
+	UniqueVisitors  int
+	UniqueWatchers  int
+	TotalRequests   int64
+	ChatRequests    int64
+	KickRequests    int64
+	SearchRequests  int64
+	PeakActive      int
+	PeakWatching    int
 	VODViewers      []VODViewer
 	VisitorHashes   map[int64]bool     // ip_hash -> watched
 	TVVisitorHashes map[int64]struct{} // ip_hash seen via OmniVODsTV UA
@@ -123,6 +123,7 @@ type AdminDBStats struct {
 	TotalChapters      int                   `json:"totalChapters"`
 	CachedChatMessages int                   `json:"cachedChatMessages"`
 	DBSizeBytes        int64                 `json:"dbSizeBytes"`
+	HeatmapSizeBytes   int64                 `json:"heatmapSizeBytes"`
 	ChatTableSizeBytes int64                 `json:"chatTableSizeBytes"`
 	StorageBreakdown   []StorageCategoryStat `json:"storageBreakdown"`
 }
@@ -366,7 +367,8 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 			c.vods_with_chapters, v.total_lib_sec, c.total_chapters,
 			COALESCE((SELECT n_live_tup FROM pg_stat_user_tables WHERE relname = 'chat_messages'), 0),
 			pg_database_size(current_database()),
-			pg_total_relation_size('chat_messages')
+			pg_total_relation_size('chat_messages'),
+			pg_total_relation_size('chat_activity') + pg_total_relation_size('chat_activity_live')
 		FROM u, s, p, v, c
 	`).Scan(
 		&out.TotalUsers,
@@ -391,6 +393,7 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 		&out.CachedChatMessages,
 		&out.DBSizeBytes,
 		&out.ChatTableSizeBytes,
+		&out.HeatmapSizeBytes,
 	)
 	if err != nil {
 		return out, err
@@ -654,6 +657,9 @@ type storageTableMeta struct {
 }
 
 var storageTableCatalog = map[string]storageTableMeta{
+	"chat_activity_live": {categoryKey: "heatmaps", categoryLabel: "Heatmaps", tableLabel: "Live chat heatmaps"},
+	"chat_activity":      {categoryKey: "heatmaps", categoryLabel: "Heatmaps", tableLabel: "Hourly chat heatmaps"},
+	"activity_discovery": {categoryKey: "heatmaps", categoryLabel: "Heatmaps", tableLabel: "Archive discovery queue"},
 	"chat_messages":      {categoryKey: "chat", categoryLabel: "Chat Cache", tableLabel: "Cached chat messages"},
 	"chat_cache_windows": {categoryKey: "chat", categoryLabel: "Chat Cache", tableLabel: "Chat cache windows"},
 	"dgg_polls":          {categoryKey: "chat", categoryLabel: "Chat Cache", tableLabel: "Archived DGG polls"},

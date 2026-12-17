@@ -1,3 +1,4 @@
+import { ActivityProvider } from '../components/player/ChatActivity';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FastForward, FileSpreadsheet, ListVideo, Loader2, MessageSquare, Rewind, RotateCcw, Settings, Share2, X } from 'lucide-react';
@@ -121,6 +122,7 @@ export function WatchPage() {
   const [startSec, setStartSec] = useState(querySec);
   const [currentTimeSec, setCurrentTimeSec] = useState(querySec);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [replayOrigin, setReplayOrigin] = useState<number>();
   const [playerDurationSec, setPlayerDurationSec] = useState(0);
   const [rightTab, setRightTab] = useState<'chat' | 'chapters'>('chat');
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
@@ -1392,6 +1394,13 @@ export function WatchPage() {
             : 'max-lg:landscape:flex-row lg:flex-row'
         }`}
       >
+        <ActivityProvider
+          id={defaults.chatActivity && !isTvMode && !isCustomVod && ['youtube','kick'].includes(vod.source) ? vod.id : ''}
+          player={useKickPlayer ? 'kick' : 'youtube'}
+          currentTime={currentTimeSec}
+          live={!!vod.isLive}
+          origin={replayOrigin ?? 0} duration={effectiveDurationSec} gaps={chatTimeGaps} seek={handleSeek}
+        >
         {/* Left: Player + Active Chapter Bar */}
         <div className="flex-1 max-lg:portrait:flex-none flex flex-col min-w-0 min-h-0 bg-black">
           <div className="flex-1 min-h-[240px] max-lg:min-h-0 max-lg:portrait:flex-none max-lg:portrait:w-full relative">
@@ -1528,6 +1537,8 @@ export function WatchPage() {
             />
           )}
         </div>
+
+        </ActivityProvider>
 
         {/* Draggable resize border between player and chat (desktop) */}
         <div
@@ -1701,6 +1712,7 @@ export function WatchPage() {
                 vodId={vod.id}
                 vodDate={vod.date}
                 chatStartMs={vod.chatStartMs}
+                onReplayOrigin={setReplayOrigin}
                 startTimeSource={vod.startTimeSource}
                 manualOffsetSec={vod.manualOffsetSec}
                 hasPersonalSync={Boolean(vod.hasPersonalSync)}

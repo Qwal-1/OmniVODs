@@ -241,3 +241,104 @@ CREATE TABLE IF NOT EXISTS dgg_polls (
 
 CREATE INDEX IF NOT EXISTS idx_dgg_polls_start_ms ON dgg_polls(start_ms ASC);
 CREATE INDEX IF NOT EXISTS idx_dgg_polls_end_ms ON dgg_polls(end_ms ASC);
+
+-- One canonical replay dataset (sealed DGG or completed provider import).
+-- A new revision replaces its predecessor. NULL payload means no coverage.
+CREATE SEQUENCE IF NOT EXISTS activity_revision;
+CREATE TABLE IF NOT EXISTS chat_activity (
+    hour_ms bigint PRIMARY KEY,
+    revision bigint NOT NULL DEFAULT nextval('activity_revision'),
+    dataset text NOT NULL DEFAULT '',
+    catalog text NOT NULL DEFAULT '',
+    rules integer NOT NULL DEFAULT 0,
+    payload bytea,
+    attempts integer NOT NULL DEFAULT 0,
+    due timestamptz DEFAULT now()
+);
+-- A viewer request opts an hour into the limited rollout, including when
+-- its cache window is completed later by ordinary chat replay.
+ALTER TABLE chat_activity ADD COLUMN IF NOT EXISTS requested boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS activity_due ON chat_activity(due, hour_ms) WHERE due IS NOT NULL;
+
+ALTER TABLE chat_activity ADD COLUMN IF NOT EXISTS last_used timestamptz;
+
+-- Provisional five-minute summaries share the hourly job format and revision
+-- sequence. They never mark a replay cache window complete.
+CREATE TABLE IF NOT EXISTS chat_activity_live (LIKE chat_activity INCLUDING DEFAULTS INCLUDING INDEXES);
+
+CREATE OR REPLACE FUNCTION activity_window() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- Legacy ten-minute windows can share a start with a completed hour.
+    IF TG_OP <> 'INSERT' THEN
+        IF TG_OP = 'DELETE' OR NEW.start_ms IS DISTINCT FROM OLD.start_ms
+           OR NEW.end_ms IS DISTINCT FROM OLD.end_ms OR NOT NEW.complete THEN
+            DELETE FROM chat_activity WHERE hour_ms=OLD.start_ms AND dataset=OLD.window_key;
+            IF OLD.complete THEN
+                DELETE FROM chat_activity_live WHERE hour_ms BETWEEN OLD.start_ms AND OLD.end_ms;
+            END IF;
+        END IF;
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RETURN NULL;
+    END IF;
+    IF NEW.complete AND NEW.start_ms % 3600000 = 0 AND NEW.end_ms=NEW.start_ms+3599999 THEN
+        INSERT INTO chat_activity(hour_ms,dataset) VALUES(NEW.start_ms,NEW.window_key)
+        ON CONFLICT(hour_ms) DO UPDATE SET revision=excluded.revision, dataset=excluded.dataset,
+            payload=NULL, attempts=0, due=now();
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER activity_window AFTER INSERT OR UPDATE OR DELETE ON chat_cache_windows
+FOR EACH ROW EXECUTE FUNCTION activity_window();
+
+-- Invalidate corrections once per affected hour, including explicit deletes.
+CREATE OR REPLACE FUNCTION activity_changed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE chat_activity SET revision=nextval('activity_revision'),payload=NULL,due=now(),attempts=0
+    WHERE hour_ms IN (SELECT DISTINCT timestamp_ms / 3600000 * 3600000 FROM changed)
+      AND dataset <> '';
+    UPDATE chat_activity_live SET revision=nextval('activity_revision'),payload=NULL,due=now(),attempts=0
+    WHERE hour_ms IN (SELECT DISTINCT timestamp_ms / 300000 * 300000 FROM changed);
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER activity_deleted AFTER DELETE ON chat_messages
+REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION activity_changed();
+CREATE OR REPLACE TRIGGER activity_updated AFTER UPDATE ON chat_messages
+REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION activity_changed();
+CREATE OR REPLACE TRIGGER activity_moved AFTER UPDATE ON chat_messages
+REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION activity_changed();
+CREATE OR REPLACE TRIGGER activity_inserted AFTER INSERT ON chat_messages
+REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION activity_changed();
+
+-- Capture discovery across all sync upserts, including late timing matches.
+CREATE TABLE IF NOT EXISTS activity_discovery (
+    vod_id text PRIMARY KEY REFERENCES vods(id) ON DELETE CASCADE,
+    revision bigint DEFAULT nextval('activity_revision')
+);
+CREATE OR REPLACE FUNCTION discover_activity() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.source IN ('youtube','kick') AND NEW.duration_sec>0 AND
+        coalesce(NEW.manual_start_ms,NEW.kick_start_ms,NEW.sheet_start_ms) IS NOT NULL AND
+        (TG_OP='INSERT' OR (NEW.duration_sec,NEW.kick_start_ms,NEW.sheet_start_ms,NEW.kick_vod_ids,NEW.manual_start_ms,NEW.manual_offset_sec)
+        IS DISTINCT FROM (OLD.duration_sec,OLD.kick_start_ms,OLD.sheet_start_ms,OLD.kick_vod_ids,OLD.manual_start_ms,OLD.manual_offset_sec)) THEN
+        INSERT INTO activity_discovery(vod_id) VALUES(NEW.id)
+        ON CONFLICT(vod_id) DO UPDATE SET revision=excluded.revision;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER discover_activity AFTER INSERT OR UPDATE ON vods
+FOR EACH ROW EXECUTE FUNCTION discover_activity();
+
+CREATE INDEX IF NOT EXISTS activity_discovery_revision ON activity_discovery(revision);
+
+-- A stream may finish without another change to its reported duration.
+CREATE OR REPLACE FUNCTION discover_sealed_kick() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO activity_discovery(vod_id)
+    SELECT id FROM vods WHERE kick_vod_id=NEW.uuid
+        OR (cardinality(kick_vod_ids)>0 AND kick_vod_ids @> ARRAY[NEW.uuid])
+    ON CONFLICT(vod_id) DO UPDATE SET revision=excluded.revision;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER discover_sealed_kick AFTER UPDATE OF is_live ON kick_vods
+FOR EACH ROW WHEN (OLD.is_live AND NOT NEW.is_live) EXECUTE FUNCTION discover_sealed_kick();
