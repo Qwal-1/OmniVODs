@@ -30,3 +30,14 @@ The companion Android TV app lives in `Qwal-1/OmniVODs-TV` (local sibling `../om
   - Keep `Unwrap() http.ResponseWriter` on `statusCaptureWriter` (`internal/api/stats.go`) so `http.ResponseController` can flush and clear `http.Server.WriteTimeout` on `/api/dgg/chat/stream`.
   - Keep `backdrop-filter: none` under `html.tv-mode` (`web/src/tv.css`) to avoid GPU readback lag on Android TV WebViews.
   - Adding a new Live DGG embed domain requires both updating `web/src/lib/dggEmbed.ts` here and whitelisting the host in `../omnivods-tv/app/src/main/java/com/omnivods/tv/TvWebViewClients.kt`.
+ 
+## Production server limits
+
+OmniVODs, PostgreSQL 17 and Cloudflare Tunnel share one Oracle Cloud `VM.Standard.E2.1.Micro` running Ubuntu 24.04 under Docker Compose.
+
+- The host reports 1 OCPU with fractional sustained CPU capacity, 1 GB RAM (about 952 MiB usable), 2 GiB swap and 0.48 Gbps network bandwidth. Budget memory across all services and the OS. Sustained swapping can stall playback.
+- The 45 GiB root filesystem on block storage holds PostgreSQL data, indexes, WAL, Docker images and logs. Check current free space before backfills or large migrations and allow for temporary disk usage.
+- Production uses `DB_MAX_CONNS=15` for OmniVODs and PostgreSQL settings `max_connections=50`, `shared_buffers=128MB` and `effective_cache_size=384MB`. The last value is a planner estimate. Leave connection and memory headroom for sync and maintenance.
+
+Prefer indexed time ranges and bounded batches for chat queries. Start heavy background work with one worker and reuse results across viewers. Before increasing concurrency, measure peak memory, swap activity, disk I/O and playback latency during concurrent sync and replay. Recheck these deployment details when the host or configuration changes.
+
