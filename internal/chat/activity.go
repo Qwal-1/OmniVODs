@@ -162,7 +162,11 @@ func activityPageFloor() time.Duration {
 }
 
 func (s *Service) BuildActivity(ctx context.Context, a *db.ActivityHour, assets activityCatalog) error {
-	end := a.Hour + db.HourMS - 1
+	span := db.HourMS
+	if a.Live {
+		span = db.LiveActivityMS
+	}
+	end := a.Hour + span - 1
 	raw, tag, _ := assets.EmotesWithETag(ctx)
 	var catalog []struct {
 		Prefix string
@@ -204,6 +208,6 @@ func (s *Service) BuildActivity(ctx context.Context, a *db.ActivityHour, assets 
 		a.Catalog = tag
 	}
 	var err error
-	a.Payload, err = json.Marshal(c.summary)
+	a.Payload, err = json.Marshal(c.summary[:span/IntervalMS])
 	return err
 }

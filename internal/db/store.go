@@ -1935,6 +1935,9 @@ func (s *PostgresStore) PruneOldChatLogs(ctx context.Context, cutoffMs int64) (i
 		return 0, 0, nil
 	}
 	// Include failed and queued hours without a cache window, even with the worker paused.
+	if _, err := s.pool.Exec(ctx, `DELETE FROM chat_activity_live WHERE hour_ms < $1`, cutoffMs); err != nil {
+		return 0, 0, err
+	}
 	if _, err := s.pool.Exec(ctx, `DELETE FROM chat_activity WHERE hour_ms < $1`, cutoffMs); err != nil {
 		return 0, 0, err
 	}

@@ -136,7 +136,6 @@ func NewRouter(
 	s.traffic.StartFlusher(opts.ShutdownCtx, store)
 	if opts.ShutdownCtx != nil {
 		chatArchiver := newLiveChatArchiver(s.store)
-		chatArchiver.Start(opts.ShutdownCtx)
 		if s.chatSvc != nil {
 			s.chatSvc.SetLiveCoverage(chatArchiver.CoversLiveBucket)
 		}
@@ -144,8 +143,10 @@ func NewRouter(
 			if requestedOnly() {
 				s.replayTimings = &replayTimings{}
 			}
+			chatArchiver.queueLive = pg.QueueLiveActivity
 			go s.runActivity(opts.ShutdownCtx, pg)
 		}
+		chatArchiver.Start(opts.ShutdownCtx)
 		globalLiveChatHub.StartArchiver(
 			opts.ShutdownCtx,
 			func(poll db.DggPoll) {
@@ -242,6 +243,7 @@ func NewRouter(
 			g.Get("/polls", s.handleGetDggPolls)
 		})
 
+		api.With(applyRL(chatRL), s.optionalAuthMiddleware).Get("/chat-activity/events", s.activityEvents)
 		// Long-lived Live DGG Chat SSE stream (no request timeout)
 		api.With(applyRL(chatRL)).Get("/dgg/chat/stream", s.handleDggLiveChatStream)
 

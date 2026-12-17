@@ -1395,9 +1395,10 @@ export function WatchPage() {
         }`}
       >
         <ActivityProvider
-          id={defaults.chatActivity && !isTvMode && !isCustomVod && !vod.isLive && ['youtube','kick'].includes(vod.source) ? vod.id : ''}
+          id={defaults.chatActivity && !isTvMode && !isCustomVod && ['youtube','kick'].includes(vod.source) ? vod.id : ''}
           player={useKickPlayer ? 'kick' : 'youtube'}
           currentTime={currentTimeSec}
+          live={!!vod.isLive}
           origin={replayOrigin ?? 0} duration={effectiveDurationSec} gaps={chatTimeGaps} seek={handleSeek}
         >
         {/* Left: Player + Active Chapter Bar */}

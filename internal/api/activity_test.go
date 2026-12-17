@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -92,5 +93,24 @@ func TestReplayTimings(t *testing.T) {
 	}
 	if n, _, p95 := timings.drain(); n != 600 || p95 != time.Second {
 		t.Fatal(n, p95)
+	}
+}
+
+func TestActivityDefaultsAndOverrides(t *testing.T) {
+	s := Server{}
+	guest := httptest.NewRequest("GET", "/", nil)
+	t.Setenv("CHAT_ACTIVITY_DISPLAY", "")
+	t.Setenv("CHAT_ACTIVITY_GENERATE", "")
+	if !s.activityAllowed(guest) || activityGenerationMode() != "on-demand" || !generation() || requestedOnly() {
+		t.Fatal("expected public on-demand heatmaps")
+	}
+	t.Setenv("CHAT_ACTIVITY_DISPLAY", "off")
+	if s.activityAllowed(guest) || !generation() {
+		t.Fatal("display override affected generation")
+	}
+	t.Setenv("CHAT_ACTIVITY_DISPLAY", "public")
+	t.Setenv("CHAT_ACTIVITY_GENERATE", "false")
+	if !s.activityAllowed(guest) || generation() {
+		t.Fatal("generation override affected display")
 	}
 }

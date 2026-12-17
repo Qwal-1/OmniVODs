@@ -133,3 +133,22 @@ func TestActivityPagePacing(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveActivityBlock(t *testing.T) {
+	start := db.HourMS
+	store := &stubChatStore{savedMsgs: []db.ChatMessage{
+		{ID: -1, TimestampMs: start + db.LiveActivityMS - 1, Nick: "Ana", Text: "A"},
+		{ID: -2, TimestampMs: start + db.LiveActivityMS, Nick: "Ben", Text: "B"},
+	}}
+	assets := NewAssetsCache()
+	assets.emotesExpiry = time.Now().Add(time.Hour)
+	assets.emotesRaw = []byte("[]")
+	a := db.ActivityHour{Hour: start, Live: true}
+	if err := NewService(store, brokenProvider{}).BuildActivity(context.Background(), &a, assets); err != nil {
+		t.Fatal(err)
+	}
+	var bins []Bucket
+	if err := json.Unmarshal(a.Payload, &bins); err != nil || len(bins) != 20 || bins[19].Messages != 1 {
+		t.Fatal(err, bins)
+	}
+}

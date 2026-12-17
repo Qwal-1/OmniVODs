@@ -66,8 +66,8 @@ func TestActivityPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("CHAT_ACTIVITY_DISPLAY", "public")
-	t.Setenv("CHAT_ACTIVITY_GENERATE", "on-demand")
+	t.Setenv("CHAT_ACTIVITY_DISPLAY", "")
+	t.Setenv("CHAT_ACTIVITY_GENERATE", "")
 	start := db.HourMS
 	check(store.UpsertVODWithChapters(ctx, db.VOD{ID: "yt:test", ExternalID: "test", Source: "youtube", DurationSec: 3600, SheetStartMs: &start}, nil))
 	discovered, _, err := store.DiscoverActivity(ctx)
@@ -219,8 +219,8 @@ func TestAccountHeatmapPreferencesPostgres(t *testing.T) {
 }
 
 func TestAdminRequestedActivity(t *testing.T) {
-	t.Setenv("CHAT_ACTIVITY_GENERATE", "")
-	t.Setenv("CHAT_ACTIVITY_DISPLAY", "")
+	t.Setenv("CHAT_ACTIVITY_GENERATE", "requested")
+	t.Setenv("CHAT_ACTIVITY_DISPLAY", "admin")
 	store, _ := activityTestDB(t)
 	ctx := context.Background()
 	start := time.Now().UTC().Truncate(time.Hour).Add(-3 * time.Hour).UnixMilli()
@@ -269,5 +269,66 @@ func TestAdminRequestedActivity(t *testing.T) {
 	request(admin, "POST", 202)
 	if a, err = store.NextActivity(ctx, 0, true, true); err != nil || a.Hour != 0 {
 		t.Fatal("unrelated or duplicate job", err, a.Hour)
+	}
+}
+
+func TestLiveActivityHandoff(t *testing.T) {
+	store, _ := activityTestDB(t)
+	ctx := context.Background()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := time.Now().Truncate(time.Hour).Add(-time.Hour).UnixMilli()
+	check(store.QueueLiveActivity(ctx, start))
+	a, err := store.NextActivity(ctx, 0, false, true)
+	check(err)
+	if a.Hour != 0 {
+		t.Fatal("activity generated while offline")
+	}
+	check(store.UpsertKickVOD(ctx, db.KickVOD{UUID: "live", StartMs: start, IsLive: true}))
+	check(store.QueueLiveActivity(ctx, start))
+	check(store.QueueLiveActivity(ctx, start))
+	a, err = store.NextActivity(ctx, 0, false, true)
+	check(err)
+	if !a.Live || a.Hour != start {
+		t.Fatal("no unattended live job", a)
+	}
+	// A late message invalidates an in-flight build, but the next block does not.
+	check(store.InsertLiveChatMessages(ctx, []db.ChatMessage{{TimestampMs: start + 1, Nick: "Ana", Text: "A"}}))
+	a.Payload = []byte("[{}]")
+	a.Catalog = "v1"
+	check(store.PublishActivity(ctx, a))
+	rows, err := store.Activity(ctx, start, start+db.HourMS)
+	check(err)
+	if len(rows) != 0 {
+		t.Fatal("published stale block")
+	}
+	a, err = store.NextActivity(ctx, 0, false, true)
+	check(err)
+	check(store.InsertLiveChatMessages(ctx, []db.ChatMessage{{TimestampMs: start + db.LiveActivityMS, Nick: "Ben", Text: "B"}}))
+	a.Payload = []byte("[{}]")
+	a.Catalog = "v1"
+	check(store.PublishActivity(ctx, a))
+	rows, err = store.Activity(ctx, start, start+db.HourMS)
+	check(err)
+	if len(rows) != 1 || !rows[0].Live {
+		t.Fatal("live block missing")
+	}
+	check(store.MarkChatWindowComplete(ctx, fmt.Sprintf("dgg:1h:%d", start), start, start+db.HourMS-1, 2))
+	a, err = store.NextActivity(ctx, 0, false, false)
+	check(err)
+	if a.Live || a.Hour != start {
+		t.Fatal("missing full hour")
+	}
+	a.Payload = []byte("[{}]")
+	a.Catalog = "v1"
+	check(store.PublishActivity(ctx, a))
+	rows, err = store.Activity(ctx, start, start+db.HourMS)
+	check(err)
+	if len(rows) != 1 || rows[0].Live {
+		t.Fatal("double-counted live block")
 	}
 }

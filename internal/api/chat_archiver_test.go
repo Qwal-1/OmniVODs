@@ -89,3 +89,27 @@ func TestLiveChatArchiverCoverageAndSealing(t *testing.T) {
 		t.Fatalf("expected hour21 with disconnect NOT to be sealed")
 	}
 }
+
+func TestLiveActivityRequiresFullBlock(t *testing.T) {
+	start := time.Date(2026, 12, 16, 10, 5, 0, 0, time.UTC)
+	now := start.Add(5*time.Minute + 9*time.Second)
+	a := newLiveChatArchiver(nil)
+	a.now = func() time.Time { return now }
+	a.connected = true
+	a.connectedSinceMs = start.UnixMilli()
+	var queued []int64
+	a.queueLive = func(_ context.Context, h int64) error { queued = append(queued, h); return nil }
+	a.maybeQueueLiveBlock(context.Background())
+	now = now.Add(time.Second)
+	a.connectedSinceMs++
+	a.maybeQueueLiveBlock(context.Background())
+	if len(queued) != 0 {
+		t.Fatal("premature live job")
+	}
+	a.connectedSinceMs--
+	a.maybeQueueLiveBlock(context.Background())
+	a.maybeQueueLiveBlock(context.Background())
+	if len(queued) != 1 || queued[0] != start.UnixMilli() {
+		t.Fatal(queued)
+	}
+}

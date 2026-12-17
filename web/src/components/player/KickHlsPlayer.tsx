@@ -952,7 +952,10 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             }
             if (isLive) {
               const d = resolveMediaDuration(v);
-              if (d > 0) setDuration(d);
+              if (d > 0) {
+                setDuration(d);
+                onDuration?.(d);
+              }
             }
           }}
           onTimeUpdate={(e) => {
@@ -964,7 +967,10 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             }
             if (isLive) {
               const d = resolveMediaDuration(v);
-              if (d > 0) setDuration(d);
+              if (d > 0) {
+                setDuration(d);
+                onDuration?.(d);
+              }
             }
             onTimeUpdate(t, !v.paused);
           }}
@@ -1007,7 +1013,10 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             }
             if (isLive) {
               const d = resolveMediaDuration(a);
-              if (d > 0) setDuration(d);
+              if (d > 0) {
+                setDuration(d);
+                onDuration?.(d);
+              }
             }
           }}
           onTimeUpdate={(e) => {
@@ -1017,7 +1026,10 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             setCurrentTime(t);
             if (isLive) {
               const d = resolveMediaDuration(a);
-              if (d > 0) setDuration(d);
+              if (d > 0) {
+                setDuration(d);
+                onDuration?.(d);
+              }
             }
             onTimeUpdate(t, !a.paused);
           }}

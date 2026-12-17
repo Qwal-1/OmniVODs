@@ -36,6 +36,7 @@ type Page = {
   covered: number[];
 };
 type Props = {
+  live?: boolean;
   player: 'youtube' | 'kick';
   currentTime: number;
   id: string;
@@ -50,7 +51,7 @@ const stamp = (t: number) =>
     .map((x) => String(x).padStart(2, '0'))
     .join(':');
 
-function useActivity({ currentTime, player, id, origin, duration, gaps = emptyGaps, seek }: Props) {
+function useActivity({ live, currentTime, player, id, origin, duration, gaps = emptyGaps, seek }: Props) {
   const { preferences, updatePreferences, loading } = useAuth();
   const visible = preferences.heatmapVisible ?? true;
   const markers = preferences.heatmapMarkers ?? true;
@@ -85,7 +86,15 @@ function useActivity({ currentTime, player, id, origin, duration, gaps = emptyGa
       }
     return list;
   }, [id, enabled, from, to]);
-  useEffect(() => setPages([]), [urls, filter]);
+  useEffect(() => setPages([]), [id, enabled, from, filter]);
+  useEffect(() => {
+    if (!live || !enabled) return;
+    const events = new EventSource('/api/chat-activity/events');
+    events.onmessage = () => refresh((n) => n + 1);
+    // A proxy may interrupt a long-lived connection. EventSource reconnects
+    // automatically and gets a fresh snapshot on every connection.
+    return () => events.close();
+  }, [live, enabled, id]);
   useEffect(() => {
     setError('');
     if (!urls.length) {

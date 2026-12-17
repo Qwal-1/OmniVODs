@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -24,8 +25,9 @@ import (
 
 type activityCache struct {
 	sync.Mutex
-	entries map[string][]byte
-	touched map[int64]bool
+	entries    map[string][]byte
+	touched    map[int64]bool
+	liveUpdate chan struct{}
 }
 
 func activityBudgetBytes() int64 {
@@ -35,10 +37,10 @@ func activityBudgetBytes() int64 {
 
 func (s *Server) activityAllowed(r *http.Request) bool {
 	u := auth.UserFromContext(r.Context())
-	switch os.Getenv("CHAT_ACTIVITY_DISPLAY") {
+	switch activityDisplayMode() {
 	case "public":
 		return true
-	case "admin", "":
+	case "admin":
 		return u != nil && u.IsAdmin
 	case "members":
 		return u != nil
@@ -46,20 +48,26 @@ func (s *Server) activityAllowed(r *http.Request) bool {
 	return false
 }
 
-// Default rollout builds only hours explicitly requested through the gated POST.
+func activityDisplayMode() string {
+	return cmp.Or(os.Getenv("CHAT_ACTIVITY_DISPLAY"), "public")
+}
+
+func activityGenerationMode() string {
+	return cmp.Or(os.Getenv("CHAT_ACTIVITY_GENERATE"), "on-demand")
+}
+
 func requestedOnly() bool {
-	mode := os.Getenv("CHAT_ACTIVITY_GENERATE")
-	return mode == "" || mode == "requested"
+	return activityGenerationMode() == "requested"
 }
 
 func generation() bool {
-	mode := os.Getenv("CHAT_ACTIVITY_GENERATE")
-	return requestedOnly() || mode == "true" || mode == "pilot" || mode == "on-demand"
+	mode := activityGenerationMode()
+	return mode == "requested" || mode == "true" || mode == "pilot" || mode == "on-demand"
 }
 
 // Pilot limits new work to the three most recently completed UTC hours.
 func generationFloor() int64 {
-	if os.Getenv("CHAT_ACTIVITY_GENERATE") == "pilot" {
+	if activityGenerationMode() == "pilot" {
 		return time.Now().UTC().Truncate(time.Hour).Add(-3 * time.Hour).UnixMilli()
 	}
 	return 0
@@ -73,10 +81,13 @@ func (s *Server) activityCutoff() int64 {
 }
 
 func activityBounds(v *db.VODDetail) (int64, int64) {
-	if v == nil || v.ChatStartMs == nil || v.DurationSec <= 0 || v.IsLive || (v.Source != "youtube" && v.Source != "kick") {
+	if v == nil || v.ChatStartMs == nil || (!v.IsLive && v.DurationSec <= 0) || (v.Source != "youtube" && v.Source != "kick") {
 		return 0, 0
 	}
 	start := *v.ChatStartMs
+	if v.IsLive {
+		return start, time.Now().UnixMilli()
+	}
 	duration := int64(v.DurationSec) * 1000
 	if k := v.LinkedKick; k != nil && len(k.Parts) > 1 {
 		last := k.Parts[len(k.Parts)-1]
@@ -159,7 +170,7 @@ func (s *Server) discoverActivity(ctx context.Context, store *db.PostgresStore) 
 		// A library sync can also discover years of older archives. In on-demand
 		// mode prefetch only newly ended streams, leaving older imports to viewers.
 		recent := end >= time.Now().Add(-24*time.Hour).UnixMilli()
-		if (recent || os.Getenv("CHAT_ACTIVITY_GENERATE") != "on-demand") &&
+		if v != nil && !v.IsLive && (recent || activityGenerationMode() != "on-demand") &&
 			start > 0 && end > start && end-start <= 7*24*db.HourMS && start <= time.Now().UnixMilli() {
 			if err := store.QueueActivity(ctx, activityHours(start, end, s.activityCutoff()), false, false); err != nil {
 				return err
@@ -214,7 +225,61 @@ func (s *Server) activityStep(ctx context.Context, store *db.PostgresStore) erro
 	} else {
 		slog.Info("activity built", "hour", a.Hour, "bytes", len(a.Payload), "duration", time.Since(started), "reactions", a.Catalog != "")
 	}
-	return store.PublishActivity(ctx, a)
+	if err := store.PublishActivity(ctx, a); err != nil {
+		return err
+	}
+	if a.Live && a.Payload != nil {
+		c := &s.activityCache
+		c.Lock()
+		if c.liveUpdate != nil {
+			close(c.liveUpdate)
+			c.liveUpdate = nil
+		}
+		c.Unlock()
+	}
+	return nil
+}
+
+// Send only invalidations. The ordinary gated GET supplies the filtered data.
+func (s *Server) activityEvents(w http.ResponseWriter, r *http.Request) {
+	if s.shutdownCtx == nil || !s.activityAllowed(r) || !generation() {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	rc := http.NewResponseController(w)
+	if err := rc.SetWriteDeadline(time.Time{}); err != nil {
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	tick := time.NewTicker(20 * time.Second)
+	defer tick.Stop()
+	c := &s.activityCache
+	var changed chan struct{}
+	for {
+		c.Lock()
+		if c.liveUpdate == nil {
+			c.liveUpdate = make(chan struct{})
+		}
+		msg := ": keepalive\n\n"
+		if changed != c.liveUpdate {
+			msg = "data: refresh\n\n"
+			changed = c.liveUpdate
+		}
+		c.Unlock()
+		if _, err := fmt.Fprint(w, msg); err != nil || rc.Flush() != nil {
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-s.shutdownCtx.Done():
+			return
+		case <-tick.C:
+		case <-changed:
+		}
+	}
 }
 
 type activityPage struct {
@@ -243,13 +308,15 @@ func renderActivity(hours []db.ActivityHour, selection map[string]bool, canGener
 		if a.Payload == nil {
 			continue
 		}
-		var summary chat.Summary
+		var summary []chat.Bucket
 		if err := json.Unmarshal(a.Payload, &summary); err != nil {
 			return nil, err
 		}
-		p.Covered = append(p.Covered, a.Hour)
+		if !a.Live {
+			p.Covered = append(p.Covered, a.Hour)
+		}
 		if a.Catalog == "" {
-			p.ReactionsPending = append(p.ReactionsPending, a.Hour)
+			p.ReactionsPending = append(p.ReactionsPending, a.Hour/db.HourMS*db.HourMS)
 		}
 		for i, b := range summary {
 			interval := b.Filter(selection, available)
@@ -307,12 +374,18 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid activity range")
 		return
 	}
+	// While live, the archiver owns the open UTC hour. Only request
+	// historical imports for hours that have already ended.
+	archiveEnd := time.Now()
+	if v.IsLive {
+		archiveEnd = archiveEnd.Truncate(time.Hour)
+	}
 	if r.Method == "POST" {
 		if !generation() {
 			writeErr(w, 403, "generation disabled")
 			return
 		}
-		hours := activityHours(from, min(to, time.Now().UnixMilli()), max(s.activityCutoff(), generationFloor()))
+		hours := activityHours(from, min(to, archiveEnd.UnixMilli()), max(s.activityCutoff(), generationFloor()))
 		if len(hours) == 0 {
 			writeErr(w, 422, "outside generation window")
 			return
@@ -349,20 +422,27 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	if requestedOnly() {
 		visible := hours[:0]
 		for _, a := range hours {
-			if a.Requested || a.Payload != nil && a.Catalog != "" {
+			if a.Live || a.Requested || a.Payload != nil && a.Catalog != "" {
 				visible = append(visible, a)
 			}
 		}
 		hours = visible
 	}
 	// A pending import for one hour must not hide the action for other gaps.
-	eligible := activityHours(from, min(to, time.Now().UnixMilli()), max(s.activityCutoff(), generationFloor()))
+	eligible := activityHours(from, min(to, archiveEnd.UnixMilli()), max(s.activityCutoff(), generationFloor()))
 	missing := make(map[int64]bool)
 	for _, h := range eligible {
 		missing[h] = true
 	}
 	unrequested := len(missing)
-	for _, a := range hours {
+	for i, a := range hours {
+		if a.Live {
+			continue
+		}
+		// A queued open hour cannot be imported yet. Live updates arrive by SSE.
+		if v.IsLive && a.Hour >= archiveEnd.UnixMilli() {
+			hours[i].Pending = false
+		}
 		if missing[a.Hour] {
 			unrequested--
 		}
@@ -376,7 +456,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(&key, "%d/%d/%q/%t/%d", from, to, names, generation(), db.ActivityRules)
 	fmt.Fprintf(&key, "/%d/%t/%t", generationFloor(), canGenerate, automatic)
 	for _, a := range hours {
-		fmt.Fprintf(&key, "/%d:%d", a.Hour, a.Revision)
+		fmt.Fprintf(&key, "/%d:%d:%t", a.Hour, a.Revision, a.Pending)
 	}
 	tag := fmt.Sprintf(`"%x"`, sha256.Sum256([]byte(key.String())))
 	if s.activityBudget > 0 && generation() {
@@ -394,7 +474,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("ETag", tag)
 	w.Header().Set("Cache-Control", "private, no-cache")
-	if os.Getenv("CHAT_ACTIVITY_DISPLAY") == "public" {
+	if activityDisplayMode() == "public" {
 		w.Header().Set("Cache-Control", "public, max-age=5")
 	}
 	if r.Header.Get("If-None-Match") == tag {

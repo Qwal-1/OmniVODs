@@ -614,6 +614,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
           const dur = playerRef.current.getDuration?.();
           if (typeof dur === 'number' && Number.isFinite(dur) && dur > 0) {
             setDuration(dur);
+            durCbRef.current?.(dur);
           }
         }
       }, isTv ? 500 : 250);

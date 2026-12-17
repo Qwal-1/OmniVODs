@@ -368,7 +368,7 @@ func (s *PostgresStore) GetAdminStats(ctx context.Context) (AdminDBStats, error)
 			COALESCE((SELECT n_live_tup FROM pg_stat_user_tables WHERE relname = 'chat_messages'), 0),
 			pg_database_size(current_database()),
 			pg_total_relation_size('chat_messages'),
-			pg_total_relation_size('chat_activity')
+			pg_total_relation_size('chat_activity') + pg_total_relation_size('chat_activity_live')
 		FROM u, s, p, v, c
 	`).Scan(
 		&out.TotalUsers,
@@ -657,6 +657,7 @@ type storageTableMeta struct {
 }
 
 var storageTableCatalog = map[string]storageTableMeta{
+	"chat_activity_live": {categoryKey: "heatmaps", categoryLabel: "Heatmaps", tableLabel: "Live chat heatmaps"},
 	"chat_activity":      {categoryKey: "heatmaps", categoryLabel: "Heatmaps", tableLabel: "Hourly chat heatmaps"},
 	"activity_discovery": {categoryKey: "heatmaps", categoryLabel: "Heatmaps", tableLabel: "Archive discovery queue"},
 	"chat_messages":      {categoryKey: "chat", categoryLabel: "Chat Cache", tableLabel: "Cached chat messages"},

@@ -63,6 +63,8 @@ type liveChatArchiver struct {
 	connected        bool
 	connectedSinceMs int64
 	lastSealedBucket int64
+	lastLiveBlock    int64
+	queueLive        func(context.Context, int64) error
 	bucketCounts     map[int64]int
 
 	flushCh chan struct{}
@@ -161,6 +163,7 @@ func (a *liveChatArchiver) run(ctx context.Context) {
 			tickCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			if err := a.flushOnce(tickCtx); err == nil {
 				a.maybeSealCompletedHour(tickCtx)
+				a.maybeQueueLiveBlock(tickCtx)
 			}
 			cancel()
 		}
@@ -198,6 +201,28 @@ func (a *liveChatArchiver) flushOnce(ctx context.Context) error {
 	}
 	a.mu.Unlock()
 	return nil
+}
+
+// Called only by the flush loop. Leave partial or disconnected blocks blank.
+func (a *liveChatArchiver) maybeQueueLiveBlock(ctx context.Context) {
+	if a.queueLive == nil {
+		return
+	}
+	start := (a.now().UnixMilli()-chatArchiverSealGraceMs)/db.LiveActivityMS*db.LiveActivityMS - db.LiveActivityMS
+	if start <= a.lastLiveBlock {
+		return
+	}
+	a.mu.Lock()
+	ready := a.connected && a.connectedSinceMs > 0 && a.connectedSinceMs <= start && len(a.buf) == 0
+	a.mu.Unlock()
+	if !ready {
+		return
+	}
+	if err := a.queueLive(ctx, start); err != nil {
+		slog.Warn("queue live activity failed", "start", start, "err", err)
+		return
+	}
+	a.lastLiveBlock = start
 }
 
 func (a *liveChatArchiver) maybeSealCompletedHour(ctx context.Context) {

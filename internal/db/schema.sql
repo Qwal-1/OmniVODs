@@ -260,6 +260,12 @@ CREATE TABLE IF NOT EXISTS chat_activity (
 ALTER TABLE chat_activity ADD COLUMN IF NOT EXISTS requested boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS activity_due ON chat_activity(due, hour_ms) WHERE due IS NOT NULL;
 
+ALTER TABLE chat_activity ADD COLUMN IF NOT EXISTS last_used timestamptz;
+
+-- Provisional five-minute summaries share the hourly job format and revision
+-- sequence. They never mark a replay cache window complete.
+CREATE TABLE IF NOT EXISTS chat_activity_live (LIKE chat_activity INCLUDING DEFAULTS INCLUDING INDEXES);
+
 CREATE OR REPLACE FUNCTION activity_window() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     -- Legacy ten-minute windows can share a start with a completed hour.
@@ -267,6 +273,9 @@ BEGIN
         IF TG_OP = 'DELETE' OR NEW.start_ms IS DISTINCT FROM OLD.start_ms
            OR NEW.end_ms IS DISTINCT FROM OLD.end_ms OR NOT NEW.complete THEN
             DELETE FROM chat_activity WHERE hour_ms=OLD.start_ms AND dataset=OLD.window_key;
+            IF OLD.complete THEN
+                DELETE FROM chat_activity_live WHERE hour_ms BETWEEN OLD.start_ms AND OLD.end_ms;
+            END IF;
         END IF;
     END IF;
     IF TG_OP = 'DELETE' THEN
@@ -288,6 +297,8 @@ BEGIN
     UPDATE chat_activity SET revision=nextval('activity_revision'),payload=NULL,due=now(),attempts=0
     WHERE hour_ms IN (SELECT DISTINCT timestamp_ms / 3600000 * 3600000 FROM changed)
       AND dataset <> '';
+    UPDATE chat_activity_live SET revision=nextval('activity_revision'),payload=NULL,due=now(),attempts=0
+    WHERE hour_ms IN (SELECT DISTINCT timestamp_ms / 300000 * 300000 FROM changed);
     RETURN NULL;
 END $$;
 CREATE OR REPLACE TRIGGER activity_deleted AFTER DELETE ON chat_messages
@@ -318,7 +329,6 @@ END $$;
 CREATE OR REPLACE TRIGGER discover_activity AFTER INSERT OR UPDATE ON vods
 FOR EACH ROW EXECUTE FUNCTION discover_activity();
 
-ALTER TABLE chat_activity ADD COLUMN IF NOT EXISTS last_used timestamptz;
 CREATE INDEX IF NOT EXISTS activity_discovery_revision ON activity_discovery(revision);
 
 -- A stream may finish without another change to its reported duration.
