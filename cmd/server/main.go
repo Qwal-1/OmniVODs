@@ -55,13 +55,14 @@ func main() {
 
 	router := api.NewRouter(store, chatSvc, assets, syncer, authMgr, kickCache, api.RouterOptions{
 		ShutdownCtx:            ctx,
+		RetentionDays:          cfg.ChatRetentionDays,
 		StaticDir:              cfg.StaticDir,
-		PublicBaseURL:     cfg.PublicBaseURL,
-		AllowedOrigin:     cfg.AllowedOrigin,
+		PublicBaseURL:          cfg.PublicBaseURL,
+		AllowedOrigin:          cfg.AllowedOrigin,
 		TrustProxyHeaders:      cfg.TrustProxyHeaders,
 		TrustCloudflareHeaders: cfg.TrustCloudflareHeaders,
-		SiteContact:       cfg.SiteContact,
-		SiteContactURL:    cfg.SiteContactURL,
+		SiteContact:            cfg.SiteContact,
+		SiteContactURL:         cfg.SiteContactURL,
 		Defaults: &api.UIDefaults{
 			ChatDelaySec:         cfg.DefaultChatDelaySec,
 			ChatMaxLines:         cfg.DefaultChatMaxLines,

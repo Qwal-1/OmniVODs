@@ -1,3 +1,4 @@
+import { ActivityControl, ActivitySettings, ActivityPreview, useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -299,7 +300,8 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const [selectedCaptionKey, setSelectedCaptionKey] = useState<string>(''); // '' = Off
   const selectedCaptionRef = useRef<string>('');
   const lastCaptionKeyRef = useRef<string>('');
-  const [hoverPct, setHoverPct] = useState<number | null>(null);
+  const hover = useTimelineHover();
+  const { hoverPct } = hover;
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimerRef = useRef<number | null>(null);
   const [touchOverlayVisible, setTouchOverlayVisible] = useState(false);
@@ -1176,7 +1178,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   }
                 }}
                 aria-label={playing ? 'Pause video' : 'Play video'}
-                className="w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 active:scale-95 border border-[#FF0000]/70 text-[#FF0000] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform cursor-pointer"
+                className="w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 active:scale-95 border border-[#E85B60]/70 text-[#E85B60] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform cursor-pointer"
               >
                 {playing ? (
                   <Pause className="w-6 h-6 fill-current" />
@@ -1216,27 +1218,12 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
           e.stopPropagation();
           focusYouTubeIframe();
         }}
-        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
+        className={`activity-overlay absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
           showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
         data-tv-hide
       >
-            {/* Interactive Chapter-Segmented Seekbar */}
-            <div
-              ref={seekbarRef}
-              onPointerMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                if (rect.width > 0) {
-                  setHoverPct(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)));
-                }
-              }}
-              onPointerLeave={() => setHoverPct(null)}
-              onPointerDown={(e) => {
-                draggingRef.current = true;
-                seekFromClientX(e.clientX, false);
-              }}
-              className="relative py-2.5 mb-1 max-lg:portrait:py-1.5 max-lg:portrait:mb-0.5 cursor-pointer touch-none group/bar"
-            >
+            <div className="relative player-timeline" onPointerLeave={hover.clear}>
               {/* Floating Thumbnail + Chapter + Timestamp Tooltip */}
               {hoverPct !== null && hoverTimeSec !== null && (
                 <SeekbarTooltip
@@ -1248,57 +1235,81 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   storyboardSegments={storyboardSegments}
                   thumbnailTemplate={thumbnailTemplate}
                   thumbnailDurationSec={thumbnailDurationSec}
-                />
+                >
+                  <ActivityPreview hover={hover} />
+                </SeekbarTooltip>
               )}
 
-              {/* Track Background */}
-              <div className="relative h-1 group-hover/bar:h-1.5 bg-white/25 rounded-full transition-all overflow-hidden">
-                {/* Buffered fill */}
-                <div
-                  className="absolute inset-y-0 left-0 bg-white/35"
-                  style={{ width: `${bufferedPct}%` }}
-                />
-                {/* Hover preview fill */}
-                {hoverPct !== null && (
-                  <div
-                    className="absolute inset-y-0 left-0 bg-white/30"
-                    style={{ width: `${hoverPct * 100}%` }}
-                  />
-                )}
-                {/* Played fill */}
-                <div
-                  className="absolute inset-y-0 left-0 bg-[#FF0000]"
-                  style={{ width: `${playedPct}%` }}
-                />
-                {/* Chapter divider gaps */}
-                {duration > 0 &&
-                  chapters.map((ch) => {
-                    if (ch.startSec <= 0) return null;
-                    const pct = Math.min(100, (ch.startSec / duration) * 100);
-                    return (
-                      <span
-                        key={ch.id}
-                        style={{ left: `${pct}%` }}
-                        className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-black/90"
-                      />
-                    );
-                  })}
-              </div>
-
-              {/* Scrubber thumb */}
+              <ActivityControl hover={hover} visible={!playing || touchOverlayVisible} />
+              {/* Interactive Chapter-Segmented Seekbar */}
               <div
-                style={{ left: `${playedPct}%` }}
-                className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#FF0000] shadow-[0_0_8px_rgba(255,0,0,0.8)] scale-0 max-lg:portrait:scale-100 group-hover/bar:scale-100 transition-transform"
-              />
+                ref={seekbarRef}
+                onPointerMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  if (rect.width > 0) {
+                    hover.show((e.clientX - rect.left) / rect.width);
+                  }
+                }}
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'touch') {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    if (rect.width > 0) hover.show((e.clientX - rect.left) / rect.width);
+                  }
+                  draggingRef.current = true;
+                  seekFromClientX(e.clientX, false);
+                }}
+                className="relative py-2.5 mb-1 max-lg:portrait:py-1.5 max-lg:portrait:mb-0.5 cursor-pointer touch-none group/bar"
+              >
+                {/* Track Background */}
+                <div className="relative h-1 group-hover/bar:h-1.5 bg-white/25 rounded-full transition-all overflow-hidden">
+                  {/* Buffered fill */}
+                  <div
+                    className="absolute inset-y-0 left-0 bg-white/35"
+                    style={{ width: `${bufferedPct}%` }}
+                  />
+                  {/* Hover preview fill */}
+                  {hoverPct !== null && (
+                    <div
+                      className="absolute inset-y-0 left-0 bg-white/30"
+                      style={{ width: `${hoverPct * 100}%` }}
+                    />
+                  )}
+                  {/* Played fill */}
+                  <div
+                    className="absolute inset-y-0 left-0 bg-[#E85B60]"
+                    style={{ width: `${playedPct}%` }}
+                  />
+                  {/* Chapter divider gaps */}
+                  {duration > 0 &&
+                    chapters.map((ch) => {
+                      if (ch.startSec <= 0) return null;
+                      const pct = Math.min(100, (ch.startSec / duration) * 100);
+                      return (
+                        <span
+                          key={ch.id}
+                          style={{ left: `${pct}%` }}
+                          className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-black/90"
+                        />
+                      );
+                    })}
+                </div>
+
+                {/* Scrubber thumb */}
+                <div
+                  style={{ left: `${playedPct}%` }}
+                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#E85B60] shadow-[0_0_8px_rgba(232,91,96,0.5)] scale-0 max-lg:portrait:scale-100 group-hover/bar:scale-100 transition-transform"
+                />
+              </div>
             </div>
 
             {/* Bottom Controls Row */}
-            <div className="flex items-center justify-between text-xs text-zinc-200">
+            <div className="player-controls flex items-center justify-between text-xs text-zinc-200">
               <div className="flex items-center gap-3">
+                <ActivitySettings />
                 <button
                   type="button"
                   onClick={togglePlay}
-                  className="hover:text-white cursor-pointer"
+                  className="transport-button cursor-pointer"
                   title="Play/Pause (Space)"
                 >
                   {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
@@ -1307,7 +1318,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                 <button
                   type="button"
                   onClick={() => queueSkip(-SEEK_STEP_SEC)}
-                  className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
+                  className="hidden lg:inline-flex items-center justify-center transport-button cursor-pointer"
                   title={`Back ${SEEK_STEP_SEC}s (J)`}
                   aria-label={`Back ${SEEK_STEP_SEC} seconds`}
                 >
@@ -1317,7 +1328,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                 <button
                   type="button"
                   onClick={() => queueSkip(SEEK_STEP_SEC)}
-                  className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
+                  className="hidden lg:inline-flex items-center justify-center transport-button cursor-pointer"
                   title={`Forward ${SEEK_STEP_SEC}s (L)`}
                   aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
                 >
@@ -1334,7 +1345,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   <button
                     type="button"
                     onClick={toggleMute}
-                    className="hover:text-white cursor-pointer"
+                    className="transport-button cursor-pointer"
                     title="Mute (M)"
                   >
                     {muted || volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -1359,7 +1370,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                         }
                       }
                     }}
-                    className="w-16 accent-[#FF0000] h-1 cursor-pointer hidden sm:block"
+                    className="w-16 accent-[#E85B60] h-1 cursor-pointer hidden sm:block"
                   />
                 </div>
 
@@ -1383,7 +1394,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                     )}
                   </button>
                 ) : (
-                  <span className="font-mono text-[11px] text-zinc-300">
+                  <span className="player-time whitespace-nowrap font-mono text-[11px] text-zinc-300">
                     {formatHMS(currentTime)} / {formatHMS(duration)}
                   </span>
                 )}
@@ -1446,7 +1457,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   >
                     <Subtitles className="w-4 h-4" />
                     {selectedCaptionKey !== '' && (
-                      <span className="absolute bottom-0.5 inset-x-1.5 h-[2px] rounded-full bg-[#FF0000]" />
+                      <span className="absolute bottom-0.5 inset-x-1.5 h-[2px] rounded-full bg-[#E85B60]" />
                     )}
                   </button>
 
@@ -1461,7 +1472,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                         className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                       >
                         <span>Off</span>
-                        {selectedCaptionKey === '' && <Check className="w-3.5 h-3.5 text-[#FF0000]" />}
+                        {selectedCaptionKey === '' && <Check className="w-3.5 h-3.5 text-[#E85B60]" />}
                       </button>
                       {(captionTracks.length > 0 ? captionTracks : FALLBACK_YOUTUBE_TRACKS).map((tr) => (
                         <button
@@ -1472,7 +1483,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                         >
                           <span className="truncate">{tr.label}</span>
                           {selectedCaptionKey === tr.key && (
-                            <Check className="w-3.5 h-3.5 text-[#FF0000] shrink-0" />
+                            <Check className="w-3.5 h-3.5 text-[#E85B60] shrink-0" />
                           )}
                         </button>
                       ))}
@@ -1488,7 +1499,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                     className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-mono cursor-pointer transition-colors ${
                       openMenu === 'speed' ? 'bg-white/25 text-white' : 'bg-white/10 hover:bg-white/20 text-zinc-200'
                     }`}
-                    title="Playback speed"
+                    aria-label={`Playback speed ${rate}x`} title="Playback speed"
                   >
                     <Gauge className="w-3.5 h-3.5" />
                     {rate}x
@@ -1507,7 +1518,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                           className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                         >
                           <span>{opt === 1 ? '1x (Normal)' : `${opt}x`}</span>
-                          {rate === opt && <Check className="w-3.5 h-3.5 text-[#FF0000]" />}
+                          {rate === opt && <Check className="w-3.5 h-3.5 text-[#E85B60]" />}
                         </button>
                       ))}
                     </div>

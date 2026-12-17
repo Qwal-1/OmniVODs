@@ -1,3 +1,4 @@
+import { ActivityControl, ActivitySettings, ActivityPreview, useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Hls, { type HlsConfig } from 'hls.js';
 import {
@@ -179,7 +180,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   const [openMenu, setOpenMenu] = useState<'quality' | 'speed' | 'subtitles' | null>(null);
 
   // Seekbar hover state
-  const [hoverPct, setHoverPct] = useState<number | null>(null);
+  const hover = useTimelineHover();
+  const { hoverPct } = hover;
   const [hlsError, setHlsError] = useState<string | null>(null);
   const [hasFirstFrame, setHasFirstFrame] = useState(false);
 
@@ -1063,7 +1065,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               </div>
 
               <div className="flex flex-col items-center gap-2 min-w-0">
-                <div className="w-12 h-12 rounded-full bg-[#53FC18]/15 border border-[#53FC18]/50 text-[#53FC18] flex items-center justify-center shadow-lg">
+                <div className="w-12 h-12 rounded-full bg-[#73D958]/15 border border-[#73D958]/50 text-[#73D958] flex items-center justify-center shadow-lg">
                   <Headphones className="w-6 h-6" />
                 </div>
                 <div className="space-y-0.5">
@@ -1163,7 +1165,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                   }
                 }}
                 aria-label={playing ? 'Pause video' : 'Play video'}
-                className="w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 active:scale-95 border border-[#53FC18]/60 text-[#53FC18] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform cursor-pointer"
+                className="w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 active:scale-95 border border-[#73D958]/60 text-[#73D958] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform cursor-pointer"
               >
                 {playing ? (
                   <Pause className="w-6 h-6 fill-current" />
@@ -1202,7 +1204,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                   togglePlay();
                 }}
                 aria-label="Play video"
-                className="hidden lg:flex pointer-events-auto w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 border border-[#53FC18]/60 text-[#53FC18] items-center justify-center shadow-2xl backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer"
+                className="hidden lg:flex pointer-events-auto w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 border border-[#73D958]/60 text-[#73D958] items-center justify-center shadow-2xl backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer"
               >
                 <Play className="w-6 h-6 ml-0.5 fill-current" />
               </button>
@@ -1222,9 +1224,9 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/70" />
             <div className="relative z-10 flex flex-col items-center gap-4">
               <div className="relative w-16 h-16 flex items-center justify-center">
-                <div className="absolute inset-0 rounded-full border-2 border-zinc-700/80 border-t-[#53FC18] animate-spin" />
+                <div className="absolute inset-0 rounded-full border-2 border-zinc-700/80 border-t-[#73D958] animate-spin" />
                 <div className="w-11 h-11 rounded-full bg-black/70 border border-white/10 flex items-center justify-center shadow-xl">
-                  <span className="font-black text-lg text-[#53FC18] tracking-tighter">K</span>
+                  <span className="font-black text-lg text-[#73D958] tracking-tighter">K</span>
                 </div>
               </div>
               <span className="text-sm font-medium text-zinc-200 tracking-wide">
@@ -1246,26 +1248,11 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       <div
         data-tv-hide
         onClick={(e) => e.stopPropagation()}
-        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 ${
+        className={`activity-overlay absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 ${
           openMenu || !playing || touchOverlayVisible ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
         }`}
       >
-        {/* Interactive Chapter-Segmented Seekbar */}
-        <div
-          ref={seekbarRef}
-          onPointerMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            if (rect.width > 0) {
-              setHoverPct(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)));
-            }
-          }}
-          onPointerLeave={() => setHoverPct(null)}
-          onPointerDown={(e) => {
-            draggingRef.current = true;
-            seekFromClientX(e.clientX);
-          }}
-          className="relative py-2.5 mb-1 max-lg:portrait:py-1.5 max-lg:portrait:mb-0.5 cursor-pointer touch-none group/bar"
-        >
+        <div className="relative player-timeline" onPointerLeave={hover.clear}>
           {/* Floating Thumbnail + Chapter + Timestamp Tooltip */}
           {hoverPct !== null && hoverTimeSec !== null && (
             <SeekbarTooltip
@@ -1277,61 +1264,85 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               storyboardSegments={storyboardSegments}
               thumbnailTemplate={thumbnailTemplate}
               thumbnailDurationSec={thumbnailDurationSec}
-            />
+            >
+              <ActivityPreview hover={hover} />
+            </SeekbarTooltip>
           )}
 
-          {/* Track Background */}
-          <div className="relative h-1 group-hover/bar:h-1.5 bg-white/25 rounded-full transition-all overflow-hidden">
-            {/* Buffered fill */}
-            <div
-              className="absolute inset-y-0 left-0 bg-white/35"
-              style={{ width: `${bufferedPct}%` }}
-            />
-            {/* Hover preview fill */}
-            {hoverPct !== null && (
-              <div
-                className="absolute inset-y-0 left-0 bg-white/30"
-                style={{ width: `${hoverPct * 100}%` }}
-              />
-            )}
-            {/* Played fill */}
-            <div
-              className="absolute inset-y-0 left-0 bg-[#53FC18]"
-              style={{ width: `${playedPct}%` }}
-            />
-            {/* Chapter divider gaps */}
-            {duration > 0 &&
-              chapters.map((ch) => {
-                if (ch.startSec <= 0) return null;
-                const pct = Math.min(100, (ch.startSec / duration) * 100);
-                return (
-                  <span
-                    key={ch.id}
-                    style={{ left: `${pct}%` }}
-                    className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-black/90"
-                  />
-                );
-              })}
-          </div>
-
-          {/* Scrubber thumb */}
+          <ActivityControl hover={hover} visible={!playing || touchOverlayVisible} />
+          {/* Interactive Chapter-Segmented Seekbar */}
           <div
-            style={{ left: `${playedPct}%` }}
-            className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#53FC18] shadow-[0_0_8px_rgba(83,252,24,0.8)] scale-0 max-lg:portrait:scale-100 group-hover/bar:scale-100 transition-transform"
-          />
+            ref={seekbarRef}
+            onPointerMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.width > 0) {
+                hover.show((e.clientX - rect.left) / rect.width);
+              }
+            }}
+            onPointerDown={(e) => {
+              if (e.pointerType === 'touch') {
+                const rect = e.currentTarget.getBoundingClientRect();
+                if (rect.width > 0) hover.show((e.clientX - rect.left) / rect.width);
+              }
+              draggingRef.current = true;
+              seekFromClientX(e.clientX);
+            }}
+            className="relative py-2.5 mb-1 max-lg:portrait:py-1.5 max-lg:portrait:mb-0.5 cursor-pointer touch-none group/bar"
+          >
+            {/* Track Background */}
+            <div className="relative h-1 group-hover/bar:h-1.5 bg-white/25 rounded-full transition-all overflow-hidden">
+              {/* Buffered fill */}
+              <div
+                className="absolute inset-y-0 left-0 bg-white/35"
+                style={{ width: `${bufferedPct}%` }}
+              />
+              {/* Hover preview fill */}
+              {hoverPct !== null && (
+                <div
+                  className="absolute inset-y-0 left-0 bg-white/30"
+                  style={{ width: `${hoverPct * 100}%` }}
+                />
+              )}
+              {/* Played fill */}
+              <div
+                className="absolute inset-y-0 left-0 bg-[#73D958]"
+                style={{ width: `${playedPct}%` }}
+              />
+              {/* Chapter divider gaps */}
+              {duration > 0 &&
+                chapters.map((ch) => {
+                  if (ch.startSec <= 0) return null;
+                  const pct = Math.min(100, (ch.startSec / duration) * 100);
+                  return (
+                    <span
+                      key={ch.id}
+                      style={{ left: `${pct}%` }}
+                      className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-black/90"
+                    />
+                  );
+                })}
+            </div>
+
+            {/* Scrubber thumb */}
+            <div
+              style={{ left: `${playedPct}%` }}
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#73D958] shadow-[0_0_8px_rgba(115,217,88,0.5)] scale-0 max-lg:portrait:scale-100 group-hover/bar:scale-100 transition-transform"
+            />
+          </div>
         </div>
 
         {/* Bottom Controls Row */}
-        <div className="flex items-center justify-between text-xs text-zinc-200">
+        <div className="player-controls flex items-center justify-between text-xs text-zinc-200">
           <div className="flex items-center gap-3">
-            <button onClick={togglePlay} className="hover:text-white cursor-pointer" title="Play/Pause (Space)">
+            <ActivitySettings />
+            <button onClick={togglePlay} className="transport-button cursor-pointer" title="Play/Pause (Space)">
               {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             </button>
 
             <button
               type="button"
               onClick={() => queueSkip(-SEEK_STEP_SEC)}
-              className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
+              className="hidden lg:inline-flex items-center justify-center transport-button cursor-pointer"
               title={`Back ${SEEK_STEP_SEC}s (J)`}
               aria-label={`Back ${SEEK_STEP_SEC} seconds`}
             >
@@ -1341,7 +1352,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             <button
               type="button"
               onClick={() => queueSkip(SEEK_STEP_SEC)}
-              className="hidden lg:inline-flex items-center justify-center hover:text-white cursor-pointer"
+              className="hidden lg:inline-flex items-center justify-center transport-button cursor-pointer"
               title={`Forward ${SEEK_STEP_SEC}s (L)`}
               aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
             >
@@ -1355,7 +1366,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             )}
 
             <div className="flex items-center gap-1.5 group/vol">
-              <button onClick={toggleMute} className="hover:text-white cursor-pointer" title="Mute (M)">
+              <button onClick={toggleMute} className="transport-button cursor-pointer" title="Mute (M)">
                 {muted || volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
               <input
@@ -1374,7 +1385,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                     setMuted(val === 0);
                   }
                 }}
-                className="w-16 accent-[#53FC18] h-1 cursor-pointer hidden sm:block"
+                className="w-16 accent-[#73D958] h-1 cursor-pointer hidden sm:block"
               />
             </div>
 
@@ -1398,7 +1409,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 )}
               </button>
             ) : (
-              <span className="font-mono text-[11px] text-zinc-300">
+              <span className="player-time whitespace-nowrap font-mono text-[11px] text-zinc-300">
                 {formatHMS(currentTime)} / {formatHMS(duration)}
               </span>
             )}
@@ -1411,7 +1422,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               onClick={toggleAudioOnly}
               className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors relative ${
                 audioOnly
-                  ? 'bg-[#53FC18]/20 text-[#53FC18]'
+                  ? 'bg-[#73D958]/20 text-[#73D958]'
                   : 'bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white'
               }`}
               title={
@@ -1439,7 +1450,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 >
                   <Subtitles className="w-4 h-4" />
                   {selectedSubtitle >= 0 && (
-                    <span className="absolute bottom-0.5 inset-x-1.5 h-[2px] rounded-full bg-[#53FC18]" />
+                    <span className="absolute bottom-0.5 inset-x-1.5 h-[2px] rounded-full bg-[#73D958]" />
                   )}
                 </button>
 
@@ -1453,7 +1464,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                       className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                     >
                       <span>Off</span>
-                      {selectedSubtitle === -1 && <Check className="w-3.5 h-3.5 text-[#53FC18]" />}
+                      {selectedSubtitle === -1 && <Check className="w-3.5 h-3.5 text-[#73D958]" />}
                     </button>
                     {subtitleTracks.map((tr) => (
                       <button
@@ -1462,7 +1473,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                         className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                       >
                         <span>{tr.label}</span>
-                        {selectedSubtitle === tr.index && <Check className="w-3.5 h-3.5 text-[#53FC18]" />}
+                        {selectedSubtitle === tr.index && <Check className="w-3.5 h-3.5 text-[#73D958]" />}
                       </button>
                     ))}
                   </div>
@@ -1477,7 +1488,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-mono cursor-pointer transition-colors ${
                   openMenu === 'speed' ? 'bg-white/25 text-white' : 'bg-white/10 hover:bg-white/20 text-zinc-200'
                 }`}
-                title="Playback speed"
+                aria-label={`Playback speed ${rate}x`} title="Playback speed"
               >
                 <Gauge className="w-3.5 h-3.5" />
                 {rate}x
@@ -1495,7 +1506,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                       className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                     >
                       <span>{opt === 1 ? '1x (Normal)' : `${opt}x`}</span>
-                      {rate === opt && <Check className="w-3.5 h-3.5 text-[#53FC18]" />}
+                      {rate === opt && <Check className="w-3.5 h-3.5 text-[#73D958]" />}
                     </button>
                   ))}
                 </div>
@@ -1510,7 +1521,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                   className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] cursor-pointer transition-colors ${
                     openMenu === 'quality' ? 'bg-white/25 text-white' : 'bg-white/10 hover:bg-white/20 text-zinc-200'
                   }`}
-                  title="Video quality"
+                  aria-label="Video quality" title="Video quality"
                 >
                   <Settings className="w-3.5 h-3.5" />
                   <span>{currentQualityLabel}</span>
@@ -1526,7 +1537,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                       className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                     >
                       <span>Auto</span>
-                      {selectedLevel === -1 && <Check className="w-3.5 h-3.5 text-[#53FC18]" />}
+                      {selectedLevel === -1 && <Check className="w-3.5 h-3.5 text-[#73D958]" />}
                     </button>
                     {levels.map((lvl) => (
                       <button
@@ -1535,7 +1546,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                         className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                       >
                         <span>{lvl.label}</span>
-                        {selectedLevel === lvl.index && <Check className="w-3.5 h-3.5 text-[#53FC18]" />}
+                        {selectedLevel === lvl.index && <Check className="w-3.5 h-3.5 text-[#73D958]" />}
                       </button>
                     ))}
                   </div>
@@ -1549,7 +1560,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 type="button"
                 onClick={togglePip}
                 className={`p-1 rounded cursor-pointer transition-colors ${
-                  inPip ? 'text-[#53FC18]' : 'hover:text-white'
+                  inPip ? 'text-[#73D958]' : 'hover:text-white'
                 }`}
                 title={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
                 aria-label={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
