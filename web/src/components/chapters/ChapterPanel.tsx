@@ -1,9 +1,9 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PlaybackFollow, usePlaybackFollow } from '../PlaybackFollow';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Crosshair,
   ExternalLink,
   ListVideo,
   PanelBottom,
@@ -376,41 +376,21 @@ export const ChapterList = memo(function ChapterList({
   const [filter, setFilter] = useState('');
   const [selectedSubject, setSelectedSubject] = useState<string>('ALL');
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
-  const pendingScrollRef = useRef(false);
+  const { following, setFollowing, scrollHandlers } = usePlaybackFollow();
+  const tracking = following && !filter.trim() && selectedSubject === 'ALL';
 
   const activeIdx = useMemo(
     () => (activeIdxProp !== undefined ? activeIdxProp : findActiveChapterIndex(chapters, currentTimeSec)),
     [activeIdxProp, chapters, currentTimeSec]
   );
 
-  // Auto-scroll to the currently playing chapter whenever the Chapters tab becomes visible
   useEffect(() => {
-    if (!isOpen || activeIdx < 0) return;
-    const raf = window.requestAnimationFrame(() => {
-      activeItemRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
+    if (!isOpen || !tracking || activeIdx < 0) return;
+    const raf = requestAnimationFrame(() => {
+      activeItemRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
     });
-    return () => window.cancelAnimationFrame(raf);
-  }, [isOpen]);
-
-  // Complete a deferred jump-to-current scroll after clearing filters
-  useEffect(() => {
-    if (!pendingScrollRef.current) return;
-    if (activeItemRef.current) {
-      activeItemRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      pendingScrollRef.current = false;
-    }
-  }, [filter, selectedSubject, activeIdx]);
-
-  const jumpToCurrent = useCallback(() => {
-    if (activeIdx < 0) return;
-    if (activeItemRef.current) {
-      activeItemRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    } else {
-      pendingScrollRef.current = true;
-      setFilter('');
-      setSelectedSubject('ALL');
-    }
-  }, [activeIdx]);
+    return () => cancelAnimationFrame(raf);
+  }, [isOpen, tracking, activeIdx]);
 
   const subjects = useMemo(() => {
     const set = new Set<string>();
@@ -441,10 +421,10 @@ export const ChapterList = memo(function ChapterList({
   }
 
   return (
-    <div className="flex flex-col h-full bg-zinc-50 dark:bg-[#111214] max-lg:overflow-y-auto dgg-scroll">
+    <div className="flex flex-col h-full bg-zinc-50 dark:bg-[#111214]">
       <div className="p-2.5 max-lg:p-1.5 border-b border-zinc-200 dark:border-zinc-800/90 space-y-2 max-lg:space-y-1.5 max-lg:landscape:space-y-1 shrink-0">
         <div className="flex items-center gap-1.5">
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -454,17 +434,16 @@ export const ChapterList = memo(function ChapterList({
               className="w-full bg-white dark:bg-[#1a1c22] border border-zinc-300 dark:border-zinc-800 rounded px-2.5 pl-8 py-1.5 max-lg:landscape:py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
             />
           </div>
-          {activeIdx >= 0 && (
-            <button
-              type="button"
-              onClick={jumpToCurrent}
-              className="inline-flex items-center gap-1 px-2 py-1.5 max-lg:landscape:py-1 rounded bg-white hover:bg-zinc-100 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200 dark:hover:text-white text-[11px] font-medium shrink-0 cursor-pointer"
-              title="Scroll to currently playing chapter"
-            >
-              <Crosshair className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-              <span>Now</span>
-            </button>
-          )}
+          <PlaybackFollow
+            following={tracking}
+            onChange={enabled => {
+              if (enabled) {
+                setFilter('');
+                setSelectedSubject('ALL');
+              }
+              setFollowing(enabled);
+            }}
+          />
         </div>
 
         {subjects.length > 1 && (
@@ -496,7 +475,7 @@ export const ChapterList = memo(function ChapterList({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto max-lg:overflow-visible max-lg:flex-none dgg-scroll divide-y divide-zinc-200 dark:divide-zinc-800/50">
+      <div {...scrollHandlers} className="flex-1 min-h-0 overflow-y-auto overscroll-contain dgg-scroll divide-y divide-zinc-200 dark:divide-zinc-800/50">
         {filtered.map(({ c, idx }) => {
           const isActive = idx === activeIdx;
           return (
