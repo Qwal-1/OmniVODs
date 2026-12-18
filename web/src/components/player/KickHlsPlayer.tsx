@@ -1,3 +1,4 @@
+import { usePlayerMenu } from './usePlayerMenu';
 import { ActivityControl, ActivitySettings, ActivityPreview, useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Hls, { type HlsConfig } from 'hls.js';
@@ -177,7 +178,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   isLiveRef.current = isLive;
 
   // Menus
-  const [openMenu, setOpenMenu] = useState<'quality' | 'speed' | 'subtitles' | null>(null);
+  const { openMenu, setOpenMenu, menuRef } = usePlayerMenu<'quality' | 'speed' | 'subtitles'>();
 
   // Seekbar hover state
   const hover = useTimelineHover();
@@ -1422,7 +1423,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               </button>
             ) : (
               <span className="player-time whitespace-nowrap font-mono text-[11px] text-zinc-300">
-                {formatHMS(currentTime)} / {formatHMS(duration)}
+                <span>{formatHMS(currentTime)} /</span> <span>{formatHMS(duration)}</span>
               </span>
             )}
           </div>
@@ -1450,7 +1451,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
             {/* Subtitles / CC Dropdown */}
             {subtitleTracks.length > 0 && (
-              <div className="relative">
+              <div ref={openMenu === 'subtitles' ? menuRef : null} className="relative">
                 <button
                   onClick={() => setOpenMenu((m) => (m === 'subtitles' ? null : 'subtitles'))}
                   className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors relative ${
@@ -1494,7 +1495,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             )}
 
             {/* Playback Speed Dropdown */}
-            <div className="relative">
+            <div ref={openMenu === 'speed' ? menuRef : null} className="relative">
               <button
                 onClick={() => setOpenMenu((m) => (m === 'speed' ? null : 'speed'))}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-mono cursor-pointer transition-colors ${
@@ -1527,13 +1528,13 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
             {/* Quality Dropdown */}
             {levels.length > 0 && (
-              <div className="relative">
+              <div ref={openMenu === 'quality' ? menuRef : null} className="relative">
                 <button
                   onClick={() => setOpenMenu((m) => (m === 'quality' ? null : 'quality'))}
                   className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] cursor-pointer transition-colors ${
                     openMenu === 'quality' ? 'bg-white/25 text-white' : 'bg-white/10 hover:bg-white/20 text-zinc-200'
                   }`}
-                  aria-label="Video quality" title="Video quality"
+                  aria-label={`Video quality ${currentQualityLabel}`} title="Video quality"
                 >
                   <Settings className="w-3.5 h-3.5" />
                   <span>{currentQualityLabel}</span>

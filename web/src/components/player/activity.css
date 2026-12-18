@@ -16,9 +16,11 @@
   display: flow-root;
   z-index: 5;
 }
+.player-controls {
+  container-type: inline-size;
+}
 .player-controls:has(.activity-settings) {
   position: relative;
-  container-type: inline-size;
   z-index: 6;
 }
 .activity-settings {
@@ -304,11 +306,6 @@
   .player-controls:has(.activity-settings) {
     min-height: 38px;
   }
-  .player-controls button:is([title='Playback speed'], [title='Video quality']) {
-    font-size: 0;
-    gap: 0;
-    padding: 6px;
-  }
 }
 
 /* The chat sidebar can leave a landscape player as narrow as a phone. */
@@ -320,6 +317,38 @@
     font-size: 0;
     gap: 0;
     padding: 6px;
+  }
+}
+@media (max-width: 1023px) and (orientation: portrait) {
+  .player-controls {
+    gap: 5px;
+  }
+  /* Let the clock wrap before splitting Auto and its resolution. */
+  .player-controls > div:first-child {
+    flex: 1 1 0;
+  }
+  .player-controls button:is([title='Playback speed'], [title='Video quality']) {
+    font-size: 11px;
+    line-height: 14px;
+    padding: 6px 4px;
+    white-space: nowrap;
+  }
+  .player-controls button[title='Video quality'] {
+    height: 26px;
+    padding-block: 0;
+    line-height: 12px;
+    white-space: normal;
+  }
+  .player-controls button:is([title='Playback speed'], [title='Video quality']) svg {
+    display: none;
+  }
+  .player-time {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 3px;
+    /* Keep two timestamps within the existing 26px button row. */
+    font-size: clamp(10px, 3cqi, 11px);
+    line-height: 12px;
   }
 }
 @container (max-width: 470px) {

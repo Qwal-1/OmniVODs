@@ -1,3 +1,4 @@
+import { usePlayerMenu } from './usePlayerMenu';
 import { ActivityControl, ActivitySettings, ActivityPreview, useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
@@ -217,7 +218,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const rateRef = useRef(rate);
   rateRef.current = rate;
   const [speedOptions, setSpeedOptions] = useState<number[]>(DEFAULT_SPEED_OPTIONS);
-  const [openMenu, setOpenMenu] = useState<'speed' | 'subtitles' | 'audio-info' | null>(null);
+  const { openMenu, setOpenMenu, menuRef } = usePlayerMenu<'speed' | 'subtitles' | 'audio-info'>();
   const [embedError, setEmbedError] = useState<number | null>(null);
   const embedErrorRef = useRef<number | null>(null);
   const lastValidTimeRef = useRef<number>(initialTimeSec);
@@ -1396,14 +1397,14 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   </button>
                 ) : (
                   <span className="player-time whitespace-nowrap font-mono text-[11px] text-zinc-300">
-                    {formatHMS(currentTime)} / {formatHMS(duration)}
+                    <span>{formatHMS(currentTime)} /</span> <span>{formatHMS(duration)}</span>
                   </span>
                 )}
               </div>
 
               <div className="flex items-center gap-1.5 sm:gap-2 relative">
                 {/* Passive Audio-only info button (explains YouTube background-play limitation) */}
-                <div className="relative">
+                <div ref={openMenu === 'audio-info' ? menuRef : null} className="relative">
                   <button
                     type="button"
                     onClick={() => setOpenMenu((m) => (m === 'audio-info' ? null : 'audio-info'))}
@@ -1445,7 +1446,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                 </div>
 
                 {/* Captions / Subtitles Dropdown */}
-                <div className="relative">
+                <div ref={openMenu === 'subtitles' ? menuRef : null} className="relative">
                   <button
                     type="button"
                     onClick={openSubtitlesMenu}
@@ -1493,7 +1494,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                 </div>
 
                 {/* Playback Speed Dropdown */}
-                <div className="relative">
+                <div ref={openMenu === 'speed' ? menuRef : null} className="relative">
                   <button
                     type="button"
                     onClick={() => setOpenMenu((m) => (m === 'speed' ? null : 'speed'))}
