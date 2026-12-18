@@ -838,7 +838,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={openTvAppModal}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/35 text-sky-700 dark:text-sky-300 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-100 text-xs font-medium cursor-pointer whitespace-nowrap"
                 title="Install OmniVODs on Android TV / Shield / Fire TV"
               >
                 <Tv className="w-3.5 h-3.5 shrink-0" />
@@ -904,9 +904,9 @@ export function HomePage() {
                       setShowMobileMenu(false);
                       openTvAppModal();
                     }}
-                    className="w-full px-3 py-2 text-left hover:bg-sky-500/10 flex items-center gap-2 text-sky-700 dark:text-sky-300 font-medium cursor-pointer"
+                    className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-800 dark:text-zinc-100 cursor-pointer"
                   >
-                    <Tv className="w-3.5 h-3.5 shrink-0" />
+                    <Tv className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
                     <span>Android TV</span>
                   </button>
                   <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
