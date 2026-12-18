@@ -843,9 +843,6 @@ export function HomePage() {
               >
                 <Tv className="w-3.5 h-3.5 shrink-0" />
                 <span>Android TV</span>
-                <span className="px-1 py-0.2 rounded bg-sky-500 text-[9px] font-bold uppercase tracking-wide text-white leading-tight">
-                  New
-                </span>
               </button>
               <a
                 href={issuesUrl}
@@ -911,9 +908,6 @@ export function HomePage() {
                   >
                     <Tv className="w-3.5 h-3.5 shrink-0" />
                     <span>Android TV</span>
-                    <span className="ml-auto px-1.5 py-0.5 rounded bg-sky-500 text-[9px] font-bold uppercase tracking-wide text-white leading-none">
-                      New
-                    </span>
                   </button>
                   <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
                   <a
