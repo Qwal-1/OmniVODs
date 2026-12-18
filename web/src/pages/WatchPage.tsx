@@ -1,8 +1,7 @@
-import { Transcript, useTranscript } from '../components/Transcript';
 import { ActivityProvider } from '../components/player/ChatActivity';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FastForward, FileSpreadsheet, ListVideo, Loader2, MessageSquare, Rewind, RotateCcw, Settings, Share2, TextQuote, X } from 'lucide-react';
+import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FastForward, FileSpreadsheet, ListVideo, Loader2, MessageSquare, Rewind, RotateCcw, Settings, Share2, X } from 'lucide-react';
 import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -125,14 +124,7 @@ export function WatchPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [replayOrigin, setReplayOrigin] = useState<number>();
   const [playerDurationSec, setPlayerDurationSec] = useState(0);
-  const [rightTab, setRightTab] = useState<'chat' | 'chapters' | 'transcript'>('chat');
-  const transcript = useTranscript(
-    !isTvMode && !isCustomVod && vod?.source === 'youtube' && !vod.isLive ? vod.id : '',
-    rightTab === 'transcript'
-  );
-  useEffect(() => {
-    if (!transcript && rightTab === 'transcript') setRightTab('chat');
-  }, [transcript, rightTab]);
+  const [rightTab, setRightTab] = useState<'chat' | 'chapters'>('chat');
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [copiedAtSec, setCopiedAtSec] = useState<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
@@ -1621,7 +1613,7 @@ export function WatchPage() {
           {!isCustomVod && (
             <div
               data-tv-hide
-              className={`@container flex items-stretch ${
+              className={`flex items-stretch ${
                 chatSide === 'left' ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse' : ''
               } border-b border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#13151a] shrink-0 text-xs font-medium`}
             >
@@ -1642,68 +1634,50 @@ export function WatchPage() {
                   <ChevronLeft className="w-3.5 h-3.5" />
                 )}
               </button>
-              <div className="flex flex-1 min-w-0">
-                <button
-                  title="DGG Chat"
-                  onClick={() => setRightTab('chat')}
-                  className={`flex-1 min-w-0 overflow-hidden whitespace-nowrap px-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
-                    rightTab === 'chat'
-                      ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
-                      : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${transcript ? '@min-[245px]:hidden @min-[385px]:block' : ''}`} />
-                  <span className={transcript ? 'hidden @min-[245px]:inline' : 'truncate'}>{transcript ? 'Chat' : 'DGG Chat'}</span>
-                </button>
-                <button
-                  title={`Chapters (${vod.chapters.length})`}
-                  onClick={() => {
-                    setRightTab('chapters');
-                    setChatSettingsOpen(false);
-                  }}
-                  className={`flex-1 min-w-0 overflow-hidden whitespace-nowrap px-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
-                    rightTab === 'chapters'
-                      ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
-                      : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  <ListVideo className={`w-3.5 h-3.5 shrink-0 ${transcript ? '@min-[245px]:hidden @min-[385px]:block' : ''}`} />
-                  <span className={transcript ? 'hidden @min-[245px]:inline' : 'truncate'}>Chapters<span className={transcript ? 'hidden @min-[355px]:inline' : ''}> ({vod.chapters.length})</span></span>
-                  {syncingChapters ? (
-                    <span
-                      className="inline-flex text-sky-500 dark:text-sky-400"
-                      title="Checking LWOD archive for chapters…"
-                    >
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    </span>
-                  ) : incompleteLwod ? (
-                    <span
-                      className="inline-flex text-zinc-400 dark:text-zinc-500"
-                      title={
-                        vod.isLive
-                          ? 'LWOD in progress — chapters auto-refresh every 5 min'
-                          : `LWOD chapters currently end at ${formatHMS(incompleteLwod.coveredUntilSec)}`
-                      }
-                    >
-                      <Clock className="w-3 h-3" />
-                    </span>
-                  ) : null}
-                </button>
-                {transcript && (
-                  <button
-                    onClick={() => { setRightTab('transcript'); setChatSettingsOpen(false); }}
-                    title="Transcript"
-                    className={`flex-1 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
-                      rightTab === 'transcript'
-                        ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
-                        : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                    }`}
+              <button
+                onClick={() => setRightTab('chat')}
+                className={`flex-1 min-w-0 overflow-hidden whitespace-nowrap px-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                  rightTab === 'chat'
+                    ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
+                    : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">DGG Chat</span>
+              </button>
+              <button
+                onClick={() => {
+                  setRightTab('chapters');
+                  setChatSettingsOpen(false);
+                }}
+                className={`flex-1 min-w-0 overflow-hidden whitespace-nowrap px-1 py-2.5 max-lg:landscape:py-1.5 inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                  rightTab === 'chapters'
+                    ? 'border-sky-500 dark:border-sky-400 text-zinc-900 dark:text-white'
+                    : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                }`}
+              >
+                <ListVideo className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Chapters ({vod.chapters.length})</span>
+                {syncingChapters ? (
+                  <span
+                    className="inline-flex text-sky-500 dark:text-sky-400"
+                    title="Checking LWOD archive for chapters…"
                   >
-                    <TextQuote className="w-3.5 h-3.5 shrink-0 @min-[245px]:hidden @min-[385px]:block" />
-                    <span className="hidden @min-[245px]:inline">Transcript</span>
-                  </button>
-                )}
-              </div>
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  </span>
+                ) : incompleteLwod ? (
+                  <span
+                    className="inline-flex text-zinc-400 dark:text-zinc-500"
+                    title={
+                      vod.isLive
+                        ? 'LWOD in progress — chapters auto-refresh every 5 min'
+                        : `LWOD chapters currently end at ${formatHMS(incompleteLwod.coveredUntilSec)}`
+                    }
+                  >
+                    <Clock className="w-3 h-3" />
+                  </span>
+                ) : null}
+              </button>
               <button
                 ref={chatSettingsBtnRef}
                 type="button"
@@ -1733,11 +1707,6 @@ export function WatchPage() {
           )}
 
           <div className="flex-1 min-h-0">
-            {rightTab === 'transcript' && transcript && (
-              transcript.cues
-                ? <Transcript key={vod.id} cues={transcript.cues} time={currentTimeSec} onSeek={handleSeek} />
-                : <p role="status" className="text-sm text-center p-4 text-zinc-500">Loading transcript…</p>
-            )}
             <div className={isCustomVod || rightTab === 'chat' ? 'h-full' : 'hidden'}>
               <ChatReplay
                 vodId={vod.id}
