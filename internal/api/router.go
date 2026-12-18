@@ -222,6 +222,7 @@ func NewRouter(
 			g.With(s.optionalAuthMiddleware).Get("/vods/{id}/chat-activity", s.handleActivity)
 			g.With(applyRL(activityRL), s.optionalAuthMiddleware).Post("/vods/{id}/chat-activity", s.handleActivity)
 			g.Get("/vods/{id}/chapters", s.handleGetVODChapters)
+			g.With(applyRL(upstreamRL)).Get("/vods/{id}/transcript", s.handleTranscript)
 			g.Get("/dgg/emotes", s.handleEmotes)
 			g.Get("/dgg/flairs", s.handleFlairs)
 			g.Get("/dgg/live", s.handleDggLive)
