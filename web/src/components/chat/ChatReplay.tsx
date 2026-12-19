@@ -203,6 +203,7 @@ export function ChatReplay({
   const defaultMaxLines = Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, defaults.chatMaxLines));
 
   // Chat display preferences (strictly separated between guest localStorage and signed-in account)
+  const [hideDggBadges, setHideDggBadges] = useState(preferences.hideDggBadges ?? true);
   const [showTimestamps, setShowTimestamps] = useState<boolean>(
     () => preferences.showTimestamps ?? defaults.chatShowTimestamps
   );
@@ -233,6 +234,7 @@ export function ChatReplay({
   updatePreferencesRef.current = updatePreferences;
   const chatPrefsSnapshotRef = useRef({
     showTimestamps,
+    hideDggBadges,
     highlightDestiny,
     hideNsfw,
     hideNsfl,
@@ -243,6 +245,7 @@ export function ChatReplay({
   });
   chatPrefsSnapshotRef.current = {
     showTimestamps,
+    hideDggBadges,
     highlightDestiny,
     hideNsfw,
     hideNsfl,
@@ -261,6 +264,7 @@ export function ChatReplay({
       window.clearTimeout(prefsSaveTimerRef.current);
       prefsSaveTimerRef.current = null;
     }
+    setHideDggBadges(preferences.hideDggBadges ?? true);
     setShowTimestamps(preferences.showTimestamps ?? defaults.chatShowTimestamps);
     setHighlightDestiny(preferences.highlightDestiny ?? defaults.chatHighlightDestiny);
     setHideNsfw(preferences.hideNsfw ?? defaults.chatHideNsfw);
@@ -278,6 +282,7 @@ export function ChatReplay({
 
   // Keep display toggles synced when updated externally (e.g. from TV Chat Settings drawer)
   useEffect(() => {
+    if (preferences.hideDggBadges !== undefined) setHideDggBadges(preferences.hideDggBadges);
     if (preferences.showTimestamps !== undefined) setShowTimestamps(preferences.showTimestamps);
     if (preferences.highlightDestiny !== undefined) setHighlightDestiny(preferences.highlightDestiny);
     if (preferences.hideNsfw !== undefined) setHideNsfw(preferences.hideNsfw);
@@ -287,6 +292,7 @@ export function ChatReplay({
     }
   }, [
     preferences.showTimestamps,
+    preferences.hideDggBadges,
     preferences.highlightDestiny,
     preferences.hideNsfw,
     preferences.hideNsfl,
@@ -1216,6 +1222,28 @@ export function ChatReplay({
             </label>
 
             <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+              <span className="text-zinc-700 dark:text-zinc-200">Match DGG badge visibility</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hideDggBadges}
+                onClick={() => {
+                  setHideDggBadges((v) => !v);
+                  setPrefEditCount((c) => c + 1);
+                }}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                  hideDggBadges ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    hideDggBadges ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </label>
+
+            <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
               <span className="text-zinc-700 dark:text-zinc-200">Highlight Destiny</span>
               <button
                 type="button"
@@ -1801,6 +1829,7 @@ export function ChatReplay({
                       assets={assets}
                       knownNicks={knownNicks}
                       showTimestamps={showTimestamps}
+                      hideDggBadges={hideDggBadges}
                       highlightDestiny={highlightDestiny}
                       hasHighlight={hasHighlight}
                       highlightedLower={highlightedLower}
@@ -1860,7 +1889,7 @@ export function ChatReplay({
         const latestMsg = userPopup.messages[userPopup.messages.length - 1];
         const { icons, nickColor } =
           assets && latestMsg
-            ? resolveUserFlairs(latestMsg.flairs, assets.flairs)
+            ? resolveUserFlairs(latestMsg.flairs, assets.flairs, hideDggBadges)
             : { icons: [], nickColor: '' };
         const isPopupHighlighted = highlightedLower.includes(userPopup.nick.toLowerCase());
         return (

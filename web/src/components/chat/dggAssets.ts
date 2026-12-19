@@ -63,20 +63,23 @@ export function loadDggAssets(): Promise<DggAssetMaps> {
 
 type ResolvedFlairs = { icons: DggFlair[]; nickColor: string };
 const EMPTY_FLAIRS: ResolvedFlairs = { icons: [], nickColor: '' };
-const resolvedFlairsCache = new WeakMap<Map<string, DggFlair>, Map<string, ResolvedFlairs>>();
+type FlairVariants = { all: ResolvedFlairs; dgg: ResolvedFlairs };
+const resolvedFlairsCache = new WeakMap<Map<string, DggFlair>, Map<string, FlairVariants>>();
 
 export function resolveUserFlairs(
   rawFlairs: string,
-  flairsMap: Map<string, DggFlair>
+  flairsMap: Map<string, DggFlair>,
+  hideDggBadges = true
 ): ResolvedFlairs {
   if (!rawFlairs) return EMPTY_FLAIRS;
   let byRaw = resolvedFlairsCache.get(flairsMap);
   if (!byRaw) {
-    byRaw = new Map<string, ResolvedFlairs>();
+    byRaw = new Map<string, FlairVariants>();
     resolvedFlairsCache.set(flairsMap, byRaw);
   }
   const cached = byRaw.get(rawFlairs);
-  if (cached) return cached;
+  const variant = hideDggBadges ? 'dgg' : 'all';
+  if (cached) return cached[variant];
 
   const keys = rawFlairs
     .split(',')
@@ -107,7 +110,10 @@ export function resolveUserFlairs(
       f.image[0].url &&
       !(hasTierSubFlair && f.name === 'subscriber')
   );
-  const result: ResolvedFlairs = { icons, nickColor };
+  const result = {
+    all: { icons, nickColor },
+    dgg: { icons: icons.filter((f) => !f.hidden), nickColor },
+  };
   byRaw.set(rawFlairs, result);
-  return result;
+  return result[variant];
 }

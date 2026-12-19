@@ -215,6 +215,7 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
                   assets={assets}
                   knownNicks={knownNicks}
                   showTimestamps={showTimestamps}
+                  hideDggBadges={preferences.hideDggBadges}
                   highlightDestiny={highlightDestiny}
                   interactive={false}
                 />

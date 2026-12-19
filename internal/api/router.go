@@ -345,7 +345,7 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	clean := make(map[string]any)
-	for _, k := range []string{"showTimestamps", "highlightDestiny", "hideNsfw", "hideNsfl", "harshIgnore", "heatmapVisible", "heatmapMarkers"} {
+	for _, k := range []string{"showTimestamps", "hideDggBadges", "highlightDestiny", "hideNsfw", "hideNsfl", "harshIgnore", "heatmapVisible", "heatmapMarkers"} {
 		if v, ok := raw[k]; ok {
 			if b, ok := v.(bool); ok {
 				clean[k] = b

@@ -537,6 +537,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   assets,
   knownNicks,
   showTimestamps,
+  hideDggBadges,
   highlightDestiny,
   hasHighlight = false,
   highlightedLower = EMPTY_HIGHLIGHTED,
@@ -550,6 +551,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   assets: DggAssetMaps | null;
   knownNicks?: Map<string, string>;
   showTimestamps: boolean;
+  hideDggBadges?: boolean;
   highlightDestiny: boolean;
   hasHighlight?: boolean;
   highlightedLower?: string[];
@@ -560,7 +562,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onUserContextMenu?: (nick: string, e: ReactMouseEvent) => void;
 }) {
   const { icons, nickColor } = assets
-    ? resolveUserFlairs(msg.flairs, assets.flairs)
+    ? resolveUserFlairs(msg.flairs, assets.flairs, hideDggBadges)
     : { icons: [], nickColor: '' };
   const isMeAction = /^\/me(?:\s+|$)/i.test(msg.text);
   const displayText = isMeAction ? msg.text.replace(/^\/me\s*/i, '') : msg.text;

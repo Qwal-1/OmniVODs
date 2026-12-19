@@ -77,6 +77,7 @@ export interface UserPreferences {
   heatmapEmoteCount?: number;
   heatmapDotCount?: number;
   showTimestamps?: boolean;
+  hideDggBadges?: boolean;
   highlightDestiny?: boolean;
   hideNsfw?: boolean;
   hideNsfl?: boolean;

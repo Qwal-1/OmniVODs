@@ -259,6 +259,7 @@ export function TvWatchOverlay({
   const chapterRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const chatSettingRefs = useRef<(HTMLDivElement | null)[]>([]);
 
+  const hideDggBadges = preferences.hideDggBadges ?? true;
   const showTimestamps = preferences.showTimestamps ?? defaults.chatShowTimestamps;
   const highlightDestiny = preferences.highlightDestiny ?? defaults.chatHighlightDestiny;
   const hideNsfw = preferences.hideNsfw ?? defaults.chatHideNsfw;
@@ -700,6 +701,14 @@ export function TvWatchOverlay({
         onSelect: () => updatePref({ showTimestamps: !showTimestamps }),
       },
       {
+        id: 'badges',
+        label: 'Match DGG badge visibility',
+        value: hideDggBadges ? 'On' : 'Off',
+        onLeft: () => updatePref({ hideDggBadges: !hideDggBadges }),
+        onRight: () => updatePref({ hideDggBadges: !hideDggBadges }),
+        onSelect: () => updatePref({ hideDggBadges: !hideDggBadges }),
+      },
+      {
         id: 'highlight',
         label: 'Highlight Destiny',
         value: highlightDestiny ? 'On' : 'Off',
@@ -734,6 +743,7 @@ export function TvWatchOverlay({
           onChangeTvChatLayout({ ...DEFAULT_TV_CHAT_LAYOUT });
           onResetChatDelay();
           updatePref({
+            hideDggBadges: true,
             showTimestamps: defaults.chatShowTimestamps,
             highlightDestiny: defaults.chatHighlightDestiny,
             hideNsfw: defaults.chatHideNsfw,
@@ -747,6 +757,7 @@ export function TvWatchOverlay({
     [
       chatDelaySec,
       showTimestamps,
+      hideDggBadges,
       highlightDestiny,
       hideNsfw,
       hideNsfl,

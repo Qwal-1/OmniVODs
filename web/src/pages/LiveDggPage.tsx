@@ -270,6 +270,7 @@ export function LiveDggPage() {
     selectEmbed(parsed);
   };
 
+  const hideDggBadges = preferences.hideDggBadges ?? true;
   const showTimestamps = preferences.showTimestamps ?? defaults.chatShowTimestamps;
   const highlightDestiny = preferences.highlightDestiny ?? defaults.chatHighlightDestiny;
   const hideNsfw = preferences.hideNsfw ?? defaults.chatHideNsfw;
@@ -461,6 +462,14 @@ export function LiveDggPage() {
         onSelect: () => updatePref({ showTimestamps: !showTimestamps }),
       },
       {
+        id: 'badges',
+        label: 'Match DGG badge visibility',
+        value: hideDggBadges ? 'On' : 'Off',
+        onLeft: () => updatePref({ hideDggBadges: !hideDggBadges }),
+        onRight: () => updatePref({ hideDggBadges: !hideDggBadges }),
+        onSelect: () => updatePref({ hideDggBadges: !hideDggBadges }),
+      },
+      {
         id: 'highlight',
         label: 'Highlight Destiny',
         value: highlightDestiny ? 'On' : 'Off',
@@ -495,6 +504,7 @@ export function LiveDggPage() {
           updateTvChatLayout({ ...DEFAULT_TV_CHAT_LAYOUT });
           setChatSide('right');
           updatePref({
+            hideDggBadges: true,
             showTimestamps: defaults.chatShowTimestamps,
             highlightDestiny: defaults.chatHighlightDestiny,
             hideNsfw: defaults.chatHideNsfw,
@@ -509,6 +519,7 @@ export function LiveDggPage() {
       tvChatLayout.fontSize,
       tvChatLayout.overlayOpacityPct,
       showTimestamps,
+      hideDggBadges,
       highlightDestiny,
       hideNsfw,
       hideNsfl,
