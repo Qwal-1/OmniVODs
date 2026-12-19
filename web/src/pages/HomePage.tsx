@@ -11,6 +11,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
 import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS, subjectColor } from '../lib/format';
+import { isVodWatched, progressPercent, withCheckpoint } from '../lib/libraryProgress';
+import { clearCheckpoint } from '../lib/playbackCheckpoint';
 import { localStore } from '../lib/localStore';
 import {
   importChatOnlyModal,
@@ -31,12 +33,6 @@ const SearchSyntaxModal = lazy(() =>
 
 const PAGE_SIZE = 30;
 const chapterPreviewCache = new Map<string, Chapter[]>();
-
-function isVodWatched(vod: Pick<VODListItem, 'completed' | 'watchedSec' | 'durationSec' | 'isLive'>): boolean {
-  if (vod.isLive) return false;
-  if (vod.completed) return true;
-  return vod.durationSec > 60 && vod.watchedSec >= vod.durationSec - 30;
-}
 
 const CATEGORY_CHIPS: { key: string; label: string }[] = [
   { key: 'debate', label: 'Debate' },
@@ -381,6 +377,7 @@ export function HomePage() {
       )
     );
     if (user) {
+      clearCheckpoint(user.id, vod.id);
       void api.setVODCompleted(vod.id, nextWatched);
     } else {
       localStore.setCompleted(vod.id, nextWatched);
@@ -392,13 +389,14 @@ export function HomePage() {
       prev.map((it) => (it.id === vod.id ? { ...it, completed: false, watchedSec: 0 } : it))
     );
     if (user) {
+      clearCheckpoint(user.id, vod.id);
       void api.clearVODProgress(vod.id);
     } else {
       localStore.clearVodProgress(vod.id);
     }
   };
 
-  const loadVODs = async (q = query, targetPage = page, signal?: AbortSignal) => {
+  const loadVODs = async (q = query, targetPage = page, signal?: AbortSignal, background = false) => {
     const reqId = ++requestIdRef.current;
     const offset = (targetPage - 1) * PAGE_SIZE;
     const effectiveQ = buildEffectiveQuery(q, anyOfText, excludeText, searchScope);
@@ -435,22 +433,22 @@ export function HomePage() {
       offset,
     };
 
-    const cached = useGuestQuery ? null : api.peekListVODs(listParams);
+    const cached = background || useGuestQuery ? null : api.peekListVODs(listParams);
     if (cached) {
       const cachedItems = isGuest
         ? localStore.applyGuestProgressToList(cached.items)
-        : cached.items;
+        : userRef.current ? withCheckpoint(cached.items, userRef.current.id) : cached.items;
       setItems(cachedItems);
       setTotal(cached.total);
       setLoading(false);
       setShowBusy(false);
       setSearchFailed(false);
-    } else {
+    } else if (!background) {
       setLoading(true);
       setSearchFailed(false);
     }
 
-    const busyTimer = cached
+    const busyTimer = cached || background
       ? null
       : window.setTimeout(() => {
           if (reqId === requestIdRef.current) setShowBusy(true);
@@ -466,14 +464,14 @@ export function HomePage() {
       const nextItems =
         !useGuestQuery && !authLoadingRef.current && !userRef.current
           ? localStore.applyGuestProgressToList(res.items)
-          : res.items;
+          : userRef.current ? withCheckpoint(res.items, userRef.current.id) : res.items;
       setItems(nextItems);
       setTotal(res.total);
     } catch (err) {
       if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
         return;
       }
-      if (reqId === requestIdRef.current && !cached) {
+      if (reqId === requestIdRef.current && !cached && !background) {
         setItems([]);
         setTotal(0);
         setSearchFailed(true);
@@ -534,29 +532,25 @@ export function HomePage() {
 
     const controller = new AbortController();
 
-    if (!textChanged) {
-      void loadVODs(query, page, controller.signal);
-      return () => {
-        controller.abort();
-        requestIdRef.current++;
-      };
-    }
-
-    const t = window.setTimeout(() => {
-      void loadVODs(query, page, controller.signal);
-    }, 200);
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void loadVODs(query, page, controller.signal, true);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    const load = () => void loadVODs(query, page, controller.signal);
+    const timer = textChanged ? window.setTimeout(load, 200) : undefined;
+    if (!textChanged) load();
     return () => {
-      window.clearTimeout(t);
+      document.removeEventListener('visibilitychange', refresh);
+      window.clearTimeout(timer);
       controller.abort();
       requestIdRef.current++;
     };
   }, [query, anyOfText, excludeText, searchScope, dateFrom, dateTo, categories, hasChaptersOnly, hasChatOnly, watchStatus, sortBy, page, waitingForAuthWatchFilter, authRevision, progressVersion]);
 
-  // If initial listVODs resolved before /api/auth/me finished and the visitor turns out to be a guest,
-  // overlay local guest progress in-memory without issuing a second network request.
+  // The list can resolve before the account lookup.
   useEffect(() => {
-    if (authLoading || user) return;
-    setItems((prev) => (prev.length > 0 ? localStore.applyGuestProgressToList(prev) : prev));
+    if (authLoading) return;
+    setItems(prev => user ? withCheckpoint(prev, user.id) : localStore.applyGuestProgressToList(prev));
   }, [authLoading, user]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -1759,13 +1753,7 @@ function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: nu
       >
         <div
           className="h-full bg-red-500 transition-all"
-          style={{
-            width: `${
-              vod.durationSec > 0
-                ? Math.min(100, Math.max(2, (vod.watchedSec / vod.durationSec) * 100))
-                : 10
-            }%`,
-          }}
+          style={{ width: progressPercent(vod) + '%' }}
         />
       </div>
     ) : null;

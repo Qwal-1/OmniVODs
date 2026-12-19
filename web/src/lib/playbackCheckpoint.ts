@@ -25,3 +25,12 @@ export function resumePosition(userId: string, vod: {
   }
   return vod.watchedSec;
 }
+
+export function clearCheckpoint(userId: string, vodId: string) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    if (saved?.userId === userId && saved.vodId === vodId) sessionStorage.removeItem(key);
+  } catch {
+    // Server progress can still be reset if tab storage is unavailable.
+  }
+}

@@ -28,6 +28,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTvKeyHandler, type TvUpdateInfo } from '../context/TvModeContext';
 import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS } from '../lib/format';
+import { isVodWatched, progressPercent, withCheckpoint } from '../lib/libraryProgress';
+import { clearCheckpoint } from '../lib/playbackCheckpoint';
 import { localStore } from '../lib/localStore';
 import { generateQrMatrix, qrToSvgPath } from '../lib/qrSvg';
 
@@ -82,14 +84,9 @@ const SORT_OPTIONS: { key: 'newest' | 'oldest' | 'longest'; label: string }[] = 
   { key: 'longest', label: 'Longest' },
 ];
 
-function isVodWatched(vod: Pick<VODListItem, 'completed' | 'watchedSec' | 'durationSec'>): boolean {
-  if (vod.completed) return true;
-  return vod.durationSec > 60 && vod.watchedSec >= vod.durationSec - 30;
-}
-
 export function TvHomePage() {
   const navigate = useNavigate();
-  const { user, logout, authRevision, progressVersion } = useAuth();
+  const { user, loading: authLoading, logout, authRevision, progressVersion } = useAuth();
 
   const [activeTab, setActiveTab] = useState<RailTab>('library');
   const [zone, setZone] = useState<FocusZone>('grid');
@@ -248,12 +245,11 @@ export function TvHomePage() {
   const activeFilterCount =
     (category ? 1 : 0) + (yearKey ? 1 : 0) + (watchStatus !== 'all' ? 1 : 0) + (sortBy !== 'newest' ? 1 : 0);
 
-  const fetchVods = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchVods = useCallback(async (signal: AbortSignal, background = false) => {
+    if (!background) setLoading(true);
     try {
       const yearObj = YEAR_OPTIONS.find((y) => y.key === yearKey);
-      const res = await api.listVODs({
+      const params = {
         q: appliedQuery.trim() || undefined,
         categories: category ? [category] : undefined,
         from: yearObj?.from || undefined,
@@ -262,28 +258,44 @@ export function TvHomePage() {
         sort: sortBy,
         limit: PAGE_SIZE,
         offset: page * PAGE_SIZE,
-      });
-      // Merge local guest watch progress when signed out
-      const guestMap = !user ? localStore.getAllProgress() : null;
-      const merged = guestMap
-        ? res.items.map((v) => {
-            const p = guestMap[v.id];
-            return p ? { ...v, watchedSec: p.watchedSec, completed: p.completed } : v;
-          })
-        : res.items;
-      setItems(merged);
+      };
+      // Apply guest watch filters before pagination, as on the web library.
+      const guestProgress = !user && params.watch
+        ? Object.entries(localStore.getAllProgress()).map(([vodId, entry]) => ({
+            vodId, watchedSec: entry.watchedSec, completed: Boolean(entry.completed),
+          }))
+        : [];
+      const res = guestProgress.length
+        ? await api.queryVODs({ ...params, guestProgress }, { signal })
+        : await api.listVODs(params, { signal });
+      if (signal.aborted) return;
+      setError(null);
+      setItems(user ? withCheckpoint(res.items, user.id) : localStore.applyGuestProgressToList(res.items));
       setTotal(res.total);
-      setGridIdx(0);
+      setGridIdx(prev => background ? Math.max(0, Math.min(prev, res.items.length - 1)) : 0);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load VODs');
+      if (!signal.aborted && !background) setError(err instanceof Error ? err.message : 'Failed to load VODs');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [appliedQuery, category, yearKey, watchStatus, sortBy, page, user]);
 
   useEffect(() => {
-    void fetchVods();
-  }, [fetchVods, authRevision, progressVersion]);
+    if (authLoading) return;
+    let controller = new AbortController();
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      controller.abort();
+      controller = new AbortController();
+      void fetchVods(controller.signal, true);
+    };
+    void fetchVods(controller.signal);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [fetchVods, authLoading, authRevision, progressVersion]);
 
   // Keep the focused VOD tile in view immediately on rapid D-pad navigation.
   useEffect(() => {
@@ -510,6 +522,7 @@ export function TvHomePage() {
         onSelect: () => {
           const id = contextVod.id;
           if (user) {
+            clearCheckpoint(user.id, id);
             void api.clearVODProgress(id);
           } else {
             localStore.clearVodProgress(id);
@@ -527,14 +540,14 @@ export function TvHomePage() {
         label: 'Mark as Watched',
         onSelect: () => {
           const id = contextVod.id;
-          const dur = Math.max(contextVod.durationSec || 0, 1);
           if (user) {
+            clearCheckpoint(user.id, id);
             void api.setVODCompleted(id, true);
           } else {
             localStore.setCompleted(id, true);
           }
           setItems((prev) =>
-            prev.map((v) => (v.id === id ? { ...v, watchedSec: dur, completed: true } : v))
+            prev.map((v) => (v.id === id ? { ...v, completed: true } : v))
           );
           closeContextMenu();
         },
@@ -1313,10 +1326,7 @@ export function TvHomePage() {
                   {items.map((vod, idx) => {
                     const focused = zone === 'grid' && gridIdx === idx;
                     const watched = isVodWatched(vod);
-                    const pct =
-                      vod.durationSec > 0 && vod.watchedSec > 0
-                        ? Math.min(100, (vod.watchedSec / vod.durationSec) * 100)
-                        : 0;
+                    const pct = progressPercent(vod);
                     const fallbackThumb = vod.linkedKick?.thumbnailUrl;
                     const thumb =
                       vod.source === 'youtube' && !vod.fromYoutubeRss && !vod.isLive && fallbackThumb
