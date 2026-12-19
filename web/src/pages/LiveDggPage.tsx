@@ -712,15 +712,21 @@ export function LiveDggPage() {
     };
 
     const onMessage = (ev: MessageEvent) => {
+      if (ev.source !== embedIframeRef.current?.contentWindow) return;
       if (ev.origin !== 'https://www.youtube.com' && ev.origin !== 'https://www.youtube-nocookie.com') {
         return;
       }
       if (typeof ev.data !== 'string' || !ev.data.startsWith('{')) return;
-      let parsed: { event?: string; info?: { playerState?: number; currentTime?: number; duration?: number } };
+      let parsed: { event?: string; info?: { playerState?: number; currentTime?: number; duration?: number; muted?: boolean; volume?: number } };
       try {
         parsed = JSON.parse(ev.data);
       } catch {
         return;
+      }
+      // The TV remote can't reach the embedded player's own mute control.
+      if (parsed.event === 'onReady' || parsed.event === 'initialDelivery' || parsed.event === 'infoDelivery') {
+        if (parsed.event === 'onReady' || parsed.info?.muted) sendYtCommand('unMute');
+        if (parsed.info?.volume === 0) sendYtCommand('setVolume', [100]);
       }
       if (parsed.event !== 'infoDelivery' || !parsed.info) return;
       const { playerState, currentTime, duration } = parsed.info;
@@ -775,7 +781,10 @@ export function LiveDggPage() {
       {/* Live Stream Video Embed (omitted when "No Embed (Chat Only)" is selected) */}
       {activeEmbed && (
         <div className="relative flex-1 min-w-0 h-full bg-black">
+          {/* Linkers restores saved mute/zero volume even with muted=0. Use isolated
+              storage for its public player without changing other embeds' sessions. */}
           <iframe
+            {...(activeEmbed.platform === 'linkers' ? { credentialless: true } : {})}
             ref={embedIframeRef}
             key={`${activeEmbed.key}-${reloadNonce}`}
             src={activeEmbed.embedUrl}

@@ -61,35 +61,35 @@ export function buildDggEmbedUrl(platform: DggEmbedPlatform, slug: string): stri
   switch (platform) {
     case 'youtube': {
       const origin = typeof window !== 'undefined' ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
-      return `https://www.youtube.com/embed/${encodeURIComponent(clean)}?autoplay=1&playsinline=1&rel=0&controls=0&disablekb=1&fs=0&iv_load_policy=3&enablejsapi=1${origin}`;
+      return `https://www.youtube.com/embed/${encodeURIComponent(clean)}?autoplay=1&mute=0&playsinline=1&rel=0&controls=0&disablekb=1&fs=0&iv_load_policy=3&enablejsapi=1${origin}`;
     }
     case 'kick':
-      return `https://player.kick.com/${encodeURIComponent(clean)}?autoplay=true`;
+      return `https://player.kick.com/${encodeURIComponent(clean)}?autoplay=true&muted=false`;
     case 'kick-vod': {
       const parts = clean.split('/').filter(Boolean);
       const uuid = parts[parts.length - 1] || clean;
-      return `https://player.kick.com/video/${encodeURIComponent(uuid)}?autoplay=true`;
+      return `https://player.kick.com/video/${encodeURIComponent(uuid)}?autoplay=true&muted=false`;
     }
     case 'twitch':
       return `https://player.twitch.tv/?channel=${encodeURIComponent(clean)}&parent=${encodeURIComponent(host)}&autoplay=true&muted=false`;
     case 'twitch-vod':
       return `https://player.twitch.tv/?video=${encodeURIComponent(clean)}&parent=${encodeURIComponent(host)}&autoplay=true&muted=false`;
     case 'twitch-clip':
-      return `https://clips.twitch.tv/embed?clip=${encodeURIComponent(clean)}&parent=${encodeURIComponent(host)}&autoplay=true`;
+      return `https://clips.twitch.tv/embed?clip=${encodeURIComponent(clean)}&parent=${encodeURIComponent(host)}&autoplay=true&muted=false`;
     case 'rumble':
       return `https://rumble.com/embed/${encodeURIComponent(clean)}/?pub=4`;
     case 'odysee':
       return `https://odysee.com/$/embed/${clean}`;
     case 'vimeo':
-      return `https://player.vimeo.com/video/${encodeURIComponent(clean)}?autoplay=1`;
+      return `https://player.vimeo.com/video/${encodeURIComponent(clean)}?autoplay=1&muted=0`;
     case 'facebook':
       return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(
         clean.startsWith('http') ? clean : `https://www.facebook.com/${clean}`
-      )}&width=1920&height=1080&autoplay=true`;
+      )}&width=1920&height=1080&autoplay=true&muted=false`;
     case 'angelthump':
       return `https://player.angelthump.com/?channel=${encodeURIComponent(clean)}`;
     case 'linkers':
-      return `https://linkers.ooo/streaming/embed/player/${encodeURIComponent(clean)}?autoplay=1`;
+      return `https://linkers.ooo/streaming/embed/player/${encodeURIComponent(clean)}?autoplay=1&muted=0`;
   }
 }
 
