@@ -194,7 +194,7 @@
   filter: drop-shadow(1px 0 currentColor) drop-shadow(-1px 0 currentColor)
     drop-shadow(0 1px currentColor) drop-shadow(0 -1px currentColor);
 }
-.activity-overlay:has(.activity-control):focus-within,
+.activity-overlay:has(:focus-visible),
 .activity-overlay:has(.activity-control:hover),
 .activity-overlay:has(.activity-menu) {
   opacity: 1 !important;

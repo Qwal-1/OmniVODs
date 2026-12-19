@@ -1,3 +1,4 @@
+import { usePlayerControls } from './usePlayerControls';
 import { usePlayerMenu } from './usePlayerMenu';
 import { ActivityControl, ActivitySettings, ActivityPreview, useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
@@ -56,7 +57,6 @@ interface SubtitleTrackOption {
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const SEEK_STEP_SEC = 10;
-const TOUCH_OVERLAY_HIDE_MS = 3000;
 
 // Kick's IVS EVENT playlists for ongoing live streams include a trailing #EXT-X-ENDLIST
 // even though new segments keep being appended every ~12.5s. Stripping it lets hls.js
@@ -190,43 +190,10 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     setHasFirstFrame(false);
   }, [playbackUrl]);
 
-  // Touch overlay state (mobile tap-to-reveal Play/Pause + ±10s controls)
-  const [touchOverlayVisible, setTouchOverlayVisible] = useState(false);
-  const touchHideTimerRef = useRef<number | null>(null);
-  const lastPointerTypeRef = useRef<string>('mouse');
-
-  const clearTouchHideTimer = useCallback(() => {
-    if (touchHideTimerRef.current !== null) {
-      window.clearTimeout(touchHideTimerRef.current);
-      touchHideTimerRef.current = null;
-    }
-  }, []);
-
-  const showTouchOverlay = useCallback(
-    (autoHide: boolean) => {
-      clearTouchHideTimer();
-      setTouchOverlayVisible(true);
-      if (autoHide) {
-        touchHideTimerRef.current = window.setTimeout(() => {
-          setTouchOverlayVisible(false);
-          touchHideTimerRef.current = null;
-        }, TOUCH_OVERLAY_HIDE_MS);
-      }
-    },
-    [clearTouchHideTimer]
-  );
-
-  useEffect(() => {
-    return () => clearTouchHideTimer();
-  }, [clearTouchHideTimer]);
-
-  useEffect(() => {
-    if (!playing) {
-      clearTouchHideTimer();
-    } else if (touchOverlayVisible) {
-      showTouchOverlay(true);
-    }
-  }, [playing, touchOverlayVisible, clearTouchHideTimer, showTouchOverlay]);
+  const {
+    pointerHandlers, lastPointerTypeRef, showControls, showTouchOverlay,
+    hideControls, touchOverlayVisible, showOverlayBar,
+  } = usePlayerControls(playing, openMenu !== null || hoverPct !== null);
 
   const enterPip = useCallback(() => {
     if (audioOnlyRef.current) return;
@@ -755,11 +722,14 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           e.preventDefault();
           toggleFullscreen();
           break;
+        default:
+          return;
       }
+      showControls();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [getActiveMedia, togglePlay, toggleMute, toggleSubtitles, toggleFullscreen, seekBy, queueSkip]);
+  }, [getActiveMedia, togglePlay, toggleMute, toggleSubtitles, toggleFullscreen, seekBy, queueSkip, showControls]);
 
   const selectQuality = (levelIdx: number) => {
     setSelectedLevel(levelIdx);
@@ -886,7 +856,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black group select-none"
+      {...pointerHandlers}
+      className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black select-none"
       onClick={() => {
         if (openMenu) setOpenMenu(null);
       }}
@@ -899,9 +870,6 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           className={`w-full h-full object-contain cursor-pointer ${audioOnly ? 'invisible' : ''}`}
           onLoadedData={() => setHasFirstFrame(true)}
           onPlaying={() => setHasFirstFrame(true)}
-          onPointerDown={(e) => {
-            lastPointerTypeRef.current = e.pointerType || 'mouse';
-          }}
           onClick={(e) => {
             e.stopPropagation();
             if (openMenu) {
@@ -910,14 +878,17 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             }
             if (lastPointerTypeRef.current === 'touch') {
               if (touchOverlayVisible && playing) {
-                clearTouchHideTimer();
-                setTouchOverlayVisible(false);
+                hideControls();
               } else {
-                showTouchOverlay(playing);
+                showTouchOverlay();
               }
             } else {
               togglePlay();
+              showControls();
             }
+          }}
+          onDoubleClick={() => {
+            if (lastPointerTypeRef.current !== 'touch') toggleFullscreen();
           }}
           onPlay={(e) => {
             if (audioOnlyRef.current) return;
@@ -1131,8 +1102,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             onClick={(e) => {
               e.stopPropagation();
               if (touchOverlayVisible && playing) {
-                clearTouchHideTimer();
-                setTouchOverlayVisible(false);
+                hideControls();
               }
             }}
             className={`absolute inset-0 z-10 flex items-center justify-center transition-opacity ${
@@ -1159,7 +1129,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                   onClick={(e) => {
                     e.stopPropagation();
                     queueSkip(-SEEK_STEP_SEC);
-                    showTouchOverlay(playing);
+                    showTouchOverlay();
                   }}
                   aria-label={`Back ${SEEK_STEP_SEC} seconds`}
                   className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
@@ -1174,7 +1144,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                   e.stopPropagation();
                   togglePlay();
                   if (lastPointerTypeRef.current === 'touch') {
-                    showTouchOverlay(!playing);
+                    showTouchOverlay();
                   }
                 }}
                 aria-label={playing ? 'Pause video' : 'Play video'}
@@ -1193,7 +1163,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                   onClick={(e) => {
                     e.stopPropagation();
                     queueSkip(SEEK_STEP_SEC);
-                    showTouchOverlay(playing);
+                    showTouchOverlay();
                   }}
                   aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
                   className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
@@ -1261,8 +1231,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       <div
         data-tv-hide
         onClick={(e) => e.stopPropagation()}
-        className={`activity-overlay absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 ${
-          openMenu || !playing || touchOverlayVisible ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
+        className={`activity-overlay absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
+          showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
         <div className="relative player-timeline" onPointerLeave={hover.clear}>

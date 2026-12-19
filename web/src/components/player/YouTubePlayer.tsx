@@ -1,3 +1,4 @@
+import { usePlayerControls } from './usePlayerControls';
 import { usePlayerMenu } from './usePlayerMenu';
 import { ActivityControl, ActivitySettings, ActivityPreview, useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
@@ -90,7 +91,6 @@ interface YouTubeCaptionTrack {
 
 const DEFAULT_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const SEEK_STEP_SEC = 10;
-const TOUCH_OVERLAY_HIDE_MS = 3000;
 const LS_YT_BG_TIP_DISMISSED = 'omnivods:yt-bg-tip-dismissed';
 
 function isYtBgTipDismissed(): boolean {
@@ -303,47 +303,14 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const lastCaptionKeyRef = useRef<string>('');
   const hover = useTimelineHover();
   const { hoverPct } = hover;
-  const [controlsVisible, setControlsVisible] = useState(true);
-  const hideTimerRef = useRef<number | null>(null);
-  const [touchOverlayVisible, setTouchOverlayVisible] = useState(false);
-  const touchHideTimerRef = useRef<number | null>(null);
-  const lastPointerTypeRef = useRef<string>('mouse');
-
-  const clearTouchHideTimer = useCallback(() => {
-    if (touchHideTimerRef.current !== null) {
-      window.clearTimeout(touchHideTimerRef.current);
-      touchHideTimerRef.current = null;
-    }
-  }, []);
-
-  const showTouchOverlay = useCallback(
-    (autoHide: boolean) => {
-      clearTouchHideTimer();
-      setTouchOverlayVisible(true);
-      if (autoHide) {
-        touchHideTimerRef.current = window.setTimeout(() => {
-          setTouchOverlayVisible(false);
-          touchHideTimerRef.current = null;
-        }, TOUCH_OVERLAY_HIDE_MS);
-      }
-    },
-    [clearTouchHideTimer]
-  );
+  const {
+    pointerHandlers, lastPointerTypeRef, showControls, showTouchOverlay,
+    hideControls, touchOverlayVisible, showOverlayBar,
+  } = usePlayerControls(playing, openMenu !== null || hoverPct !== null);
 
   useEffect(() => {
-    return () => clearTouchHideTimer();
-  }, [clearTouchHideTimer]);
-
-  useEffect(() => {
-    if (!playing) {
-      clearTouchHideTimer();
-    } else if (touchOverlayVisible) {
-      showTouchOverlay(true);
-    }
-    if (playing && bgTipVisible) {
-      setBgTipVisible(false);
-    }
-  }, [playing, touchOverlayVisible, bgTipVisible, clearTouchHideTimer, showTouchOverlay]);
+    if (playing && bgTipVisible) setBgTipVisible(false);
+  }, [playing, bgTipVisible]);
 
   // Mobile-only one-time reactive toast when returning to a YouTube VOD paused by backgrounding
   useEffect(() => {
@@ -381,19 +348,12 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     setBgTipVisible(false);
   }, []);
 
-  const focusYouTubeIframe = useCallback(() => {
-    if (lastPointerTypeRef.current === 'touch') return;
-    if (window.matchMedia?.('(pointer: coarse)').matches) return;
-    iframeHostRef.current?.querySelector('iframe')?.focus({ preventScroll: true });
-  }, []);
-
   useImperativeHandle(ref, () => ({
     seekTo(seconds: number) {
       playerRef.current?.seekTo(seconds, true);
       setCurrentTime(seconds);
       const isPlaying = playerRef.current?.getPlayerState?.() === 1;
       timeCbRef.current(seconds, isPlaying);
-      focusYouTubeIframe();
     },
     getCurrentTime() {
       return playerRef.current?.getCurrentTime?.() ?? 0;
@@ -471,11 +431,8 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             if (iframe) {
               iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
               iframe.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
-              if (isTv) {
-                iframe.setAttribute('tabindex', '-1');
-              } else if (!isCoarsePointer && (!document.activeElement || document.activeElement === document.body)) {
-                iframe.focus({ preventScroll: true });
-              }
+              // Keep shortcuts on the page with the custom player controls.
+              iframe.setAttribute('tabindex', '-1');
             }
             if (isTv) {
               e.target.playVideo?.();
@@ -636,24 +593,6 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     };
   }, [externalId, initialTimeSec, retryNonce]);
 
-  const bumpControlsVisibility = useCallback(() => {
-    setControlsVisible(true);
-    if (hideTimerRef.current !== null) {
-      window.clearTimeout(hideTimerRef.current);
-    }
-    hideTimerRef.current = window.setTimeout(() => {
-      setControlsVisible(false);
-    }, 2500);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (hideTimerRef.current !== null) {
-        window.clearTimeout(hideTimerRef.current);
-      }
-    };
-  }, []);
-
   const togglePlay = useCallback(() => {
     const p = playerRef.current;
     if (!p) return;
@@ -813,47 +752,43 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         case 'k':
           e.preventDefault();
           togglePlay();
-          bumpControlsVisibility();
           break;
         case 'arrowleft':
           e.preventDefault();
           seekBy(-5);
-          bumpControlsVisibility();
           break;
         case 'arrowright':
           e.preventDefault();
           seekBy(5);
-          bumpControlsVisibility();
           break;
         case 'j':
           e.preventDefault();
           queueSkip(-SEEK_STEP_SEC);
-          bumpControlsVisibility();
           break;
         case 'l':
           e.preventDefault();
           queueSkip(SEEK_STEP_SEC);
-          bumpControlsVisibility();
           break;
         case 'm':
           e.preventDefault();
           toggleMute();
-          bumpControlsVisibility();
           break;
         case 'c':
           e.preventDefault();
           toggleCaptions();
-          bumpControlsVisibility();
           break;
         case 'f':
           e.preventDefault();
           toggleFullscreen();
           break;
+        default:
+          return;
       }
+      showControls();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, queueSkip, bumpControlsVisibility]);
+  }, [togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, queueSkip, showControls]);
 
   const seekFromClientX = useCallback(
     (clientX: number, commit: boolean) => {
@@ -878,7 +813,6 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       if (draggingRef.current) {
         draggingRef.current = false;
         seekFromClientX(e.clientX, true);
-        focusYouTubeIframe();
       }
     };
     window.addEventListener('pointermove', onMove);
@@ -889,7 +823,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
-  }, [seekFromClientX, focusYouTubeIframe]);
+  }, [seekFromClientX]);
 
   const selectSpeed = (nextRate: number) => {
     playerRef.current?.setPlaybackRate?.(nextRate);
@@ -921,12 +855,10 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const isAtLiveEdge = isLive && behindLiveSec <= 15;
 
   const playedPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
-  const showOverlayBar = !playing || openMenu !== null || controlsVisible || hoverPct !== null || touchOverlayVisible;
-
   return (
     <div
       ref={wrapperRef}
-      onMouseMove={bumpControlsVisibility}
+      {...pointerHandlers}
       onClick={() => {
         if (openMenu) setOpenMenu(null);
       }}
@@ -941,9 +873,6 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         {/* Click / Double-click surface over iframe */}
         {!isTvMode && (
         <div
-          onPointerDown={(e) => {
-            lastPointerTypeRef.current = e.pointerType || 'mouse';
-          }}
           onClick={(e) => {
             e.stopPropagation();
             if (openMenu) {
@@ -952,16 +881,13 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             }
             if (lastPointerTypeRef.current === 'touch') {
               if (touchOverlayVisible && playing) {
-                clearTouchHideTimer();
-                setTouchOverlayVisible(false);
+                hideControls();
               } else {
-                showTouchOverlay(playing);
-                bumpControlsVisibility();
+                showTouchOverlay();
               }
             } else {
               togglePlay();
-              bumpControlsVisibility();
-              focusYouTubeIframe();
+              showControls();
             }
           }}
           onDoubleClick={(e) => {
@@ -1135,8 +1061,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             onClick={(e) => {
               e.stopPropagation();
               if (touchOverlayVisible && playing) {
-                clearTouchHideTimer();
-                setTouchOverlayVisible(false);
+                hideControls();
               }
             }}
             className={`absolute inset-0 z-15 flex items-center justify-center transition-opacity ${
@@ -1161,7 +1086,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   onClick={(e) => {
                     e.stopPropagation();
                     queueSkip(-SEEK_STEP_SEC);
-                    showTouchOverlay(playing);
+                    showTouchOverlay();
                   }}
                   aria-label={`Back ${SEEK_STEP_SEC} seconds`}
                   className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
@@ -1176,7 +1101,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   e.stopPropagation();
                   togglePlay();
                   if (lastPointerTypeRef.current === 'touch') {
-                    showTouchOverlay(!playing);
+                    showTouchOverlay();
                   }
                 }}
                 aria-label={playing ? 'Pause video' : 'Play video'}
@@ -1195,7 +1120,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   onClick={(e) => {
                     e.stopPropagation();
                     queueSkip(SEEK_STEP_SEC);
-                    showTouchOverlay(playing);
+                    showTouchOverlay();
                   }}
                   aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
                   className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
@@ -1216,10 +1141,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       {/* Custom Controls Overlay (sits below video on mobile portrait; omitted on TV) */}
       {!isTvMode && (
       <div
-        onClick={(e) => {
-          e.stopPropagation();
-          focusYouTubeIframe();
-        }}
+        onClick={(e) => e.stopPropagation()}
         className={`activity-overlay absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
           showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
