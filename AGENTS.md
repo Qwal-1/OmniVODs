@@ -4,6 +4,10 @@
 
 After every change, including documentation edits, run `docker compose up -d --build` from the repository root. Verify that the local OmniVODs container is running and healthy, and leave it running for testing.
 
+## Player keyboard shortcuts
+
+Video Speed Controller listens inside the cross-origin YouTube iframe. Preserve desktop iframe focus on load and after pointer interactions and chapter jumps. Keep typing focus in editable fields and leave touch and TV navigation alone. When changing player controls, focus or keyboard handling, run `cd web && npm run test:player`. After installing web dependencies, install the test browser once with `npx playwright-core install --only-shell chromium` from `web`.
+
 ## Pushes and releases
 
 Keep work local unless the user explicitly requests a push or publication for the current change. Treat committing, pushing a branch, and publishing a release as separate actions. Authorization for one release expires with that release.

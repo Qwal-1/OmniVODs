@@ -1,0 +1,35 @@
+<!doctype html>
+<div id="player" style="width:960px;height:540px"></div>
+<input aria-label="Search">
+<script type="module">
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { YouTubePlayer } from '../../src/components/player/YouTubePlayer';
+  import '../../src/index.css';
+
+  // Only replace the external API. Keep the real player controls and focus handling.
+  window.YT = {
+    Player: class {
+      constructor(mount, { events }) {
+        const frame = document.createElement('iframe');
+        frame.src = 'https://video.test/embed';
+        frame.onload = () => {
+          events.onReady({ target: this });
+          document.body.dataset.ready = 'true';
+        };
+        mount.replaceWith(frame);
+      }
+      getDuration() { return 7200; }
+      getCurrentTime() { return 60; }
+      getPlayerState() { return 2; }
+      playVideo() {}
+      seekTo() {}
+      destroy() {}
+    }
+  };
+  const ref = React.createRef();
+  window.jumpToChapter = () => ref.current.seekTo(120);
+  createRoot(document.getElementById('player')).render(
+    React.createElement(YouTubePlayer, { ref, externalId: 'test', onTimeUpdate() {} })
+  );
+</script>
