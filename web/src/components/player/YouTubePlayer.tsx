@@ -348,12 +348,20 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     setBgTipVisible(false);
   }, []);
 
+  // Video Speed Controller listens inside the cross-origin YouTube frame.
+  const focusYouTubeIframe = useCallback(() => {
+    if (isTvMode || lastPointerTypeRef.current === 'touch' || window.matchMedia('(pointer: coarse)').matches) return;
+    if (document.activeElement?.matches('input, textarea, select, [contenteditable]')) return;
+    iframeHostRef.current?.querySelector('iframe')?.focus({ preventScroll: true });
+  }, [isTvMode, lastPointerTypeRef]);
+
   useImperativeHandle(ref, () => ({
     seekTo(seconds: number) {
       playerRef.current?.seekTo(seconds, true);
       setCurrentTime(seconds);
       const isPlaying = playerRef.current?.getPlayerState?.() === 1;
       timeCbRef.current(seconds, isPlaying);
+      focusYouTubeIframe();
     },
     getCurrentTime() {
       return playerRef.current?.getCurrentTime?.() ?? 0;
@@ -431,8 +439,11 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             if (iframe) {
               iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
               iframe.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
-              // Keep shortcuts on the page with the custom player controls.
-              iframe.setAttribute('tabindex', '-1');
+              if (isTv) {
+                iframe.setAttribute('tabindex', '-1');
+              } else if (!isCoarsePointer && document.activeElement === document.body) {
+                iframe.focus({ preventScroll: true });
+              }
             }
             if (isTv) {
               e.target.playVideo?.();
@@ -813,6 +824,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       if (draggingRef.current) {
         draggingRef.current = false;
         seekFromClientX(e.clientX, true);
+        focusYouTubeIframe();
       }
     };
     window.addEventListener('pointermove', onMove);
@@ -823,7 +835,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
-  }, [seekFromClientX]);
+  }, [seekFromClientX, focusYouTubeIframe]);
 
   const selectSpeed = (nextRate: number) => {
     playerRef.current?.setPlaybackRate?.(nextRate);
@@ -888,6 +900,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             } else {
               togglePlay();
               showControls();
+              focusYouTubeIframe();
             }
           }}
           onDoubleClick={(e) => {
@@ -1141,7 +1154,10 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       {/* Custom Controls Overlay (sits below video on mobile portrait; omitted on TV) */}
       {!isTvMode && (
       <div
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (e.detail > 0) focusYouTubeIframe();
+        }}
         className={`activity-overlay absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
           showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
