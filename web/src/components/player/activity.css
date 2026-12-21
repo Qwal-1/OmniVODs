@@ -389,3 +389,8 @@
     zoom: 0.42;
   }
 }
+
+/* Theater mode only affects the windowed layout. */
+:fullscreen .theater-toggle {
+  display: none;
+}

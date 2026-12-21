@@ -1,7 +1,7 @@
 import { ActivityProvider } from '../components/player/ChatActivity';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FastForward, FileSpreadsheet, ListVideo, Loader2, MessageSquare, Rewind, RotateCcw, Settings, Share2, X } from 'lucide-react';
+import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FastForward, FileSpreadsheet, ListVideo, Loader2, MessageSquare, RectangleHorizontal, PanelsTopLeft, Rewind, RotateCcw, Settings, Share2, X } from 'lucide-react';
 import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
@@ -142,6 +142,25 @@ export function WatchPage() {
   const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(
     () => (preferences.chapterBarPos ?? defaults.chapterBarPos) === 'video' ? 'video' : 'sidebar'
   );
+  const [theaterEnabled, setTheaterEnabled] = useState(() => {
+    try {
+      return localStorage.getItem('omnivods.theaterMode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  // Portrait stacks chat below the video. Keep the saved side-by-side choice for rotation.
+  const portraitQuery = useMemo(() => window.matchMedia('(width < 64rem) and (orientation: portrait)'), []);
+  const [mobilePortrait, setMobilePortrait] = useState(portraitQuery.matches);
+  useEffect(() => {
+    const syncLayout = () => setMobilePortrait(portraitQuery.matches);
+    portraitQuery.addEventListener('change', syncLayout);
+    syncLayout();
+    return () => portraitQuery.removeEventListener('change', syncLayout);
+  }, [portraitQuery]);
+  const theaterMode = !isTvMode && !mobilePortrait && theaterEnabled;
+  const TheaterIcon = theaterMode ? PanelsTopLeft : RectangleHorizontal;
+  const theaterLabel = theaterMode ? 'Exit theater mode' : 'Theater mode';
   const [chatSide, setChatSide] = useState<'left' | 'right'>(
     () => (preferences.chatSide === 'left' ? 'left' : 'right')
   );
@@ -1167,7 +1186,7 @@ export function WatchPage() {
         aria-label="Loading VOD"
       >
         {/* Top bar skeleton */}
-        <div className="h-11 shrink-0 border-b border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111318] px-3 flex items-center justify-between gap-3">
+        <div className={`${theaterMode ? 'hidden' : 'flex'} h-11 shrink-0 border-b border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111318] px-3 items-center justify-between gap-3`}>
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="h-6 w-16 rounded-md skeleton-shimmer shrink-0" />
             <div className="h-4 w-56 max-w-full rounded skeleton-shimmer" />
@@ -1182,16 +1201,16 @@ export function WatchPage() {
         <div className={`flex-1 min-h-0 flex flex-col ${chatSide === 'left' ? 'lg:flex-row-reverse' : 'lg:flex-row'}`}>
           <div className="flex-1 min-w-0 flex flex-col bg-black/95">
             <div className="flex-1 w-full skeleton-shimmer opacity-80" />
-            <div className="h-10 shrink-0 bg-white dark:bg-[#111318] border-t border-zinc-200 dark:border-zinc-800/80 px-3 flex items-center gap-3">
+            <div className={`${theaterMode ? 'hidden' : 'flex'} h-10 shrink-0 bg-white dark:bg-[#111318] border-t border-zinc-200 dark:border-zinc-800/80 px-3 items-center gap-3`}>
               <div className="h-4 w-16 rounded skeleton-shimmer" />
               <div className="h-4 w-64 max-w-[60%] rounded skeleton-shimmer" />
             </div>
           </div>
 
           <div
-            className={`w-full h-[38dvh] lg:h-auto lg:w-[340px] shrink-0 bg-white dark:bg-[#111318] border-t lg:border-t-0 ${
+            className={`${theaterMode ? 'hidden' : 'flex'} w-full h-[38dvh] lg:h-auto lg:w-[340px] shrink-0 bg-white dark:bg-[#111318] border-t lg:border-t-0 ${
               chatSide === 'left' ? 'lg:border-r' : 'lg:border-l'
-            } border-zinc-200 dark:border-zinc-800/80 flex flex-col overflow-hidden`}
+            } border-zinc-200 dark:border-zinc-800/80 flex-col overflow-hidden`}
           >
             <div className="h-10 shrink-0 border-b border-zinc-200 dark:border-zinc-800/80 px-3 flex items-center justify-between">
               <div className="h-4 w-24 rounded skeleton-shimmer" />
@@ -1226,11 +1245,38 @@ export function WatchPage() {
     );
   }
 
+  // External embeds and the missing-stream fallback have no custom controls.
+  const hasPlayerBar = vod.source !== 'twitch' &&
+    (Boolean(kickPlaybackUrl) || (!useKickPlayer && vod.source !== 'rumble'));
+  const theaterToggle = !isTvMode && !mobilePortrait && (
+    <button
+      type="button"
+      aria-label={theaterLabel}
+      title={theaterLabel}
+      onClick={() => {
+        setChatSettingsOpen(false);
+        setTheaterEnabled(!theaterEnabled);
+        try {
+          localStorage.setItem('omnivods.theaterMode', String(!theaterEnabled));
+        } catch {
+          // Keep the toggle usable when storage is disabled.
+        }
+      }}
+      className={hasPlayerBar
+        ? 'theater-toggle p-1 hover:text-white cursor-pointer'
+        : 'inline-flex items-center justify-center h-7 w-7 rounded border transition-colors cursor-pointer bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200'
+      }
+    >
+      <TheaterIcon className="w-4 h-4" />
+    </button>
+  );
+
   return (
     <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] overflow-hidden">
       {/* Compact Top Bar */}
       <header
         data-tv-hide
+        data-theater={theaterMode || undefined}
         className="h-11 max-lg:landscape:h-9 shrink-0 bg-white dark:bg-[#111216] border-b border-zinc-200 dark:border-zinc-800/90 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-3"
       >
         <div className="flex items-center gap-2.5 min-w-0">
@@ -1404,6 +1450,7 @@ export function WatchPage() {
               </span>
             </button>
           )}
+          {!hasPlayerBar && theaterToggle}
           <a
             href={`${(import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '')}/issues/new/choose`}
             target="_blank"
@@ -1417,6 +1464,14 @@ export function WatchPage() {
           <ThemeToggle compact />
           <AuthMenu compact />
         </div>
+        {theaterMode && (
+          <button
+            type="button"
+            className="theater-reveal"
+            aria-label="Show top bar"
+            onClick={event => event.currentTarget.focus({ preventScroll: true })}
+          />
+        )}
       </header>
 
       {/* Main Theater Split */}
@@ -1458,6 +1513,7 @@ export function WatchPage() {
               />
             ) : !useKickPlayer ? (
               <YouTubePlayer
+                theaterToggle={theaterToggle}
                 ref={playerRef}
                 externalId={vod.externalId}
                 initialTimeSec={startSec}
@@ -1483,6 +1539,7 @@ export function WatchPage() {
                 }
               >
                 <KickHlsPlayer
+                  theaterToggle={theaterToggle}
                   ref={playerRef}
                   externalId={kickUUID}
                   playbackUrl={kickPlaybackUrl}
@@ -1558,7 +1615,7 @@ export function WatchPage() {
             )}
           </div>
 
-          {!isCustomVod && !isTvMode && chapterBarPos === 'video' && (
+          {!isCustomVod && !isTvMode && !theaterMode && chapterBarPos === 'video' && (
             <ActiveChapterBar
               chapters={vodChapters}
               currentTimeSec={wholeTimeSec}
@@ -1582,7 +1639,7 @@ export function WatchPage() {
           title="Drag to resize chat (double-click to reset)"
           onPointerDown={handleChatResizeStart}
           onDoubleClick={handleChatResizeReset}
-          className={`hidden lg:flex w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-50 dark:bg-[#0e0f12] ${
+          className={`hidden ${theaterMode ? '' : 'lg:flex'} w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-50 dark:bg-[#0e0f12] ${
             isResizingChat ? 'bg-sky-500/15' : ''
           }`}
         >
@@ -1628,7 +1685,7 @@ export function WatchPage() {
                 }`
           } h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 lg:border-t-0 ${
             chatSide === 'left' ? 'max-lg:landscape:border-r' : 'max-lg:landscape:border-l'
-          } border-zinc-200 dark:border-zinc-800/90 flex flex-col min-h-0 bg-zinc-50 dark:bg-[#0e0f12]`}
+          } border-zinc-200 dark:border-zinc-800/90 ${theaterMode ? 'hidden' : 'flex'} flex-col min-h-0 bg-zinc-50 dark:bg-[#0e0f12]`}
         >
           {!isCustomVod && (isTvMode ? tvChatLayout.mode === 'side' : chapterBarPos === 'sidebar') && (
             <ActiveChapterBar
@@ -1773,7 +1830,7 @@ export function WatchPage() {
                   incompleteLwod={incompleteLwod}
                   isLive={Boolean(vod.isLive)}
                   lwodUrl={vod.sheetUrl}
-                  isOpen={rightTab === 'chapters'}
+                  isOpen={!theaterMode && rightTab === 'chapters'}
                   onSeek={handleChapterSeek}
                 />
               </div>

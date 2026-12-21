@@ -133,6 +133,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     onDuration,
     onQualityStateChange,
     onIntentionalSkip,
+    theaterToggle,
   },
   ref
 ) {
@@ -1553,6 +1554,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               </button>
             )}
 
+            {theaterToggle}
             <button
               onClick={toggleFullscreen}
               className="p-1 hover:text-white cursor-pointer"

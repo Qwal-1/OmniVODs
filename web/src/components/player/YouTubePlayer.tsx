@@ -195,6 +195,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     onTimeUpdate,
     onDuration,
     onIntentionalSkip,
+    theaterToggle,
   },
   ref
 ) {
@@ -1465,6 +1466,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   )}
                 </div>
 
+                {theaterToggle}
                 <button
                   type="button"
                   onClick={toggleFullscreen}

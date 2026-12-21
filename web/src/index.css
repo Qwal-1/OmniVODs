@@ -141,3 +141,32 @@ html.dark .skeleton-shimmer::after {
     transparent 100%
   );
 }
+
+/* Keep the header in the tab order without resizing the theater player.
+   Moving top instead of transforming preserves fixed dialogs inside the header. */
+header[data-theater] {
+  position: fixed;
+  inset-inline: 0;
+  top: calc(-1 * var(--theater-header-height, 44px));
+  z-index: 40;
+  transition: top 150ms ease-out;
+}
+header[data-theater] .theater-reveal {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  height: 16px;
+}
+header[data-theater]:is(:hover, :focus-within) {
+  top: 0;
+}
+@media (max-width: 1023px) and (orientation: landscape) {
+  header[data-theater] {
+    --theater-header-height: 36px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  header[data-theater] {
+    transition: none;
+  }
+}

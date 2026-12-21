@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 export interface PlayerQualityOption {
   id: string;
   label: string;
@@ -22,6 +24,7 @@ export interface PlayerHandle {
 }
 
 export interface PlayerProps {
+  theaterToggle?: ReactNode;
   externalId: string;
   playbackUrl?: string;
   initialTimeSec?: number;
