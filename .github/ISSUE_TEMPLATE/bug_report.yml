@@ -16,6 +16,8 @@ body:
       options:
         - Video Player (YouTube / Kick)
         - DGG Chat Replay / Sync
+        - Heatmap / Emote filters
+        - Android TV / Live DGG
         - Chapters / LWOD
         - Search & Filters
         - Mobile / Layout
@@ -38,7 +40,7 @@ body:
     attributes:
       label: Affected VOD URL & Timestamp (if applicable)
       description: Paste the OmniVODs link and approximate timestamp where the issue occurs.
-      placeholder: https://omnivods.com/watch/yt:... (around 1:23:45)
+      placeholder: https://omnivods.com/watch/youtube/VIDEO_ID (around 1:23:45)
 
   - type: textarea
     id: steps
@@ -53,12 +55,12 @@ body:
   - type: input
     id: environment
     attributes:
-      label: Device, OS & Browser
-      description: Helps reproduce mobile, Safari, Firefox, or extension-specific bugs.
+      label: Device, OS, browser and app version
+      description: Include the player source, screen orientation and whether Theater mode was active, if relevant.
       placeholder: e.g., Desktop Firefox 133 (Windows 11) / iPhone 15 Safari (iOS 18)
 
   - type: textarea
     id: extra
     attributes:
       label: Screenshots, Console Errors, or Extensions
-      description: Paste screenshots, browser console errors (F12 -> Console), or relevant extensions (e.g., Video Speed Controller, adblockers).
+      description: Include relevant extensions and console errors. Remove tokens, cookies, login codes and personal details before posting.

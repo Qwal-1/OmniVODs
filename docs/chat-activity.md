@@ -1,8 +1,16 @@
-# Archived chat activity
+# Chat activity on recordings and live streams
 
-The Heatmap control is available on web library recordings with YouTube or Kick playback. The graph appears with the player controls. On phones in portrait, a thin strip expands over the video when you pause, tap the video or scrub. The chart icon beside playback opens Heatmap settings. On mobile, the shared preview stays centered. Use **Show heatmap** to turn it on or off. Guests save visibility and peak settings in the browser. Signed-in viewers save them to their account. Emote filters clear on refresh or when opening a different VOD. The default shows up to five emotes and eight additional dots, with fewer on narrow screens to prevent overlap. Hover, focus or scrub across a dot to see the emote. Chat settings are independent.
+The Heatmap control is available on YouTube and Kick library players on the web. It needs a known chat start and a playable timeline. Custom URLs, Chat Only and TV do not show this control.
 
-The colored wave follows playback, with upcoming activity in silver. Hover the graph or seekbar for a shared preview with the seek time, available thumbnail and chapter, and up to three emote images with counts. The message row labels the start of the busiest visible 15-second interval. Click or tap the graph to seek there. With keyboard focus, use the arrow keys to preview and Enter to seek. The curve smooths full UTC-aligned 15-second intervals. At narrow widths a column shows its busiest interval. Gaps are transparent. Opening a VOD with the heatmap enabled automatically requests missing hours. Coverage fills in as each hour completes. The generation button retries failed hours after automatic retries finish. An empty covered interval has zero messages. Select up to five DGG emotes to see the number of distinct normalized nicknames using any selected token per interval. A nickname can count again in the next interval. Peak buttons seek to the setup 15 seconds earlier. The original seekbar still scrubs normally.
+The graph appears with the player controls. On phones in portrait, a thin strip expands over the video when you pause, tap the video or scrub. The chart icon beside playback opens Heatmap settings. On mobile, the shared preview stays centered. Use **Show heatmap** to turn it on or off. Guests save visibility and peak settings in the browser. Signed-in viewers save them to their account. Emote filters clear on refresh or when opening a different VOD.
+
+The default shows up to five emotes and eight additional dots, with fewer on narrow screens to prevent overlap. Hover, focus or scrub across a dot to see the emote. Chat settings are independent.
+
+The colored wave follows playback, with upcoming activity in silver. Hover the graph or seekbar for a shared preview with the seek time, available thumbnail and chapter, and up to three emote images with counts. The message row labels the start of the busiest visible 15-second interval. Click or tap the graph to seek there. With keyboard focus, use the arrow keys to preview and Enter to seek. The curve smooths full UTC-aligned 15-second intervals. At narrow widths a column shows its busiest interval. Gaps are transparent.
+
+Opening a VOD with the heatmap enabled automatically requests missing hours. Coverage fills in as each hour completes. The generation button retries failed hours after automatic retries finish. An empty covered interval has zero messages.
+
+Select up to five DGG emotes to see the number of distinct normalized nicknames using any selected token per interval. A nickname can count again in the next interval. Peak buttons seek to the setup 15 seconds earlier. The original seekbar still scrubs normally.
 
 ## Configuration
 
@@ -14,23 +22,51 @@ The colored wave follows playback, with upcoming activity in silver. Hover the g
 | `CHAT_ACTIVITY_IMPORT_INTERVAL_SEC` | `15` | Wait after each background provider import attempt before starting another. Accepts 5–3600 seconds. Cached summaries can still build during this pause. |
 | `CHAT_ACTIVITY_BUDGET_MB` | `0` | Optional soft cap in MiB on stored completed payloads. Zero disables size eviction. |
 
-With generation paused, imports and archive discovery still record work. Enabling full generation can start a backlog. Pilot mode advances with the clock. A completed cached hour or a request for an eligible VOD is needed to produce data. In pilot mode a request entirely outside the window returns 422. The display gate applies to both endpoints. Disable both settings to hide the feature and pause background work.
+With generation paused, imports and archive discovery still record work. Enabling full generation can start a backlog. Pilot mode advances with the clock. A completed cached hour or a request for an eligible VOD is needed to produce data. In pilot mode a request entirely outside the window returns 422. The display gate applies to reads, generation requests and live notifications. Disable both settings to hide the feature and pause background work.
 
-While the library reports an active stream, all enabled generation modes also build five-minute UTC blocks without a viewer. After a ten-second grace period the archiver queues only blocks with continuous DGG coverage and a successful flush. The same throttled worker prioritizes these jobs. On startup, at five-minute boundaries and when a viewer opens a live player, the worker checks the active stream for missing finished blocks within the last 24 hours. Recovery uses only stored chat and leaves empty 15-second intervals blank when continuous capture cannot be verified. It never marks the replay hour complete. Live players use server-sent events to refresh the filtered graph on publication or reconnect. Each block contains twenty 15-second intervals. Completed hourly summaries take precedence. Provisional rows expire at the hourly cleanup after 24 hours or earlier under chat retention. Display permissions still apply.
+## Live updates
 
-The database keeps one current revision per UTC hour of the canonical replay timeline. A completed live or provider window identifies the source. VOD upserts and Kick completion queue discovery through database triggers. Message changes and window replacements invalidate previous results transactionally. A single worker leases jobs, reads 256 messages per page in timestamp and ID order and waits two seconds after each job. After each full page it releases the connection and sleeps for 19 times the read and counting time, subject to the configured minimum and a 120 ms maximum. This targets about 5% active time during paging. Individual queries, provider imports, catalog processing and publication can still burst. The settings leave foreground replay unchanged. It uses replay's hourly provider fetch, deduplication and per-day offset hints. Import errors retry after one, two and four minutes. Catalog failures retain totals. Each build stores the catalog ETag. Increment `db.ActivityRules` for incompatible counting changes. Old versions are hidden and scheduled for replacement.
+While the library reports an active stream, all enabled generation modes also build five-minute UTC blocks without a viewer. After a ten-second grace period the archiver queues only blocks with continuous DGG coverage and a successful flush. The same throttled worker prioritizes these jobs.
 
-The chat and poll cleanup pass also removes heatmap hours starting before the same CHAT_RETENTION_DAYS cutoff, even if the worker is paused. Admin stats show the PostgreSQL size of the hourly table including indexes and TOAST storage. No exception for retaining derived data past expiry is enabled. When configured, the worker batches recent accesses once a minute and evicts up to 64 least recently used completed summaries per pass. The payload budget excludes indexes, metadata, dead tuples and WAL. Explicit window deletion also removes the summary.
+On startup, at five-minute boundaries and when a viewer opens a live player, the worker checks the active stream for missing finished blocks within the last 24 hours. Recovery uses only stored chat and leaves empty 15-second intervals blank when continuous capture cannot be verified. It never marks the replay hour complete. Live players use server-sent events to refresh the filtered graph on publication or reconnect. Each block contains twenty 15-second intervals. Completed hourly summaries take precedence. Provisional rows expire at the hourly cleanup after 24 hours or earlier under chat retention. Display permissions still apply.
+
+## Hourly summaries
+
+The database keeps one current revision per UTC hour of the canonical replay timeline. A completed live or provider window identifies the source. VOD upserts and Kick completion queue discovery through database triggers. Message changes and window replacements invalidate previous results transactionally.
+
+A single worker leases jobs, reads 256 messages per page in timestamp and ID order and waits two seconds after each job. After each full page it releases the connection and sleeps for 19 times the read and counting time, subject to the configured minimum and a 120 ms maximum. This targets about 5% active time during paging. Individual queries, provider imports, catalog processing and publication can still burst.
+
+The worker uses replay's hourly provider fetch, deduplication and per-day offset hints. Import errors retry after one, two and four minutes. Catalog failures retain totals. Each build stores the catalog ETag. Increment `db.ActivityRules` for incompatible counting changes. Old versions are hidden and scheduled for replacement.
+
+## Storage and retention
+
+Full sync removes chat, polls and heatmap hours starting before the same `CHAT_RETENTION_DAYS` cutoff, even if the heatmap worker is paused. Zero disables this age cutoff. The running worker separately cleans up provisional live blocks after 24 hours. With `SYNC_INTERVAL=0`, full sync runs on startup and can still run manually.
+
+Admin Stats groups three tables under **Heatmaps**. Row counts include pending work.
+
+| Table | What one row represents |
+| --- | --- |
+| `chat_activity` | One UTC hour of replay data or a job for that hour |
+| `chat_activity_live` | One provisional five-minute block or its pending job |
+| `activity_discovery` | An archive waiting for the worker to identify its hours |
+
+Use completed hourly rows for long-term storage estimates. The combined row count includes different units of time.
+
+With a positive payload budget, the worker batches recent accesses once a minute and evicts up to 64 least recently used completed summaries per pass. The payload budget excludes indexes, metadata, dead tuples and WAL. Explicit window deletion also removes the summary.
 
 ## API
 
-`GET /api/vods/{id}/chat-activity?from=...&to=...&emotes=A,B` reads a half-open range of UTC hour boundaries in epoch milliseconds, at most 24 hours. Omitted bounds default to the first page. Omit emotes for message totals. The client positions full bins using the effective replay origin and the same cumulative Kick gap shifts as chat. Only UTC ranges, counting rules, revisions, generation availability and sorted filter IDs affect the response cache. Grouped sets and nicknames stay private.
+`GET /api/vods/{id}/chat-activity?from=...&to=...&emotes=A,B` reads a half-open range of UTC hour boundaries in epoch milliseconds, at most 24 hours. Omitted bounds default to the first page. Omit emotes for message totals. The client positions full bins using the effective replay origin and the same cumulative Kick gap shifts as chat. Pass up to five distinct emote names separated by commas. The server removes duplicates and sorts the selection. Personal sync offsets are applied in the browser. Grouped sets and nicknames stay private.
 
-`POST` to the same range queues missing hours. The client polls GET with backoff while generation is pending. GET never requests chat or assets upstream. Rate limits apply separately to generation.
+`POST` to the same range queues missing hours and returns 202. The web client adds `auto=1` for automatic requests and polls GET with backoff while generation is pending. GET never requests chat or assets upstream. Rate limits apply separately to generation. Invalid ranges and selections return 400. Generation requests return 403 when generation is disabled and 422 when no hours fall in the generation window.
+
+The response metric is `messages` or `distinctChatters`. The `covered` list counts complete UTC hours. Live intervals can appear before their hour is complete. If the emote catalog was unavailable, `reactionsPending` identifies hours with message totals awaiting reaction counts.
+
+For live playback, `POST /api/vods/{id}/chat-activity?recover=1` asks the worker to check stored live chat. It returns 422 for an offline recording. `GET /api/chat-activity/events` sends a refresh notification on connection and when live data changes. The browser then reads the current filtered range. The stream sends keepalives every 20 seconds. If updates appear only after a reload, check proxy buffering and connection timeouts.
 
 ## Verification and rollout
 
-Run `go test ./...`, `node web/tests/activity.test.mjs` with a Node version supporting TypeScript stripping, and `npm run build` in `web`. For optional integration tests set `ACTIVITY_TEST_DATABASE` to a local PostgreSQL URL whose role may create a temporary database. Each test drops its own temporary database on exit. Never use production for these fixtures.
+Run the [standard checks](../README.md#development-and-verification) and `npm run build` in `web`. Run the Go commands below from the repository root. For optional integration tests set `ACTIVITY_TEST_DATABASE` to a local PostgreSQL URL whose role may create a temporary database. Each test drops its own temporary database on exit. Never use production for these fixtures.
 
 ```sh
 go test ./internal/api -run TestActivityPostgres -v

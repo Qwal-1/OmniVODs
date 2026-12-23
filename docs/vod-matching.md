@@ -1,6 +1,6 @@
-﻿# How OmniVODs matches live streams and recordings
+# How OmniVODs matches live streams and recordings
 
-Implementation reference for v0.3.26. One broadcast can produce several recordings after a disconnect. The unit of matching is one playable segment. A YouTube upload has its own video ID, a Kick recording has its own UUID, and a chapter sheet can refer to the original livestream under yet another ID. An OmniBased upload becomes the library record for a segment when sync can identify it.
+One broadcast can produce several recordings after a disconnect. The unit of matching is one playable segment. A YouTube upload has its own video ID, a Kick recording has its own UUID, and a chapter sheet can refer to the original livestream under yet another ID. An OmniBased upload becomes the library record for a segment when sync can identify it.
 
 ## Where the records come from
 
@@ -15,7 +15,7 @@ A full run processes these inputs in table order. Startup runs a full sync. The 
 
 ### How a stream qualifies as live
 
-YouTube live detection first checks the channel's Streams tab through InnerTube when it can resolve the channel ID. It accepts a current LIVE badge in the modern or legacy renderer and tries the player endpoint for an exact start time. A successful browse with no live badge ends the check. A browse error or unresolved channel ID falls back to the channel's `/live` HTML, which must contain a current-live marker and a canonical watch ID. An upcoming stream alone is insufficient. An empty, off or none channel setting disables detection.
+YouTube live detection first checks the channel's Streams tab through InnerTube when it can resolve the channel ID. It accepts a current LIVE badge in the modern or legacy renderer and tries the player endpoint for an exact start time. A successful browse with no live badge ends the check. A browse error or unresolved channel ID falls back to the channel's `/live` HTML, which must contain a current-live marker and a canonical watch ID. An upcoming stream alone is insufficient. Set `YOUTUBE_LIVE_CHANNEL` to `off` or `none` to disable detection. An empty environment value falls back to `@destiny`.
 
 Kick requires the channel to be live and the recording's reported duration to be zero. With a known channel live start, the recording start must be within five minutes. Without one, the fallback accepts a start up to 18 hours old. Library responses also require the cached Kick live flag to have been refreshed within two hours. Discovering a YouTube livestream and displaying the linked Kick live status are separate operations. [YouTube live detection](../internal/youtube/live.go) · [Kick ingestion](../internal/kick/client.go)
 
@@ -37,9 +37,9 @@ In the last cell only, multiply the score by 0.75 when the YouTube runtime is ze
 
 ### Split Kick recordings matched to one YouTube VOD
 
-When Kick splits a stream across a brief disconnect while YouTube keeps a single continuous VOD (for example, the Dec 15–16, 2026 stream where YouTube ran 32,972s and Kick produced a 24,212s Part 1 followed 77s later by an 8,759s Part 2), `MatchKickVODParts` extends the primary `MatchKickVOD` anchor backwards and forwards across contiguous cached Kick recordings:
+When Kick splits a stream across a brief disconnect while YouTube keeps a single continuous VOD (for example, the Dec 15–16, 2026 stream where YouTube ran 32,972s and Kick produced a 24,212s Part 1 followed 77s later by an 8,759s Part 2), `MatchKickVODParts` tries to extend the primary `MatchKickVOD` anchor backwards and forwards across contiguous cached Kick recordings. Both durations must be positive and the anchor must be more than 120 seconds shorter than the YouTube runtime.
 
-- Each adjacent part must start within `-60s` to `+15 min` of the previous part's end, have a compatible title (`S >= 0.65` or placeholder), and keep the combined duration within `yt.DurationSec + 300s` (or be currently live).
+- Each adjacent part must start within `-60s` to `+15 min` of the previous part's end, have a compatible title (similarity of at least 0.65 to the anchor or YouTube title, an empty or placeholder candidate, or no usable reference title), and keep the combined duration within `yt.DurationSec + 300s` (or be currently live).
 - A multi-part chain (up to 6 parts) is stored in `vods.kick_vod_ids` (with `vods.kick_vod_id` remaining Part 1) only when the combined duration is closer to `yt.DurationSec` than the single anchor and covers at least 85% of it (or is within 300s), or when the final part is live.
 - All linked Kick UUIDs are hidden as standalone rows in the all-sources library view, resolve to the canonical YouTube row on `kick:<uuid>` lookup, and stream as one continuous HLS playlist via `/api/kick/stitch/manifest.m3u8` using `#EXT-X-DISCONTINUITY`. Disconnect gaps between parts are passed to `ChatReplay` so chat stays aligned in later parts on both YouTube and Kick.
 
@@ -94,7 +94,7 @@ To inspect another case, compare IDs, runtime provenance and starts before inter
 
 ```sql
 SELECT id, from_youtube_rss, duration_sec, duration_source,
-       sheet_row, sheet_start_ms, kick_vod_id, kick_start_ms, updated_at
+       sheet_row, sheet_start_ms, kick_vod_id, kick_vod_ids, kick_start_ms, updated_at
 FROM vods
 WHERE source = 'youtube' AND date = '2026-12-10'
 ORDER BY sheet_start_ms, id;
