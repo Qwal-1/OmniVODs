@@ -1821,8 +1821,9 @@ export function WatchPage() {
                 onSaveSync={handleSaveSync}
               />
             </div>
-            {!isCustomVod && (
-              <div className={rightTab === 'chapters' ? 'h-full' : 'hidden'}>
+            {/* Reopen with playback following and no filters hiding the current chapter. */}
+            {!isCustomVod && rightTab === 'chapters' && (
+              <div className="h-full">
                 <ChapterList
                   key={vod.id}
                   chapters={vodChapters}
@@ -1830,7 +1831,7 @@ export function WatchPage() {
                   incompleteLwod={incompleteLwod}
                   isLive={Boolean(vod.isLive)}
                   lwodUrl={vod.sheetUrl}
-                  isOpen={!theaterMode && rightTab === 'chapters'}
+                  isOpen={!theaterMode}
                   onSeek={handleChapterSeek}
                 />
               </div>
