@@ -1469,10 +1469,10 @@ export function HomePage() {
                     <div className="mt-2.5 pt-2.5 border-t border-zinc-200 dark:border-zinc-800/80 space-y-1">
                       {vod.matchedChapters.map((ch) => (
                         <div key={ch.id} className="relative group/ch">
-                          <button
-                            onClick={() => navigate(`${buildVodPath(vod, Boolean(vod.linkedKick))}?t=${ch.startSec}`)}
+                          <Link
+                            to={`${buildVodPath(vod, Boolean(vod.linkedKick))}?t=${ch.startSec}`}
                             title={ch.topic}
-                            className="w-full text-left flex items-center gap-1.5 text-[11px] hover:bg-zinc-100 dark:hover:bg-zinc-800/70 rounded px-1.5 py-1 cursor-pointer"
+                            className="w-full text-left flex items-center gap-1.5 text-[11px] hover:bg-zinc-100 dark:hover:bg-zinc-800/70 rounded px-1.5 py-1 cursor-pointer no-underline"
                           >
                             <span className="font-mono text-sky-600 dark:text-sky-400 shrink-0">{formatHMS(ch.startSec)}</span>
                             {ch.subject && (
@@ -1483,7 +1483,7 @@ export function HomePage() {
                             <span className="text-zinc-700 dark:text-zinc-300 truncate">
                               <HighlightText text={ch.topic} terms={highlightTerms} />
                             </span>
-                          </button>
+                          </Link>
                           <div className="pointer-events-none hidden group-hover/ch:block absolute left-0 right-0 bottom-full mb-1 z-30 rounded-lg bg-zinc-900/95 dark:bg-[#0d0f14]/95 border border-zinc-700/90 px-2.5 py-2 shadow-xl text-[11px] leading-snug text-zinc-100 whitespace-normal break-words">
                             <div className="flex items-center gap-1.5 mb-0.5">
                               <span className="font-mono text-sky-400">{formatHMS(ch.startSec)}</span>
@@ -2270,12 +2270,20 @@ function ChapterPreviewModal({
             </div>
           ) : (
             <>
-              {visibleChapters.map((ch) => (
-                <button
+              {visibleChapters.map((ch) => {
+                const href = `${buildVodPath(vod, Boolean(vod.linkedKick))}?t=${ch.startSec}`;
+                return (
+                <a
                   key={ch.id}
-                  type="button"
-                  onClick={() => onJump(ch.startSec)}
-                  className="w-full text-left px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors flex items-start gap-2.5 cursor-pointer group/row"
+                  href={href}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                      return;
+                    }
+                    e.preventDefault();
+                    onJump(ch.startSec);
+                  }}
+                  className="w-full text-left px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors flex items-start gap-2.5 cursor-pointer group/row no-underline"
                 >
                   <span className="font-mono text-xs text-sky-600 dark:text-sky-400 shrink-0 pt-0.5 w-14">
                     {formatHMS(ch.startSec)}
@@ -2298,8 +2306,9 @@ function ChapterPreviewModal({
                     </div>
                   </div>
                   <Play className="w-3.5 h-3.5 text-zinc-400 opacity-0 group-hover/row:opacity-100 group-hover/row:text-sky-500 transition-opacity shrink-0 mt-1" />
-                </button>
-              ))}
+                </a>
+                );
+              })}
               {incompleteLwod && !trimmedFilter && (
                 <div className="px-4 py-2.5 flex items-start gap-2.5 bg-zinc-100/60 dark:bg-zinc-900/40 text-zinc-500 dark:text-zinc-400">
                   <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500 shrink-0 pt-0.5 w-14">
