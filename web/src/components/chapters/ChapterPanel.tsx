@@ -1,5 +1,6 @@
 import { PlaybackFollow, usePlaybackFollow } from '../PlaybackFollow';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -373,9 +374,10 @@ export const ChapterList = memo(function ChapterList({
   isOpen = true,
   onSeek,
 }: ChapterListProps) {
+  const location = useLocation();
   const [filter, setFilter] = useState('');
   const [selectedSubject, setSelectedSubject] = useState<string>('ALL');
-  const activeItemRef = useRef<HTMLButtonElement | null>(null);
+  const activeItemRef = useRef<HTMLAnchorElement | null>(null);
   const { following, setFollowing, scrollHandlers } = usePlaybackFollow();
   const tracking = following && !filter.trim() && selectedSubject === 'ALL';
 
@@ -478,12 +480,22 @@ export const ChapterList = memo(function ChapterList({
       <div {...scrollHandlers} className="flex-1 min-h-0 overflow-y-auto overscroll-contain dgg-scroll divide-y divide-zinc-200 dark:divide-zinc-800/50">
         {filtered.map(({ c, idx }) => {
           const isActive = idx === activeIdx;
+          const params = new URLSearchParams(location.search);
+          params.set('t', String(Math.max(0, Math.floor(c.startSec))));
+          const href = `${location.pathname}?${params.toString()}`;
           return (
-            <button
+            <a
               key={c.id || `${c.startSec}-${idx}`}
               ref={isActive ? activeItemRef : undefined}
-              onClick={() => onSeek(c.startSec)}
-              className={`w-full text-left px-3 py-2.5 max-lg:landscape:px-2 max-lg:landscape:py-1.5 transition-colors flex items-start gap-2.5 max-lg:landscape:gap-2 cursor-pointer ${
+              href={href}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                  return;
+                }
+                e.preventDefault();
+                onSeek(c.startSec);
+              }}
+              className={`w-full text-left px-3 py-2.5 max-lg:landscape:px-2 max-lg:landscape:py-1.5 transition-colors flex items-start gap-2.5 max-lg:landscape:gap-2 cursor-pointer no-underline ${
                 isActive ? 'bg-sky-500/15 border-l-2 border-l-sky-500 dark:border-l-sky-400' : 'hover:bg-zinc-100 dark:hover:bg-zinc-800/50'
               }`}
             >
@@ -509,7 +521,7 @@ export const ChapterList = memo(function ChapterList({
                   {c.topic}
                 </p>
               </div>
-            </button>
+            </a>
           );
         })}
 

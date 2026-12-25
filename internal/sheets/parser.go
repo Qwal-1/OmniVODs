@@ -79,6 +79,10 @@ func ParseCSV(r io.Reader) ([]ParsedVOD, error) {
 
 	flush := func() {
 		if current != nil && current.VOD.ExternalID != "" {
+			if current.VOD.Source == "lwod_mirror" && len(current.Chapters) == 0 {
+				current = nil
+				return
+			}
 			if isPlaceholderTitle(current.VOD.Title) {
 				current.VOD.Title = ""
 			}
@@ -171,6 +175,18 @@ func ParseCSV(r io.Reader) ([]ParsedVOD, error) {
 								SheetRow:     rowNum,
 							},
 						}
+					} else {
+						// Placeholder YouTube link (e.g. https://youtu.be/TBD3) where chapters are logged
+						// before the final video ID is pasted. Treat as lwod_mirror so sync can attach
+						// chapters to a matching canonical upload without creating a bogus standalone VOD.
+						current = &ParsedVOD{
+							VOD: db.VOD{
+								ID:         fmt.Sprintf("lwod:placeholder:%d:%s", rowNum, linkCol),
+								Source:     "lwod_mirror",
+								ExternalID: linkCol,
+								SheetRow:   rowNum,
+							},
+						}
 					}
 					continue
 				}
@@ -248,8 +264,9 @@ func ParseCSV(r io.Reader) ([]ParsedVOD, error) {
 						SheetRow:     rowNum,
 					},
 				}
-			} else if current.VOD.ExternalID == "" {
+			} else if current.VOD.ExternalID == "" || strings.HasPrefix(current.VOD.ID, "lwod:placeholder:") {
 				current.VOD.ID = "yt:" + ytID
+				current.VOD.Source = "youtube"
 				current.VOD.ExternalID = ytID
 				current.VOD.ThumbnailURL = fmt.Sprintf("https://i.ytimg.com/vi/%s/hqdefault.jpg", ytID)
 			}

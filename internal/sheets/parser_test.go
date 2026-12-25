@@ -144,3 +144,33 @@ func TestParseCSVLegacy2022And2024Layouts(t *testing.T) {
 		t.Fatalf("unexpected odysee vods: %+v", vodsOd)
 	}
 }
+
+func TestParseCSVPlaceholderYouTubeTBD(t *testing.T) {
+	csvData := `,Date,Timestamp,Length,Subject,Topic,Link to VOD,?t=
+,,,,,,https://youtu.be/TBD3,?t=
+,24/12/26,chillin' and streamin',,,,Start time: 13:55h Miami Steve,
+,,00:00:00,02 min,AFK,Intro screen (made by mrGemzar),https://youtu.be/TBD3?t=0,?t=0
+,,00:02:56,01 min,Chatting,Merry Christmas From DESTINY,https://youtu.be/TBD3?t=176,?t=176
+,,04:22:41,N/A,Chatting,END,https://youtu.be/TBD3?t=15761,?t=15761
+,,,,,,https://youtu.be/TBD4,?t=
+,01/12/26,TBD4,,,,Start time: 1x:xxh Miami Steve,
+`
+	vods, err := ParseCSV(strings.NewReader(csvData))
+	if err != nil {
+		t.Fatalf("ParseCSV placeholder error: %v", err)
+	}
+	// TBD4 has 0 chapters and must be skipped; TBD3 has chapters and becomes lwod_mirror.
+	if len(vods) != 1 {
+		t.Fatalf("expected 1 parsed VOD (TBD3 only), got %d: %+v", len(vods), vods)
+	}
+	v := vods[0]
+	if v.VOD.Source != "lwod_mirror" {
+		t.Fatalf("expected source lwod_mirror, got %q", v.VOD.Source)
+	}
+	if v.VOD.Date != "2026-12-24" || v.VOD.DurationSec != 15761 || len(v.Chapters) != 2 {
+		t.Fatalf("unexpected TBD3 parsed vod: date=%q dur=%d chapters=%d", v.VOD.Date, v.VOD.DurationSec, len(v.Chapters))
+	}
+	if v.VOD.SheetStartMs == nil {
+		t.Fatalf("expected SheetStartMs to be parsed for 13:55h Miami Steve")
+	}
+}

@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -852,5 +853,81 @@ func TestMatchKickVODParts_SplitKickSingleYouTube(t *testing.T) {
 	parts3 := MatchKickVODParts(yt2, []db.KickVOD{farPart2, shortPart1})
 	if len(parts3) != 1 {
 		t.Fatalf("expected 1 part when gap exceeds 15m, got %d", len(parts3))
+	}
+}
+
+func TestPlaceholderTBDSheetAttachesChaptersToCanonicalUpload(t *testing.T) {
+	csvData := `,Date,Timestamp,Length,Subject,Topic,Link to VOD,?t=
+,,,,,,https://youtu.be/TBD3,?t=
+,24/12/26,chillin' and streamin',,,,Start time: 13:55h Miami Steve,
+,,00:00:00,02 min,AFK,Intro screen (made by mrGemzar),https://youtu.be/TBD3?t=0,?t=0
+,,00:02:56,01 min,Chatting,Merry Christmas From DESTINY,https://youtu.be/TBD3?t=176,?t=176
+,,04:22:41,N/A,Chatting,END,https://youtu.be/TBD3?t=15761,?t=15761
+,,,,,,https://youtu.be/TBD4,?t=
+,01/12/26,TBD4,,,,Start time: 1x:xxh Miami Steve,
+`
+	parsed, err := sheets.ParseCSV(strings.NewReader(csvData))
+	if err != nil {
+		t.Fatalf("ParseCSV: %v", err)
+	}
+	if len(parsed) != 1 {
+		t.Fatalf("expected 1 parsed item, got %d", len(parsed))
+	}
+
+	kickStartMs := time.Date(2026, 12, 24, 18, 55, 0, 0, time.UTC).UnixMilli()
+	allKick := []db.KickVOD{
+		{
+			UUID:        "01a2a968-6990-78bb-99c5-3bc5f5fccc3a",
+			Title:       "Chillin' and streamin' :)",
+			StartMs:     kickStartMs,
+			DurationSec: 15771,
+		},
+	}
+
+	store := newSyncMemStore()
+	canonical := db.VOD{
+		ID:             "yt:Egk8qC-2tWY",
+		Source:         "youtube",
+		ExternalID:     "Egk8qC-2tWY",
+		Title:          "Chillin' and streamin' :)",
+		Date:           "2026-12-24",
+		DurationSec:    15771,
+		DurationSource: db.DurationYouTubePlayer,
+		KickStartMs:    &kickStartMs,
+		KickVODID:      "01a2a968-6990-78bb-99c5-3bc5f5fccc3a",
+		FromYouTubeRSS: true,
+	}
+	if err := store.UpsertVODWithChapters(context.Background(), canonical, nil); err != nil {
+		t.Fatalf("seed canonical: %v", err)
+	}
+
+	syncer := &Syncer{store: store}
+	item := parsed[0]
+	item.VOD.SheetID = "1yFOD3KR1BDesNQgjB9IQH7HNTIiPc5u1FswLc90w-P4"
+	item.VOD.SheetGID = "2081619975"
+
+	id, matched, err := syncer.upsertSheetVODWithOptions(context.Background(), item, allKick, nil, true)
+	if err != nil {
+		t.Fatalf("upsertSheetVODWithOptions: %v", err)
+	}
+	if !matched || id != "yt:Egk8qC-2tWY" {
+		t.Fatalf("expected TBD3 to attach to yt:Egk8qC-2tWY, got id=%q matched=%v", id, matched)
+	}
+	if got := len(store.chapters["yt:Egk8qC-2tWY"]); got != 2 {
+		t.Fatalf("expected 2 chapters attached to yt:Egk8qC-2tWY, got %d", got)
+	}
+	if len(store.vods) != 1 {
+		t.Fatalf("expected no bogus placeholder VOD inserted, got %d VODs", len(store.vods))
+	}
+
+	// Unmatched placeholder (no canonical upload on that date or Kick UUID) must NOT be inserted.
+	emptyStore := newSyncMemStore()
+	emptySyncer := &Syncer{store: emptyStore}
+	unmatchedID, unmatchedHit, err := emptySyncer.upsertSheetVODWithOptions(context.Background(), item, allKick, nil, true)
+	if err != nil {
+		t.Fatalf("unmatched upsertSheetVODWithOptions: %v", err)
+	}
+	if unmatchedID != "" || unmatchedHit || len(emptyStore.vods) != 0 {
+		t.Fatalf("expected unmatched TBD3 to be skipped, got id=%q matched=%v vods=%d", unmatchedID, unmatchedHit, len(emptyStore.vods))
 	}
 }
