@@ -13,7 +13,7 @@ COPY web/ ./
 RUN npm run build
 
 # Stage 2: Cross-compile static Go binary natively on build host
-FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go-builder
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 WORKDIR /src
