@@ -442,10 +442,15 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           retryTimer = window.setTimeout(() => {
             retryTimer = null;
             if (hlsRef.current === hls) {
-              hls.startLoad();
+              // startLoad() does nothing until a manifest has been parsed, so request it again.
+              if (hls.levels.length === 0) {
+                hls.loadSource(playbackUrl);
+              } else {
+                hls.startLoad();
+              }
             }
           }, delayMs);
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && hls.levels.length > 0 && mediaRetries < 2) {
           mediaRetries += 1;
           if (mediaRetries === 2) {
             hls.swapAudioCodec();
