@@ -68,7 +68,7 @@ The supplied [Compose file](docker-compose.yml) uses PostgreSQL 17 and the named
 
 ## Environment variables
 
-[.env.example](.env.example) lists local defaults. Compose reads `PORT` (host port, default 8080) and `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` (each defaults to `omnivods`). It builds the app's `DATABASE_URL` from those values and fixes the internal port at 8080. Set `PUBLIC_BASE_URL` to the browser-facing origin if you change the port. The sample database credentials are for local development.
+[.env.example](.env.example) lists local defaults. Compose reads `PORT` (host port, default 8080) and `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` (each defaults to `omnivods`). It builds the app's `DATABASE_URL` from those values and fixes the internal port at 8080. Set `PUBLIC_BASE_URL` to the browser-facing origin if you change the port. The sample database credentials are for local development. Avoid `@` and `/` in `POSTGRES_PASSWORD`: Compose inserts it into the URL as is, and the server would misread the host.
 
 The table lists **application** defaults. Compose only passes variables listed under `services.omnivods.environment`. For additional settings such as `DB_MAX_CONNS`, add a mapping there or use a local `docker-compose.override.yml` like this one.
 
@@ -134,7 +134,7 @@ Leave forwarded-header trust disabled unless the app receives requests through a
 
 ## Development and verification
 
-Use Go 1.23 or later and a recent Node.js 22 release (22.18+ for native TypeScript stripping) or newer. The Vite dev server proxies `/api` to the local backend on port 8080. Start the Compose stack first.
+Use Go 1.27 or later and a recent Node.js 22 release (22.18+ for native TypeScript stripping) or newer. The Vite dev server proxies `/api` to the local backend on port 8080. Start the Compose stack first.
 
 ```sh
 go test ./...
@@ -155,4 +155,4 @@ The [player regression test](web/tests/browser/youtube-focus.test.mjs) uses a cr
 
 Docker builds accept `APP_VERSION` and `APP_REPO_URL` as build arguments for frontend version and repository links. The image runs as UID 1000 and serves the built frontend from `/app/web/dist`.
 
-The [player workflow](.github/workflows/player.yml) runs on pull requests and pushes to `main`. Pushing a `v*` tag starts the [publication workflow](.github/workflows/docker.yml), which publishes the multi-architecture image and creates the GitHub release.
+The [test workflow](.github/workflows/tests.yml) runs the server, web and player tests on pull requests and pushes to `main`. Pushing a `v*` tag starts the [publication workflow](.github/workflows/docker.yml), which runs the same tests first and, only if they pass, publishes the multi-architecture image and creates the GitHub release.
