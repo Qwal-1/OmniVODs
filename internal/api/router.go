@@ -173,12 +173,19 @@ func NewRouter(
 	chatRL := NewRateLimiter(60, 20, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	upstreamRL := NewRateLimiter(20, 10, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	authRL := NewRateLimiter(15, 5, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
+	// Every page load calls /auth/me, and a TV waiting for sign-in polls every
+	// auth.DevicePollIntervalSec. Separate budgets keep several tabs or a waiting TV from
+	// using up the strict sign-in allowance shared by devices behind one IP.
+	sessionRL := NewRateLimiter(120, 40, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
+	devicePollRL := NewRateLimiter(60, 10, opts.TrustProxyHeaders, opts.TrustCloudflareHeaders)
 	if !opts.DisableRateLimit {
 		activityRL.StartSweeper(opts.ShutdownCtx)
 		readRL.StartSweeper(opts.ShutdownCtx)
 		chatRL.StartSweeper(opts.ShutdownCtx)
 		upstreamRL.StartSweeper(opts.ShutdownCtx)
 		authRL.StartSweeper(opts.ShutdownCtx)
+		sessionRL.StartSweeper(opts.ShutdownCtx)
+		devicePollRL.StartSweeper(opts.ShutdownCtx)
 	}
 
 	applyRL := func(rl *RateLimiter) func(http.Handler) http.Handler {
@@ -202,14 +209,17 @@ func NewRouter(
 		// Auth endpoints
 		api.Group(func(g chi.Router) {
 			g.Use(middleware.Timeout(25 * time.Second))
+			g.With(applyRL(sessionRL), s.optionalAuthMiddleware).Get("/auth/me", s.handleAuthMe)
+			g.With(applyRL(devicePollRL), maxBodyBytesMiddleware(4<<10)).Post("/auth/device/poll", s.handleDevicePoll)
+		})
+		api.Group(func(g chi.Router) {
+			g.Use(middleware.Timeout(25 * time.Second))
 			g.Use(applyRL(authRL))
-			g.With(s.optionalAuthMiddleware).Get("/auth/me", s.handleAuthMe)
 			g.Get("/auth/login/{provider}", s.handleAuthLogin)
 			g.Get("/auth/callback/{provider}", s.handleAuthCallback)
 			g.Post("/auth/logout", s.handleAuthLogout)
 			g.Post("/auth/device/start", s.handleDeviceStart)
 			g.With(s.optionalAuthMiddleware, maxBodyBytesMiddleware(4<<10)).Post("/auth/device/approve", s.handleDeviceApprove)
-			g.With(maxBodyBytesMiddleware(4<<10)).Post("/auth/device/poll", s.handleDevicePoll)
 		})
 
 		// General VOD reads & DGG assets
