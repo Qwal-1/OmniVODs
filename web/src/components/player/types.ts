@@ -21,6 +21,10 @@ export interface PlayerHandle {
   setQuality?: (id: string) => void;
   toggleCaptions?: () => void;
   enterPictureInPicture?: () => void;
+  /** Live streams only. */
+  goLive?: () => void;
+  /** Live streams only: normal speed, 1.5x, then 2x until the viewer reaches live. */
+  cycleCatchUp?: () => void;
 }
 
 export interface PlayerProps {

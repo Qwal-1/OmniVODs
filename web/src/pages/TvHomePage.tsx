@@ -28,7 +28,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTvKeyHandler, type TvUpdateInfo } from '../context/TvModeContext';
 import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS } from '../lib/format';
-import { isVodWatched, progressPercent, withCheckpoint } from '../lib/libraryProgress';
+import { isVodWatched, progressPercent, runtimeSec, withCheckpoint } from '../lib/libraryProgress';
 import { clearCheckpoint } from '../lib/playbackCheckpoint';
 import { localStore } from '../lib/localStore';
 import { generateQrMatrix, qrToSvgPath } from '../lib/qrSvg';
@@ -1401,9 +1401,9 @@ export function TvHomePage() {
                                 Watched
                               </span>
                             )}
-                            {vod.durationSec > 0 && (
+                            {runtimeSec(vod) > 0 && (
                               <span className="px-2 py-0.5 rounded bg-black/80 font-mono text-xs text-white">
-                                {formatHMS(vod.durationSec)}
+                                {formatHMS(runtimeSec(vod))}
                               </span>
                             )}
                           </div>
@@ -1491,7 +1491,7 @@ export function TvHomePage() {
               <div className="text-lg font-semibold line-clamp-2 text-white">{contextVod.title}</div>
               <div className="text-xs text-zinc-400 mt-1 flex items-center gap-3">
                 <span>{contextVod.date}</span>
-                {contextVod.durationSec > 0 && <span>{formatHMS(contextVod.durationSec)}</span>}
+                {runtimeSec(contextVod) > 0 && <span>{formatHMS(runtimeSec(contextVod))}</span>}
                 <span>Back to close</span>
               </div>
             </div>

@@ -170,7 +170,24 @@ export const localStore = {
     return next;
   },
 
+  // A stream first listed from Kick can later be represented by a YouTube entry with a new id.
+  // Move the position over; the most recently watched one wins.
+  adoptKickProgress(...items: Pick<VODListItem, 'id' | 'kickVodId'>[]) {
+    const map = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
+    let changed = false;
+    for (const item of items) {
+      const kickId = `kick:${item.kickVodId}`;
+      const entry = item.kickVodId && item.id !== kickId ? map[kickId] : undefined;
+      if (!entry || item.id.startsWith('kick:')) continue;
+      if (!map[item.id] || entry.updatedAtMs > map[item.id].updatedAtMs) map[item.id] = entry;
+      delete map[kickId];
+      changed = true;
+    }
+    if (changed) writeMap(LS_PROGRESS_KEY, map, MAX_PROGRESS_ENTRIES);
+  },
+
   applyGuestProgressToList(items: VODListItem[]): VODListItem[] {
+    this.adoptKickProgress(...items);
     const map = readMap<LocalProgressEntry>(LS_PROGRESS_KEY);
     return items.map((item) => {
       const local = map[item.id];
@@ -185,6 +202,7 @@ export const localStore = {
   },
 
   applyGuestStateToDetail(detail: VODDetail): VODDetail {
+    this.adoptKickProgress(detail);
     const entry = this.getProgressEntry(detail.id);
     const sync = this.getSyncOverride(detail.id);
 

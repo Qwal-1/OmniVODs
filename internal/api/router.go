@@ -1234,7 +1234,11 @@ func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {
 		last := msgs[limit-1]
 		next = strconv.FormatInt(last.TimestampMs, 10) + ":" + strconv.FormatInt(last.ID, 10)
 	}
-	if endMs < time.Now().Add(-2*time.Minute).UnixMilli() {
+	// Messages for this window can still arrive, so a live viewer has to ask again.
+	complete := endMs < time.Now().Add(-10*time.Second).UnixMilli()
+	if !complete {
+		w.Header().Set("Cache-Control", "public, max-age=3")
+	} else if endMs < time.Now().Add(-2*time.Minute).UnixMilli() {
 		if len(msgs) > 0 {
 			w.Header().Set("Cache-Control", "public, max-age=86400, immutable")
 		} else {
@@ -1246,7 +1250,8 @@ func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		Messages   []db.ChatMessage `json:"messages"`
 		NextCursor string           `json:"nextCursor,omitempty"`
-	}{msgs, next})
+		Complete   bool             `json:"complete"`
+	}{msgs, next, complete})
 }
 
 func (s *Server) handleUserRecentChat(w http.ResponseWriter, r *http.Request) {

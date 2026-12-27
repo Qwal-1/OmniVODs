@@ -22,7 +22,9 @@ import { formatHMS } from '../../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
 import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { KickLogo } from '../BrandLogos';
+import { LIVE_TOLERANCE_SEC, nextCatchUpRate } from '../../lib/livePlayback';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
+import { LiveControls } from './LiveControls';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { SeekbarTooltip, type StoryboardSegment } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
@@ -91,6 +93,12 @@ interface YouTubeCaptionTrack {
 
 const DEFAULT_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const SEEK_STEP_SEC = 10;
+// YouTube reports the length of the broadcast, which playback always trails. How far depends on
+// the streamer's latency setting, so it is measured whenever YouTube has put the viewer at live.
+const YT_LIVE_HOLD_SEC = 10;
+const YT_MAX_LIVE_HOLD_SEC = 60;
+const YT_LIVE_SETTLE_MS = 4000;
+const RESUME_SEEK_TIMEOUT_MS = 10_000;
 const LS_YT_BG_TIP_DISMISSED = 'omnivods:yt-bg-tip-dismissed';
 
 function isYtBgTipDismissed(): boolean {
@@ -293,6 +301,14 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const isLiveRef = useRef(isLive);
   isLiveRef.current = isLive;
   const lastLiveRecoveryAtRef = useRef(0);
+  const [catchUpRate, setCatchUpRate] = useState(0);
+  const catchUpRateRef = useRef(0);
+  const applyCatchUpRef = useRef<(rate: number) => void>(() => undefined);
+  const liveActionsRef = useRef<{ goLive: () => void; cycleCatchUp: () => void } | null>(null);
+  // Embeds open live streams at the live point even with a start time, so resuming needs a seek.
+  const resumeSeekRef = useRef<{ sec: number; until: number; retryAt: number } | null>(null);
+  const liveHoldRef = useRef(YT_LIVE_HOLD_SEC);
+  const measureLiveAtRef = useRef(0);
   const [retryNonce, setRetryNonce] = useState(0);
   const [bgTipVisible, setBgTipVisible] = useState(false);
   const playingRef = useRef(false);
@@ -358,6 +374,8 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
 
   useImperativeHandle(ref, () => ({
     seekTo(seconds: number) {
+      resumeSeekRef.current = null;
+      measureLiveAtRef.current = 0;
       playerRef.current?.seekTo(seconds, true);
       setCurrentTime(seconds);
       const isPlaying = playerRef.current?.getPlayerState?.() === 1;
@@ -379,7 +397,15 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     setPlaybackRate(nextRate: number) {
       playerRef.current?.setPlaybackRate?.(nextRate);
       setRate(nextRate);
+      catchUpRateRef.current = 0;
+      setCatchUpRate(0);
       writeStoredPlaybackRate(nextRate);
+    },
+    goLive() {
+      liveActionsRef.current?.goLive();
+    },
+    cycleCatchUp() {
+      liveActionsRef.current?.cycleCatchUp();
     },
     toggleCaptions() {
       toggleCaptions();
@@ -403,6 +429,25 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         : Math.max(0, lastValidTimeRef.current)
       : initialTimeSec;
     lastValidTimeRef.current = startSec;
+    resumeSeekRef.current = null;
+    measureLiveAtRef.current = 0;
+    const timelineEnd = (dur: number) => (isLiveRef.current && dur > 0 ? Math.max(1, dur - liveHoldRef.current) : dur);
+    // Until the resume seek lands, the player reports the live position. Saving that would
+    // overwrite the position the viewer is trying to get back to.
+    const waitingForResume = (cur: number) => {
+      const pending = resumeSeekRef.current;
+      if (!pending) return false;
+      const now = Date.now();
+      if (Math.abs(cur - pending.sec) < 15 || now > pending.until) {
+        resumeSeekRef.current = null;
+        return false;
+      }
+      if (now >= pending.retryAt) {
+        pending.retryAt = now + 2000;
+        playerRef.current?.seekTo(pending.sec, true);
+      }
+      return true;
+    };
 
     loadYouTubeAPI()
       .then(() => {
@@ -436,6 +481,13 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             onReady: (e) => {
               if (cancelled) return;
               playerReady = true;
+              if (isLiveRef.current && startSec > 0) {
+                const now = Date.now();
+                resumeSeekRef.current = { sec: startSec, until: now + RESUME_SEEK_TIMEOUT_MS, retryAt: now + 2000 };
+                e.target.seekTo(startSec, true);
+              } else if (isLiveRef.current) {
+                measureLiveAtRef.current = Date.now() + YT_LIVE_SETTLE_MS;
+              }
               const iframe = iframeHostRef.current?.querySelector('iframe');
             if (iframe) {
               iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
@@ -449,7 +501,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             if (isTv) {
               e.target.playVideo?.();
             }
-            const dur = e.target.getDuration?.() ?? 0;
+            const dur = timelineEnd(e.target.getDuration?.() ?? 0);
             if (dur > 0) {
               setDuration(dur);
               durCbRef.current?.(dur);
@@ -464,7 +516,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             if (avail && avail.length > 0) {
               setSpeedOptions(avail);
             }
-            const desiredRate = rateRef.current;
+            const desiredRate = isLiveRef.current && startSec <= 0 ? Math.min(1, rateRef.current) : rateRef.current;
             if (desiredRate !== 1 && typeof e.target.setPlaybackRate === 'function') {
               e.target.setPlaybackRate(desiredRate);
               setRate(desiredRate);
@@ -490,12 +542,12 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             }
             const cur = e.target.getCurrentTime?.() ?? 0;
             // Avoid clobbering tracked progress with 0 if YouTube resets time right before an error
-            if (!(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
+            if (!waitingForResume(cur) && !(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
               lastValidTimeRef.current = cur;
               setCurrentTime(cur);
               timeCbRef.current(cur, isPlaying);
             }
-            const dur = e.target.getDuration?.() ?? 0;
+            const dur = timelineEnd(e.target.getDuration?.() ?? 0);
             if (dur > 0) {
               setDuration(dur);
               durCbRef.current?.(dur);
@@ -506,7 +558,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             if (e.data === 0 && isLiveRef.current && Date.now() - lastLiveRecoveryAtRef.current > 30_000) {
               lastLiveRecoveryAtRef.current = Date.now();
               if (dur > 0) {
-                e.target.seekTo(dur, true);
+                e.target.seekTo(e.target.getDuration?.() || dur, true);
               }
               e.target.playVideo?.();
               if (liveRecoveryTimer !== null) window.clearTimeout(liveRecoveryTimer);
@@ -552,7 +604,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         const state = playerRef.current.getPlayerState?.();
         const isPlaying = state === 1;
         if (typeof cur === 'number' && !Number.isNaN(cur)) {
-          if (!(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
+          if (!waitingForResume(cur) && !(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
             lastValidTimeRef.current = cur;
             if (!draggingRef.current && !isTv) {
               setCurrentTime(cur);
@@ -581,10 +633,23 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
           }
         }
         if (isLiveRef.current) {
-          const dur = playerRef.current.getDuration?.();
-          if (typeof dur === 'number' && Number.isFinite(dur) && dur > 0) {
+          if (state === 2) {
+            measureLiveAtRef.current = 0;
+          } else if (isPlaying && measureLiveAtRef.current > 0 && Date.now() >= measureLiveAtRef.current) {
+            measureLiveAtRef.current = 0;
+            const lag = (playerRef.current.getDuration?.() ?? 0) - (cur ?? 0);
+            if (lag > 0) liveHoldRef.current = Math.min(YT_MAX_LIVE_HOLD_SEC, Math.max(YT_LIVE_HOLD_SEC, lag));
+          }
+          const dur = timelineEnd(playerRef.current.getDuration?.() ?? 0);
+          if (Number.isFinite(dur) && dur > 0) {
             setDuration(dur);
             durCbRef.current?.(dur);
+            // Stop at live, or where YouTube has nothing more to play yet.
+            const behind = dur - (cur ?? 0);
+            if (!resumeSeekRef.current && (playerRef.current.getPlaybackRate?.() ?? 1) > 1 &&
+                (behind <= 1 || (state === 3 && behind <= LIVE_TOLERANCE_SEC * 2))) {
+              applyCatchUpRef.current(1);
+            }
           }
         }
       }, isTv ? 500 : 250);
@@ -738,6 +803,8 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       const p = playerRef.current;
       if (!p) return;
       onIntentionalSkip?.();
+      resumeSeekRef.current = null;
+      measureLiveAtRef.current = 0;
       const cur = p.getCurrentTime?.() ?? lastValidTimeRef.current;
       const next = Math.min(duration > 0 ? duration : Infinity, Math.max(0, cur + deltaSec));
       p.seekTo(next, true);
@@ -810,6 +877,8 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       const rect = bar.getBoundingClientRect();
       const pct = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
       const sec = pct * duration;
+      resumeSeekRef.current = null;
+      measureLiveAtRef.current = 0;
       setCurrentTime(sec);
       p.seekTo(sec, commit);
       timeCbRef.current(sec, p.getPlayerState?.() === 1);
@@ -841,6 +910,8 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const selectSpeed = (nextRate: number) => {
     playerRef.current?.setPlaybackRate?.(nextRate);
     setRate(nextRate);
+    catchUpRateRef.current = 0;
+    setCatchUpRate(0);
     writeStoredPlaybackRate(nextRate);
     setOpenMenu(null);
   };
@@ -852,22 +923,40 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     return idx >= 0 ? chapters[idx] : null;
   }, [hoverTimeSec, chapters]);
 
+  const applyCatchUp = useCallback((nextRate: number) => {
+    playerRef.current?.setPlaybackRate?.(nextRate);
+    setRate(nextRate);
+    catchUpRateRef.current = nextRate > 1 ? nextRate : 0;
+    setCatchUpRate(catchUpRateRef.current);
+  }, []);
+  applyCatchUpRef.current = applyCatchUp;
+
+  const cycleCatchUp = useCallback(() => {
+    applyCatchUp(nextCatchUpRate(catchUpRateRef.current || 1));
+    if (playerRef.current?.getPlayerState?.() !== 1) playerRef.current?.playVideo?.();
+  }, [applyCatchUp]);
+
   const jumpToLive = useCallback(() => {
     const p = playerRef.current;
     if (!p) return;
-    const edge = p.getDuration?.() || duration;
+    const edge = p.getDuration?.() || 0;
     if (edge <= 0) return;
-    const target = Math.max(0, edge - 2);
-    p.seekTo(target, true);
+    if (catchUpRateRef.current > 0) applyCatchUp(1);
+    resumeSeekRef.current = null;
+    // YouTube settles at its own safe distance when asked for the newest second.
+    p.seekTo(Math.max(0, edge - 2), true);
+    measureLiveAtRef.current = Date.now() + YT_LIVE_SETTLE_MS;
+    const target = Math.max(0, edge - liveHoldRef.current);
     setCurrentTime(target);
     p.playVideo?.();
     timeCbRef.current(target, true);
-  }, [duration]);
+  }, [applyCatchUp]);
+  liveActionsRef.current = { goLive: jumpToLive, cycleCatchUp };
 
   const behindLiveSec = isLive && duration > 0 ? Math.max(0, duration - currentTime) : 0;
-  const isAtLiveEdge = isLive && behindLiveSec <= 15;
+  const isAtLive = isLive && behindLiveSec <= LIVE_TOLERANCE_SEC;
 
-  const playedPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const playedPct = isAtLive ? 100 : duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   return (
     <div
       ref={wrapperRef}
@@ -1316,24 +1405,13 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                 </div>
 
                 {isLive ? (
-                  <button
-                    type="button"
-                    onClick={jumpToLive}
-                    className="inline-flex items-center gap-1.5 font-mono text-[11px] px-1.5 py-0.5 rounded hover:bg-white/10 transition-colors cursor-pointer"
-                    title={isAtLiveEdge ? 'Watching live' : 'Jump to live edge'}
-                  >
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        isAtLiveEdge ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.9)]' : 'bg-zinc-500'
-                      }`}
-                    />
-                    <span className={isAtLiveEdge ? 'text-white font-semibold' : 'text-zinc-400 font-semibold'}>
-                      LIVE
-                    </span>
-                    {!isAtLiveEdge && duration > 0 && (
-                      <span className="text-zinc-300">-{formatHMS(behindLiveSec)}</span>
-                    )}
-                  </button>
+                  <LiveControls
+                    atLive={isAtLive}
+                    behindSec={behindLiveSec}
+                    catchUpRate={catchUpRate}
+                    onGoLive={jumpToLive}
+                    onCatchUp={cycleCatchUp}
+                  />
                 ) : (
                   <span className="player-time whitespace-nowrap font-mono text-[11px] text-zinc-300">
                     <span>{formatHMS(currentTime)} /</span> <span>{formatHMS(duration)}</span>

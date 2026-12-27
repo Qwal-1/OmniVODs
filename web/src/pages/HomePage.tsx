@@ -11,7 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
 import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS, subjectColor } from '../lib/format';
-import { isVodWatched, progressPercent, withCheckpoint } from '../lib/libraryProgress';
+import { isVodWatched, progressPercent, runtimeSec, withCheckpoint } from '../lib/libraryProgress';
 import { clearCheckpoint } from '../lib/playbackCheckpoint';
 import { localStore } from '../lib/localStore';
 import {
@@ -1749,7 +1749,7 @@ function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: nu
     !watched && vod.watchedSec > 0 ? (
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-1 bg-zinc-800/90"
-        title={`Watched ${formatHMS(vod.watchedSec)}${vod.durationSec > 0 ? ` / ${formatHMS(vod.durationSec)}` : ''}`}
+        title={`Watched ${formatHMS(vod.watchedSec)}${runtimeSec(vod) > 0 ? ` / ${formatHMS(runtimeSec(vod))}` : ''}`}
       >
         <div
           className="h-full bg-red-500 transition-all"

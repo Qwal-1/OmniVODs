@@ -21,7 +21,9 @@ import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/clie
 import { useTvMode } from '../../context/TvModeContext';
 import { formatHMS } from '../../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
+import { KICK_LIVE_HOLD_SEC, LIVE_TOLERANCE_SEC, LiveEdgeTracker, nextCatchUpRate } from '../../lib/livePlayback';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
+import { LiveControls } from './LiveControls';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { SeekbarTooltip, type StoryboardSegment } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
@@ -177,6 +179,45 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   const lastSubtitleRef = useRef<number>(-1);
   const isLiveRef = useRef(isLive);
   isLiveRef.current = isLive;
+  const liveEdgeRef = useRef(new LiveEdgeTracker(KICK_LIVE_HOLD_SEC));
+  const [catchUpRate, setCatchUpRate] = useState(0);
+  const catchUpRateRef = useRef(0);
+  const liveActionsRef = useRef<{ goLive: () => void; cycleCatchUp: () => void } | null>(null);
+
+  // Catch-up speed is temporary, so it never touches the stored speed that recordings use.
+  const applyCatchUp = useCallback((nextRate: number) => {
+    const m = getActiveMedia();
+    if (m) m.playbackRate = nextRate;
+    setRate(nextRate);
+    catchUpRateRef.current = nextRate > 1 ? nextRate : 0;
+    setCatchUpRate(catchUpRateRef.current);
+  }, [getActiveMedia]);
+  const stopCatchUp = useCallback(() => {
+    if (catchUpRateRef.current > 0) applyCatchUp(1);
+  }, [applyCatchUp]);
+  const cycleCatchUp = useCallback(() => {
+    applyCatchUp(nextCatchUpRate(catchUpRateRef.current || 1));
+    const m = getActiveMedia();
+    if (m?.paused) void m.play().catch(() => undefined);
+  }, [applyCatchUp, getActiveMedia]);
+
+  /** The end of the timeline. While live that is the point shown as live. */
+  const resolveMediaDuration = useCallback((m: HTMLMediaElement): number => {
+    if (isLiveRef.current) {
+      const live = liveEdgeRef.current.position(performance.now() / 1000);
+      if (live !== null) return Math.max(live, 1);
+      if (m.seekable.length > 0) {
+        const end = m.seekable.end(m.seekable.length - 1);
+        if (Number.isFinite(end) && end > 0) return end;
+      }
+    }
+    return Number.isFinite(m.duration) && m.duration > 0 ? m.duration : 0;
+  }, []);
+
+  // Playing faster than normal at the live point would only run into the end of the buffer.
+  const holdAtLive = useCallback((m: HTMLMediaElement, livePointSec: number) => {
+    if (m.playbackRate > 1 && livePointSec - m.currentTime <= 1) applyCatchUp(1);
+  }, [applyCatchUp]);
 
   // Menus
   const { openMenu, setOpenMenu, menuRef } = usePlayerMenu<'quality' | 'speed' | 'subtitles'>();
@@ -302,7 +343,15 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       const m = getActiveMedia();
       if (m) m.playbackRate = nextRate;
       setRate(nextRate);
+      catchUpRateRef.current = 0;
+      setCatchUpRate(0);
       writeStoredPlaybackRate(nextRate);
+    },
+    goLive() {
+      liveActionsRef.current?.goLive();
+    },
+    cycleCatchUp() {
+      liveActionsRef.current?.cycleCatchUp();
     },
     setQuality(id: string) {
       const idx = Number.parseInt(id, 10);
@@ -348,8 +397,20 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             }
           : {}),
         ...(opts.startTime > 0 ? { startPosition: opts.startTime } : {}),
-        ...(isLiveRef.current ? { pLoader: createLivePlaylistLoader() } : {}),
+        ...(isLiveRef.current
+          ? { pLoader: createLivePlaylistLoader(), liveSyncDuration: KICK_LIVE_HOLD_SEC }
+          : {}),
       });
+      liveEdgeRef.current.reset();
+      if (isLiveRef.current) {
+        hls.on(Hls.Events.LEVEL_UPDATED, (_evt, data) => {
+          const m = getActiveMedia();
+          const now = performance.now() / 1000;
+          const live = liveEdgeRef.current.position(now);
+          const watchingLive = m && live !== null && live - m.currentTime <= LIVE_TOLERANCE_SEC;
+          liveEdgeRef.current.observe(data.details.edge, now, watchingLive ? m.currentTime : undefined);
+        });
+      }
       if (opts.stripVideo) {
         applyAudioOnlyFilter(hls);
       }
@@ -625,13 +686,13 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       const m = getActiveMedia();
       if (!m) return;
       onIntentionalSkip?.();
-      const max = Number.isFinite(m.duration) && m.duration > 0 ? m.duration : Infinity;
+      const max = resolveMediaDuration(m) || Infinity;
       const next = Math.min(max, Math.max(0, m.currentTime + deltaSec));
       m.currentTime = next;
       setCurrentTime(next);
       onTimeUpdate(next, !m.paused);
     },
-    [getActiveMedia, onTimeUpdate, onIntentionalSkip]
+    [getActiveMedia, onTimeUpdate, onIntentionalSkip, resolveMediaDuration]
   );
 
   const { pendingSkipSec, queueSkip } = usePendingSkip(seekBy);
@@ -749,6 +810,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     const m = getActiveMedia();
     if (m) m.playbackRate = nextRate;
     setRate(nextRate);
+    catchUpRateRef.current = 0;
+    setCatchUpRate(0);
     writeStoredPlaybackRate(nextRate);
     setOpenMenu(null);
   };
@@ -822,41 +885,26 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     };
   }, [onQualityStateChange]);
 
-  const resolveMediaDuration = useCallback(
-    (m: HTMLMediaElement): number => {
-      if (isLive && m.seekable.length > 0) {
-        const end = m.seekable.end(m.seekable.length - 1);
-        if (Number.isFinite(end) && end > 0) return end;
-      }
-      return Number.isFinite(m.duration) && m.duration > 0 ? m.duration : 0;
-    },
-    [isLive]
-  );
-
   const jumpToLive = useCallback(() => {
     const m = getActiveMedia();
     if (!m) return;
-    const syncPos = hlsRef.current?.liveSyncPosition;
-    const edge = resolveMediaDuration(m) || duration;
-    const target =
-      typeof syncPos === 'number' && Number.isFinite(syncPos) && syncPos > 0
-        ? syncPos
-        : edge > 0
-          ? Math.max(0, edge - 4)
-          : -1;
-    if (target < 0) return;
+    liveEdgeRef.current.clearSlack();
+    const target = resolveMediaDuration(m);
+    if (target <= 0) return;
+    stopCatchUp();
     m.currentTime = target;
     setCurrentTime(target);
     onTimeUpdate(target, true);
     if (m.paused) {
       void m.play().catch(() => undefined);
     }
-  }, [duration, getActiveMedia, onTimeUpdate, resolveMediaDuration]);
+  }, [getActiveMedia, onTimeUpdate, resolveMediaDuration, stopCatchUp]);
+  liveActionsRef.current = { goLive: jumpToLive, cycleCatchUp };
 
   const behindLiveSec = isLive && duration > 0 ? Math.max(0, duration - currentTime) : 0;
-  const isAtLiveEdge = isLive && behindLiveSec <= 15;
+  const isAtLive = isLive && behindLiveSec <= LIVE_TOLERANCE_SEC;
 
-  const playedPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const playedPct = isAtLive ? 100 : duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const bufferedPct = duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0;
 
   return (
@@ -948,6 +996,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               if (d > 0) {
                 setDuration(d);
                 onDuration?.(d);
+                holdAtLive(v, d);
               }
             }
             onTimeUpdate(t, !v.paused);
@@ -1007,6 +1056,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               if (d > 0) {
                 setDuration(d);
                 onDuration?.(d);
+                holdAtLive(a, d);
               }
             }
             onTimeUpdate(t, !a.paused);
@@ -1379,24 +1429,13 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             </div>
 
             {isLive ? (
-              <button
-                type="button"
-                onClick={jumpToLive}
-                className="inline-flex items-center gap-1.5 font-mono text-[11px] px-1.5 py-0.5 rounded hover:bg-white/10 transition-colors cursor-pointer"
-                title={isAtLiveEdge ? 'Watching live' : 'Jump to live edge'}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    isAtLiveEdge ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.9)]' : 'bg-zinc-500'
-                  }`}
-                />
-                <span className={isAtLiveEdge ? 'text-white font-semibold' : 'text-zinc-400 font-semibold'}>
-                  LIVE
-                </span>
-                {!isAtLiveEdge && duration > 0 && (
-                  <span className="text-zinc-300">-{formatHMS(behindLiveSec)}</span>
-                )}
-              </button>
+              <LiveControls
+                atLive={isAtLive}
+                behindSec={behindLiveSec}
+                catchUpRate={catchUpRate}
+                onGoLive={jumpToLive}
+                onCatchUp={cycleCatchUp}
+              />
             ) : (
               <span className="player-time whitespace-nowrap font-mono text-[11px] text-zinc-300">
                 <span>{formatHMS(currentTime)} /</span> <span>{formatHMS(duration)}</span>

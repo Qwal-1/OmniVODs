@@ -539,7 +539,7 @@ export const api = {
       limit: String(limit),
     });
     if (cursor) sp.set('cursor', cursor);
-    return fetchJSON<{ messages: ChatMessage[]; nextCursor?: string }>(`/api/chat?${sp.toString()}`);
+    return fetchJSON<{ messages: ChatMessage[]; nextCursor?: string; complete?: boolean }>(`/api/chat?${sp.toString()}`);
   },
 
   getPolls(startMs: number, endMs: number, signal?: AbortSignal) {

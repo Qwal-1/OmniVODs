@@ -216,6 +216,9 @@ func (s *PostgresStore) UpsertVODWithChapters(ctx context.Context, v VOD, chapte
 	}
 
 	if v.Source == "youtube" && v.KickVODID != "" {
+		if err := moveKickProgressTx(ctx, tx, v.KickVODID, v.ID); err != nil {
+			return err
+		}
 		if err := mergeVODViewsTx(ctx, tx, "kick:"+v.KickVODID, v.ID); err != nil {
 			return err
 		}
@@ -431,6 +434,9 @@ func (s *PostgresStore) UpdateVODKickMatch(ctx context.Context, vodID string, ki
 		return err
 	}
 	if kickUUID != "" && vodID != "kick:"+kickUUID {
+		if err := moveKickProgressTx(ctx, tx, kickUUID, vodID); err != nil {
+			return err
+		}
 		if err := mergeVODViewsTx(ctx, tx, "kick:"+kickUUID, vodID); err != nil {
 			return err
 		}
@@ -443,6 +449,31 @@ func (s *PostgresStore) UpdateVODKickMatch(ctx context.Context, vodID string, ki
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// moveKickProgressTx carries watch progress from a standalone Kick row to the YouTube row that
+// now represents the same stream. The most recently watched position wins. The Kick copy is
+// removed so a later sync cannot bring back a position the viewer has since cleared.
+// Later parts of a multi-part stream are left alone because their positions start at zero.
+func moveKickProgressTx(ctx context.Context, tx pgx.Tx, kickUUID string, targetID string) error {
+	fromID := "kick:" + kickUUID
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO user_vod_progress (user_id, vod_id, watched_sec, completed, last_watched_at)
+		SELECT user_id, $1, watched_sec, completed, last_watched_at
+		FROM user_vod_progress
+		WHERE vod_id = $2
+		ON CONFLICT (user_id, vod_id) DO UPDATE SET
+			watched_sec = EXCLUDED.watched_sec,
+			completed = EXCLUDED.completed,
+			last_watched_at = EXCLUDED.last_watched_at
+		WHERE EXCLUDED.last_watched_at > user_vod_progress.last_watched_at
+	`, targetID, fromID); err != nil {
+		return fmt.Errorf("move kick progress %s -> %s: %w", fromID, targetID, err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_vod_progress WHERE vod_id = $1`, fromID); err != nil {
+		return fmt.Errorf("clear moved kick progress %s: %w", fromID, err)
+	}
+	return nil
 }
 
 // mergeVODViewsTx moves unique viewers from fromID into targetID (deduplicated),

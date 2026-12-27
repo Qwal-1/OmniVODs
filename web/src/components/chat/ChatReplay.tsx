@@ -16,6 +16,12 @@ import { ChatPollWidget } from './ChatPollWidget';
 import { loadDggAssets, resolveUserFlairs, type DggAssetMaps } from './dggAssets';
 
 const CHUNK_MS = 5 * 60 * 1000; // Fetch 5-minute slices
+// While a slice is still being written, check for new messages this often, but only once
+// the viewer gets close to the newest message already loaded.
+const TAIL_POLL_MS = 5000;
+const TAIL_AHEAD_MS = 15_000;
+const TAIL_OVERLAP_MS = 10_000;
+const POLLS_REFRESH_MS = 30_000;
 const MIN_MAX_LINES = 20;
 const MAX_MAX_LINES = 500;
 const LINE_PRESETS = [50, 100, 180, 300, 500];
@@ -337,6 +343,8 @@ export function ChatReplay({
   const loadedChunksRef = useRef<Set<number>>(new Set());
   const inflightChunksRef = useRef<Set<number>>(new Set());
   const failedUntilRef = useRef<Map<number, number>>(new Map());
+  // Slices whose end was still in the future, with the newest message loaded so far.
+  const openChunksRef = useRef<Map<number, number>>(new Map());
   const msgMapRef = useRef<Map<number, ChatMessage>>(new Map());
   const sortedMsgsRef = useRef<BufferedMessage[]>([]);
   const knownNicksRef = useRef<Map<string, string>>(new Map());
@@ -348,6 +356,7 @@ export function ChatReplay({
     inflightChunksRef.current = new Set();
     setLoading(false);
     failedUntilRef.current.clear();
+    openChunksRef.current.clear();
     msgMapRef.current.clear();
     sortedMsgsRef.current = [];
     knownNicksRef.current = new Map();
@@ -442,6 +451,8 @@ export function ChatReplay({
     effectiveStartMs !== undefined
       ? effectiveStartMs + Math.floor(currentTimeSec * 1000) + gapShiftMs
       : undefined;
+  const playheadMsRef = useRef(playheadMs);
+  playheadMsRef.current = playheadMs;
   const olderThanChatRetention = useMemo(
     () => isOutsideChatRetention(vodDate, effectiveStartMs),
     [vodDate, effectiveStartMs]
@@ -486,15 +497,27 @@ export function ChatReplay({
     }
     const inflight = inflightChunksRef.current;
     inflight.add(chunkStartMs);
-    setLoading(true);
-    setError(null);
+    const newestLoaded = openChunksRef.current.get(chunkStartMs);
+    const isRefresh = newestLoaded !== undefined;
+    // Aligned so viewers at the same point share a cached response.
+    const fromMs = isRefresh
+      ? Math.max(chunkStartMs, Math.floor((newestLoaded - TAIL_OVERLAP_MS) / 10_000) * 10_000)
+      : chunkStartMs;
+    if (!isRefresh) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       let cursor: string | undefined;
+      let complete = true;
+      const received = new Set<number>();
       const newlyAdded: ChatMessage[] = [];
       do {
-        const res = await api.getChat(chunkStartMs, chunkStartMs + CHUNK_MS - 1, 5000, cursor);
+        const res = await api.getChat(fromMs, chunkStartMs + CHUNK_MS - 1, 5000, cursor);
         if (inflight !== inflightChunksRef.current) return;
+        if (res.complete === false) complete = false;
         for (const m of res.messages) {
+          received.add(m.id);
           if (!msgMapRef.current.has(m.id)) {
             newlyAdded.push(m);
           }
@@ -502,15 +525,38 @@ export function ChatReplay({
         }
         cursor = res.nextCursor;
       } while (cursor);
-      loadedChunksRef.current.add(chunkStartMs);
       failedUntilRef.current.delete(chunkStartMs);
+      // The server can replace recent messages with a cleaner copy under new ids.
+      let replaced = false;
+      if (isRefresh) {
+        for (const [id, m] of msgMapRef.current) {
+          if (m.timestamp >= fromMs && m.timestamp < chunkStartMs + CHUNK_MS && !received.has(id)) {
+            msgMapRef.current.delete(id);
+            replaced = true;
+          }
+        }
+      }
+      if (!complete) {
+        const newest = newlyAdded.reduce((ts, m) => Math.max(ts, m.timestamp), newestLoaded ?? chunkStartMs);
+        openChunksRef.current.set(chunkStartMs, newest);
+      } else {
+        openChunksRef.current.delete(chunkStartMs);
+        loadedChunksRef.current.add(chunkStartMs);
+      }
+      if (isRefresh && newlyAdded.length === 0 && !replaced) return;
 
       // Evict chunks far outside the active window (> 45 min away) to keep memory & sort cost bounded.
       const keepRadiusMs = 45 * 60_000;
-      let evicted = false;
+      let evicted = replaced;
       for (const loadedStart of loadedChunksRef.current) {
         if (Math.abs(loadedStart - chunkStartMs) > keepRadiusMs) {
           loadedChunksRef.current.delete(loadedStart);
+          evicted = true;
+        }
+      }
+      for (const openStart of openChunksRef.current.keys()) {
+        if (Math.abs(openStart - chunkStartMs) > keepRadiusMs) {
+          openChunksRef.current.delete(openStart);
           evicted = true;
         }
       }
@@ -538,8 +584,8 @@ export function ChatReplay({
       setBufferVersion((v) => v + 1);
     } catch (e) {
       if (inflight !== inflightChunksRef.current) return;
-      failedUntilRef.current.set(chunkStartMs, Date.now() + 30_000);
-      setError(e instanceof Error ? e.message : 'Failed to load chat logs');
+      failedUntilRef.current.set(chunkStartMs, Date.now() + (isRefresh ? 10_000 : 30_000));
+      if (!isRefresh) setError(e instanceof Error ? e.message : 'Failed to load chat logs');
     } finally {
       inflight.delete(chunkStartMs);
       if (inflight === inflightChunksRef.current && inflight.size === 0) {
@@ -556,17 +602,28 @@ export function ChatReplay({
     const controller = new AbortController();
     const startMs = effectiveStartMs - 5 * 60 * 1000;
     const endMs = effectiveStartMs + 16 * 60 * 60 * 1000;
-    api
-      .getPolls(startMs, endMs, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setPolls(res.polls ?? []);
-        }
-      })
-      .catch(() => {
-        // Polls are optional; silently ignore network errors
-      });
-    return () => controller.abort();
+    const loadPolls = () => {
+      api
+        .getPolls(startMs, endMs, controller.signal)
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setPolls(res.polls ?? []);
+          }
+        })
+        .catch(() => {
+          // Polls are optional; silently ignore network errors
+        });
+    };
+    loadPolls();
+    const timer = window.setInterval(() => {
+      const playhead = playheadMsRef.current;
+      if (playhead === undefined || document.visibilityState !== 'visible') return;
+      if (openChunksRef.current.has(Math.floor(playhead / CHUNK_MS) * CHUNK_MS)) loadPolls();
+    }, POLLS_REFRESH_MS);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
   }, [vodId, effectiveStartMs]);
 
   const activePoll = useMemo(() => {
@@ -594,7 +651,7 @@ export function ChatReplay({
     const load = () => {
       void ensureChunkLoaded(currentChunk);
       void ensureChunkLoaded(currentChunk - CHUNK_MS);
-      if (prefetchNext) {
+      if (prefetchNext && !openChunksRef.current.has(currentChunk + CHUNK_MS)) {
         void ensureChunkLoaded(currentChunk + CHUNK_MS);
       }
     };
@@ -606,8 +663,21 @@ export function ChatReplay({
       timer = window.setTimeout(load, 250);
     }
     const retry = window.setInterval(load, 30_000);
+    // Near live the current slice is still filling up.
+    const tail = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const playhead = playheadMsRef.current;
+      if (playhead === undefined) return;
+      const wanted = playhead + TAIL_AHEAD_MS;
+      for (const [chunkStart, newest] of openChunksRef.current) {
+        if (chunkStart <= wanted && chunkStart >= currentChunk - CHUNK_MS && newest < wanted) {
+          void ensureChunkLoaded(chunkStart);
+        }
+      }
+    }, TAIL_POLL_MS);
     return () => {
       if (timer !== undefined) window.clearTimeout(timer);
+      window.clearInterval(tail);
       window.clearInterval(retry);
     };
   }, [currentChunk, prefetchNext, vodId, ensureChunkLoaded]);

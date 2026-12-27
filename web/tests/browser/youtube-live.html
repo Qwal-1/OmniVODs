@@ -1,0 +1,44 @@
+<!doctype html>
+<div id="player" style="width:960px;height:540px"></div>
+<script type="module">
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { YouTubePlayer } from '../../src/components/player/YouTubePlayer';
+  import '../../src/index.css';
+
+  // A broadcast that has run for an hour. Like the real embed, it opens at live and ignores the start time.
+  const LAG = 20;
+  const opened = Date.now();
+  const live = () => 3600 + (Date.now() - opened) / 1000;
+  let rate = 1;
+  let base = live() - LAG;
+  let since = Date.now();
+  const position = () => Math.min(live() - LAG, base + ((Date.now() - since) / 1000) * rate);
+  const moveTo = sec => { base = sec; since = Date.now(); };
+  window.YT = {
+    Player: class {
+      constructor(mount, { events }) {
+        const frame = document.createElement('iframe');
+        frame.onload = () => events.onReady({ target: this });
+        mount.replaceWith(frame);
+      }
+      getDuration() { return live(); }
+      getCurrentTime() { return position(); }
+      getPlayerState() { return 1; }
+      getPlaybackRate() { return rate; }
+      setPlaybackRate(next) { moveTo(position()); rate = next; }
+      playVideo() {}
+      seekTo(sec) { setTimeout(() => moveTo(Math.min(sec, live() - LAG)), 1000); }
+      destroy() {}
+    }
+  };
+  window.reported = [];
+  createRoot(document.getElementById('player')).render(
+    React.createElement(YouTubePlayer, {
+      externalId: 'test',
+      isLive: true,
+      initialTimeSec: Number(new URLSearchParams(location.search).get('t') || 0),
+      onTimeUpdate(sec) { window.reported.push(sec); }
+    })
+  );
+</script>

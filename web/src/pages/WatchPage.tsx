@@ -32,6 +32,7 @@ import {
   resolveLibraryVodFromRoute,
 } from '../lib/customVodUrl';
 import { formatHMS } from '../lib/format';
+import { canResumeAt, runtimeSec } from '../lib/libraryProgress';
 import { resumePosition, saveCheckpoint } from '../lib/playbackCheckpoint';
 import { localStore } from '../lib/localStore';
 import { importKickHlsPlayer, scheduleBackgroundPreload } from '../lib/preload';
@@ -268,7 +269,7 @@ export function WatchPage() {
           : rawDetail;
       setVod(detail);
       durationRef.current = detail.durationSec || 0;
-      setPlayerDurationSec(detail.durationSec || 0);
+      setPlayerDurationSec(runtimeSec(detail));
       setIsPlaying(false);
       pendingAuthResumeRef.current = authLoadingRef.current && !isCustomVod && !hasExplicitTime;
       const watchedSec = userRef.current && !isCustomVod
@@ -277,9 +278,7 @@ export function WatchPage() {
       const canResume =
         !isCustomVod &&
         !hasExplicitTime &&
-        !detail.completed &&
-        watchedSec > 5 &&
-        (detail.durationSec <= 0 || watchedSec < detail.durationSec - 30);
+        canResumeAt(detail, watchedSec);
       let partOffsetSec = 0;
       if (apiVodId?.startsWith('kick:') && detail.linkedKick?.parts && detail.linkedKick.parts.length > 1) {
         const reqUuid = apiVodId.slice(5);
@@ -367,7 +366,7 @@ export function WatchPage() {
     if (user) {
       if (!pending || hasExplicitTime || dirtyProgressRef.current) return;
       const sec = resumePosition(user.id, current);
-      if (sec === current.watchedSec || sec <= 5 || (current.durationSec > 0 && sec >= current.durationSec - 30)) return;
+      if (sec === current.watchedSec || !canResumeAt(current, sec)) return;
       suppressJumpUntilRef.current = Date.now() + 1500;
       lastObservedSecRef.current = latestSecRef.current = lastSavedSecRef.current = sec;
       setStartSec(sec);
@@ -375,17 +374,16 @@ export function WatchPage() {
       playerRef.current?.seekTo(sec);
       return;
     }
+    localStore.adoptKickProgress(current);
     const guestProgress = localStore.getProgress(current.id);
     const guestSync = localStore.getSyncOverride(current.id);
     if (!guestProgress && !guestSync) return;
     const next = localStore.applyGuestStateToDetail(current);
     setVod(next);
     if (
-      !next.completed &&
-      guestProgress > 5 &&
+      canResumeAt(next, guestProgress) &&
       !hasExplicitTime &&
-      latestSecRef.current < 3 &&
-      (next.durationSec <= 0 || guestProgress < next.durationSec - 30)
+      latestSecRef.current < 3
     ) {
       suppressJumpUntilRef.current = Date.now() + 1500;
       lastObservedSecRef.current = guestProgress;
@@ -1143,7 +1141,7 @@ export function WatchPage() {
     () => findActiveChapterIndex(vodChapters, wholeTimeSec),
     [vodChapters, wholeTimeSec]
   );
-  const effectiveDurationSec = playerDurationSec || vod?.durationSec || kickThumbDurationSec || 0;
+  const effectiveDurationSec = playerDurationSec || (vod ? runtimeSec(vod) : 0) || kickThumbDurationSec || 0;
   const incompleteLwod = useMemo(
     () =>
       !isCustomVod && vod
@@ -1847,6 +1845,9 @@ export function WatchPage() {
           isPlaying={isPlaying}
           currentTimeSec={currentTimeSec}
           durationSec={effectiveDurationSec}
+          isLive={Boolean(vod.isLive)}
+          onGoLive={() => playerRef.current?.goLive?.()}
+          onCatchUp={() => playerRef.current?.cycleCatchUp?.()}
           chapters={vodChapters}
           activeChapterIdx={activeChapterIdx}
           chatVisible={tvChatVisible}

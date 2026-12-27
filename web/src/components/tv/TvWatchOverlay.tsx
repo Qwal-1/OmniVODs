@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   ArrowLeft,
   Clock,
+  FastForward,
   Gauge,
   Layers,
   ListVideo,
@@ -10,6 +11,7 @@ import {
   Move,
   Pause,
   Play,
+  Radio,
   RotateCcw,
   RotateCw,
   Settings,
@@ -22,6 +24,7 @@ import type { Chapter, UserPreferences } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { formatHMS } from '../../lib/format';
+import { LIVE_TOLERANCE_SEC } from '../../lib/livePlayback';
 import { KickLogo, YouTubeLogo } from '../BrandLogos';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import type { PlayerQualityState } from '../player/types';
@@ -150,6 +153,9 @@ export interface TvWatchOverlayProps {
   isPlaying: boolean;
   currentTimeSec: number;
   durationSec: number;
+  isLive?: boolean;
+  onGoLive?: () => void;
+  onCatchUp?: () => void;
   chapters: Chapter[];
   activeChapterIdx: number;
   chatVisible: boolean;
@@ -195,6 +201,9 @@ export function TvWatchOverlay({
   isPlaying,
   currentTimeSec,
   durationSec,
+  isLive = false,
+  onGoLive,
+  onCatchUp,
   chapters,
   activeChapterIdx,
   chatVisible,
@@ -408,6 +417,9 @@ export function TvWatchOverlay({
     chatSettingRefs.current[chatSettingIdx]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [panel, chatSettingIdx]);
 
+  const behindLiveSec = isLive && durationSec > 0 ? Math.max(0, durationSec - currentTimeSec) : 0;
+  const atLive = isLive && behindLiveSec <= LIVE_TOLERANCE_SEC;
+
   const prevChapter = activeChapterIdx > 0 ? chapters[activeChapterIdx - 1] : null;
   const nextChapter = activeChapterIdx >= 0 && activeChapterIdx + 1 < chapters.length
     ? chapters[activeChapterIdx + 1]
@@ -427,6 +439,29 @@ export function TvWatchOverlay({
         },
       },
     ];
+
+    if (isLive && !atLive) {
+      list.push({
+        id: 'go_live',
+        label: 'Go Live',
+        icon: <Radio className="w-5 h-5" />,
+        onSelect: () => {
+          onGoLive?.();
+          scheduleAutoHide();
+        },
+      });
+      list.push({
+        id: 'catch_up',
+        label: 'Catch Up',
+        sublabel: playbackRate > 1 ? `${playbackRate}x until live` : '1.5x until live',
+        icon: <FastForward className="w-5 h-5" />,
+        active: playbackRate > 1,
+        onSelect: () => {
+          onCatchUp?.();
+          scheduleAutoHide();
+        },
+      });
+    }
 
     if (chapters.length > 0) {
       list.push({
@@ -595,6 +630,10 @@ export function TvWatchOverlay({
     return list;
   }, [
     isPlaying,
+    isLive,
+    atLive,
+    onGoLive,
+    onCatchUp,
     chapters.length,
     prevChapter,
     nextChapter,
@@ -1110,7 +1149,8 @@ export function TvWatchOverlay({
       ? findActiveChapterIndex(chapters, scrubTimeSec)
       : activeChapterIdx;
   const activeChapter = displayChapterIdx >= 0 ? chapters[displayChapterIdx] : null;
-  const pct = durationSec > 0 ? Math.min(100, Math.max(0, (displayTimeSec / durationSec) * 100)) : 0;
+  const displayAtLive = isLive && durationSec > 0 && durationSec - displayTimeSec <= LIVE_TOLERANCE_SEC;
+  const pct = displayAtLive ? 100 : durationSec > 0 ? Math.min(100, Math.max(0, (displayTimeSec / durationSec) * 100)) : 0;
   const seekbarFocused = barOpen && panel === 'none' && barRow === 'seekbar';
 
   return (
@@ -1399,7 +1439,11 @@ export function TvWatchOverlay({
                   seekbarFocused ? 'bg-sky-500 text-white font-semibold' : 'bg-white/10'
                 }`}
               >
-                {formatHMS(displayTimeSec)} / {formatHMS(durationSec)}
+                {!isLive
+                  ? `${formatHMS(displayTimeSec)} / ${formatHMS(durationSec)}`
+                  : displayAtLive
+                    ? 'LIVE'
+                    : `LIVE -${formatHMS(durationSec - displayTimeSec)}`}
               </span>
               {playbackRate !== 1 && (
                 <span className="px-2.5 py-1 rounded-lg bg-sky-500/30 text-sky-200">{playbackRate}x</span>

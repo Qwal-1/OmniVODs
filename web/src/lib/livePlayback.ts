@@ -1,0 +1,68 @@
+// Viewers are kept a safe distance behind the newest video so playback never runs dry.
+// That point is presented as "live" everywhere: the badge, the timeline and catch-up.
+
+/** Anything closer than this to the live point still counts as watching live. */
+export const LIVE_TOLERANCE_SEC = 15;
+
+/** Kick refreshes a live playlist only every few chunks (about 37s), so this much has to stay buffered. */
+export const KICK_LIVE_HOLD_SEC = 45;
+
+const EDGE_HISTORY = 6;
+
+/**
+ * Turns a playlist that grows in steps into a live point that moves smoothly.
+ * It only compares arrival times, so a wrong clock on the device doesn't matter.
+ */
+export class LiveEdgeTracker {
+  private edge = 0;
+  private offsets: number[] = [];
+  private holdSec: number;
+  /** Extra distance for a viewer who opened the stream just before a playlist refresh. */
+  private slackSec = 0;
+
+  constructor(holdSec: number) {
+    this.holdSec = holdSec;
+  }
+
+  /** Pass the position of a viewer who is watching live, so a refresh can't leave them "behind". */
+  observe(edgeSec: number, nowSec: number, liveViewerSec?: number) {
+    if (!(edgeSec > 0) || edgeSec === this.edge) return;
+    const before = this.line(nowSec);
+    this.edge = edgeSec;
+    this.offsets.push(edgeSec - nowSec);
+    if (this.offsets.length > EDGE_HISTORY) this.offsets.shift();
+    const after = this.line(nowSec);
+    if (liveViewerSec !== undefined && before !== null && after !== null && after - before > 1) {
+      this.slackSec = Math.max(0, after - liveViewerSec);
+    }
+  }
+
+  /** The position shown as live, or null before the first playlist. */
+  position(nowSec: number): number | null {
+    const line = this.line(nowSec);
+    if (line === null) return null;
+    // Once a stream ends the playlist stops growing, so let playback reach the end.
+    return Math.max(0, Math.min(this.edge, line - this.slackSec));
+  }
+
+  /** The viewer asked for live, so use the closest safe point again. */
+  clearSlack() {
+    this.slackSec = 0;
+  }
+
+  private line(nowSec: number): number | null {
+    return this.offsets.length === 0 ? null : nowSec + Math.max(...this.offsets) - this.holdSec;
+  }
+
+  reset() {
+    this.edge = 0;
+    this.offsets = [];
+    this.slackSec = 0;
+  }
+}
+
+/** Normal speed, then 1.5x, then 2x, then back to normal. */
+export function nextCatchUpRate(current: number): number {
+  if (current === 1.5) return 2;
+  return current === 2 ? 1 : 1.5;
+}
