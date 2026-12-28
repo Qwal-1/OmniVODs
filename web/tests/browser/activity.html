@@ -1,0 +1,22 @@
+<!doctype html>
+<div id="activity"></div>
+<script type="module">
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { AuthProvider } from '../../src/context/AuthContext';
+  import { ActivityProvider } from '../../src/components/player/ChatActivity';
+
+  const h = React.createElement;
+  const props = {
+    live: true,
+    player: 'kick',
+    id: 'kick:test',
+    origin: Date.now() - 600_000,
+    duration: 600,
+    currentTime: 600,
+    seek() {},
+  };
+  createRoot(document.getElementById('activity')).render(
+    h(AuthProvider, null, h(ActivityProvider, props, h('p', null, 'ready')))
+  );
+</script>

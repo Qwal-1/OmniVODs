@@ -46,6 +46,9 @@ type Props = {
   seek: (t: number) => void;
 };
 const emptyGaps: Gap[] = [];
+/** A random wait of 3 to 15 seconds, doubling with every failure in a row up to 2 to 10 minutes. */
+const reconnectDelay = (failures: number) =>
+  Math.min(2 ** failures, 40) * (3000 + Math.random() * 12_000);
 const stamp = (t: number) =>
   [Math.floor(t / 3600), Math.floor(t / 60) % 60, Math.floor(t) % 60]
     .map((x) => String(x).padStart(2, '0'))
@@ -89,7 +92,24 @@ function useActivity({ live, currentTime, player, id, origin, duration, gaps = e
   useEffect(() => setPages([]), [id, enabled, from, filter]);
   useEffect(() => {
     if (!live || !enabled) return;
-    const events = new EventSource('/api/chat-activity/events');
+    let events: EventSource;
+    let reconnect: number | undefined;
+    let failures = 0;
+    const connect = () => {
+      events = new EventSource('/api/chat-activity/events');
+      events.onopen = () => {
+        failures = 0;
+      };
+      // Every connection starts with a message, so a new one also loads what was missed.
+      events.onmessage = () => refresh((n) => n + 1);
+      // The browser gives up when a restarting server answers with an error, and otherwise every
+      // open page would return at the same moment. Reconnect here, spread out and ever more slowly.
+      events.onerror = () => {
+        events.close();
+        reconnect = window.setTimeout(connect, reconnectDelay(failures++));
+      };
+    };
+    connect();
     // Ask once per live player, independent of playback, filters and SSE updates.
     const controller = new AbortController();
     const recovery = window.setTimeout(() => {
@@ -98,11 +118,9 @@ function useActivity({ live, currentTime, player, id, origin, duration, gaps = e
         signal: controller.signal,
       }).catch(() => {}); // The worker also checks at every five-minute boundary.
     }, 250);
-    events.onmessage = () => refresh((n) => n + 1);
-    // A proxy may interrupt a long-lived connection. EventSource reconnects
-    // automatically and gets a fresh snapshot on every connection.
     return () => {
       window.clearTimeout(recovery);
+      window.clearTimeout(reconnect);
       controller.abort();
       events.close();
     };
