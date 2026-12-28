@@ -9,11 +9,11 @@
   import { ChatReplay } from '../../src/components/chat/ChatReplay';
   import '../../src/index.css';
 
-  const START_MS = 1790000000000;
+  const START_MS = Number(new URLSearchParams(location.search).get('startMs')) || 1790000000000;
   const h = React.createElement;
 
   function Harness() {
-    const [currentTimeSec, setCurrentTimeSec] = React.useState(1000);
+    const [currentTimeSec, setCurrentTimeSec] = React.useState(Number(new URLSearchParams(location.search).get('at')) || 1000);
     window.setPlaybackTime = setCurrentTimeSec;
     return h(ChatReplay, {
       vodId: 'test',

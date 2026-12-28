@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -1865,6 +1866,11 @@ func (s *PostgresStore) MarkChatWindowComplete(ctx context.Context, windowKey st
 }
 
 func (s *PostgresStore) GetChatMessages(ctx context.Context, startMs, endMs int64, limit int, after ChatCursor) ([]ChatMessage, error) {
+	// Postgres starts its index scan at the cursor, not at startMs. An empty cursor would make it
+	// read the index from the very beginning, so move it up to just before startMs.
+	if after.TimestampMs < startMs {
+		after = ChatCursor{TimestampMs: startMs - 1, ID: math.MaxInt64}
+	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, timestamp_ms, nick, flairs, text
 		FROM chat_messages

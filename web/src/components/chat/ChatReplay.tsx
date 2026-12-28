@@ -25,6 +25,8 @@ const TAIL_OVERLAP_MS = 10_000;
 const TAIL_BACKFILL_MS = 2 * 60_000;
 const TAIL_BACKFILL_EVERY_MS = 30_000;
 const POLLS_REFRESH_MS = 30_000;
+// The server gives up after 25 seconds. Without a limit here, one lost answer blocks its slice for good.
+const CHAT_TIMEOUT_MS = 30_000;
 // Extra messages added below while scrolled up before chat waits for the viewer to return.
 const PAUSED_EXTRA_MESSAGES = 500;
 const MIN_MAX_LINES = 20;
@@ -346,7 +348,8 @@ export function ChatReplay({
   const settingsMenuRef = useRef<HTMLDivElement | null>(null);
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
   const loadedChunksRef = useRef<Set<number>>(new Set());
-  const inflightChunksRef = useRef<Set<number>>(new Set());
+  // Slices being requested, and whether that is a background refresh.
+  const inflightChunksRef = useRef<Map<number, boolean>>(new Map());
   const failedUntilRef = useRef<Map<number, number>>(new Map());
   // Slices whose end was still in the future, with the newest message loaded so far.
   const openChunksRef = useRef<Map<number, number>>(new Map());
@@ -360,7 +363,7 @@ export function ChatReplay({
   // Reset local buffer when switching VODs
   useEffect(() => {
     loadedChunksRef.current.clear();
-    inflightChunksRef.current = new Set();
+    inflightChunksRef.current = new Map();
     setLoading(false);
     failedUntilRef.current.clear();
     openChunksRef.current.clear();
@@ -504,9 +507,9 @@ export function ChatReplay({
       return;
     }
     const inflight = inflightChunksRef.current;
-    inflight.add(chunkStartMs);
     const newestLoaded = openChunksRef.current.get(chunkStartMs);
     const isRefresh = newestLoaded !== undefined;
+    inflight.set(chunkStartMs, isRefresh);
     const startedAt = Date.now();
     const backfill = startedAt - (backfilledAtRef.current.get(chunkStartMs) ?? 0) >= TAIL_BACKFILL_EVERY_MS;
     const overlapMs = backfill ? TAIL_BACKFILL_MS : TAIL_OVERLAP_MS;
@@ -524,7 +527,7 @@ export function ChatReplay({
       const received = new Set<number>();
       const newlyAdded: ChatMessage[] = [];
       do {
-        const res = await api.getChat(fromMs, chunkStartMs + CHUNK_MS - 1, 5000, cursor);
+        const res = await api.getChat(fromMs, chunkStartMs + CHUNK_MS - 1, 5000, cursor, AbortSignal.timeout(CHAT_TIMEOUT_MS));
         if (inflight !== inflightChunksRef.current) return;
         if (res.complete === false) complete = false;
         for (const m of res.messages) {
@@ -598,11 +601,12 @@ export function ChatReplay({
       setBufferVersion((v) => v + 1);
     } catch (e) {
       if (inflight !== inflightChunksRef.current) return;
-      failedUntilRef.current.set(chunkStartMs, Date.now() + (isRefresh ? 10_000 : 30_000));
-      if (!isRefresh) setError(e instanceof Error ? e.message : 'Failed to load chat logs');
+      const timedOut = e instanceof DOMException && e.name === 'TimeoutError';
+      failedUntilRef.current.set(chunkStartMs, Date.now() + (timedOut ? 0 : isRefresh ? 10_000 : 30_000));
+      if (!isRefresh) setError(!timedOut && e instanceof Error ? e.message : 'Failed to load chat logs');
     } finally {
       inflight.delete(chunkStartMs);
-      if (inflight === inflightChunksRef.current && inflight.size === 0) {
+      if (inflight === inflightChunksRef.current && ![...inflight.values()].includes(false)) {
         setLoading(false);
       }
     }
@@ -682,6 +686,9 @@ export function ChatReplay({
       if (document.visibilityState !== 'visible') return;
       const playhead = playheadMsRef.current;
       if (playhead === undefined) return;
+      for (const [chunkStart, retryAt] of failedUntilRef.current) {
+        if (Math.abs(chunkStart - currentChunk) <= CHUNK_MS && Date.now() >= retryAt) void ensureChunkLoaded(chunkStart);
+      }
       const wanted = playhead + TAIL_AHEAD_MS;
       for (const [chunkStart, newest] of openChunksRef.current) {
         if (chunkStart <= wanted && chunkStart >= currentChunk - CHUNK_MS && newest < wanted) {

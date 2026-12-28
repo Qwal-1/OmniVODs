@@ -532,14 +532,16 @@ export const api = {
     });
   },
 
-  getChat(startMs: number, endMs: number, limit = 5000, cursor?: string) {
+  getChat(startMs: number, endMs: number, limit = 5000, cursor?: string, signal?: AbortSignal) {
     const sp = new URLSearchParams({
       startMs: String(Math.floor(startMs)),
       endMs: String(Math.floor(endMs)),
       limit: String(limit),
     });
     if (cursor) sp.set('cursor', cursor);
-    return fetchJSON<{ messages: ChatMessage[]; nextCursor?: string; complete?: boolean }>(`/api/chat?${sp.toString()}`);
+    return fetchJSON<{ messages: ChatMessage[]; nextCursor?: string; complete?: boolean }>(`/api/chat?${sp.toString()}`, {
+      signal,
+    });
   },
 
   getPolls(startMs: number, endMs: number, signal?: AbortSignal) {

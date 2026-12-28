@@ -140,3 +140,84 @@ func TestSaveChatMessagesPartwayThroughASecond(t *testing.T) {
 		}
 	}
 }
+
+func TestGetChatMessagesStartsAtRequestedTime(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	store, err := NewPostgresStore(ctx, dsn, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	const start = int64(920_000_000_000)
+	cleanup := func() {
+		_, _ = store.pool.Exec(ctx, `DELETE FROM chat_messages WHERE timestamp_ms BETWEEN $1 AND $2`, start-60_000, start+60_000)
+	}
+	cleanup()
+	defer cleanup()
+
+	if err := store.SaveChatMessages(ctx, "", start-1000, start+2000, []ChatMessage{
+		{ID: 9_200_000_001, TimestampMs: start - 1, Nick: "a", Text: "too early", Provider: "polecat"},
+		{ID: -9_200_000_002, TimestampMs: start, Nick: "a", Text: "first", Provider: "polecat"},
+		{ID: 9_200_000_003, TimestampMs: start, Nick: "a", Text: "second", Provider: "polecat"},
+		{ID: -9_200_000_004, TimestampMs: start + 1000, Nick: "a", Text: "third", Provider: "polecat"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// No cursor, and one from before the window, both begin exactly at the window's start.
+	for _, after := range []ChatCursor{{}, {TimestampMs: start - 5000, ID: 1}} {
+		got, err := store.GetChatMessages(ctx, start, start+1000, 10, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 3 || got[0].Text != "first" || got[1].Text != "second" || got[2].Text != "third" {
+			t.Fatalf("after %+v: got %+v", after, got)
+		}
+	}
+	got, err := store.GetChatMessages(ctx, start, start+1000, 10, ChatCursor{TimestampMs: start, ID: -9_200_000_002})
+	if err != nil || len(got) != 2 || got[0].Text != "second" {
+		t.Fatalf("next page: got %+v, err %v", got, err)
+	}
+}
+
+func TestLiveHeatmapStaysVisibleWhileChatIsRefilled(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	store, err := NewPostgresStore(ctx, dsn, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	const block = int64(930_000_000_000) / LiveActivityMS * LiveActivityMS
+	cleanup := func() {
+		_, _ = store.pool.Exec(ctx, `DELETE FROM chat_messages WHERE timestamp_ms BETWEEN $1 AND $2`, block, block+LiveActivityMS)
+		_, _ = store.pool.Exec(ctx, `DELETE FROM chat_activity_live WHERE hour_ms = $1`, block)
+	}
+	cleanup()
+	defer cleanup()
+
+	if _, err := store.pool.Exec(ctx, `INSERT INTO chat_activity_live(hour_ms,dataset,rules,payload,due) VALUES($1,'live',$2,'[]',NULL)`, block, ActivityRules); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveChatMessages(ctx, "", block, block+2000, []ChatMessage{
+		{ID: -9_300_000_001, TimestampMs: block + 1000, Nick: "a", Text: "refilled", Provider: "polecat"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Activity(ctx, block, block+LiveActivityMS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || string(got[0].Payload) != "[]" || !got[0].Pending {
+		t.Fatalf("want the old block, queued for a rebuild, got %+v", got)
+	}
+}

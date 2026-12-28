@@ -297,7 +297,8 @@ BEGIN
     UPDATE chat_activity SET revision=nextval('activity_revision'),payload=NULL,due=now(),attempts=0
     WHERE hour_ms IN (SELECT DISTINCT timestamp_ms / 3600000 * 3600000 FROM changed)
       AND dataset <> '';
-    UPDATE chat_activity_live SET revision=nextval('activity_revision'),payload=NULL,due=now(),attempts=0
+    -- Filling a chat gap rewrites the whole hour. Keep showing the old blocks until they are rebuilt.
+    UPDATE chat_activity_live SET revision=nextval('activity_revision'),due=now(),attempts=0
     WHERE hour_ms IN (SELECT DISTINCT timestamp_ms / 300000 * 300000 FROM changed);
     RETURN NULL;
 END $$;
