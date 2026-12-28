@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LiveEdgeTracker, nextCatchUpRate } from './livePlayback.ts';
+import { LiveEdgeTracker, nextCatchUpRate, YouTubeLiveEnd } from './livePlayback.ts';
 
 test('the live point moves smoothly while the playlist grows in steps', () => {
   const t = new LiveEdgeTracker(22);
@@ -38,4 +38,15 @@ test('opening just before a playlist refresh still counts as live', () => {
   // Asking for live moves to the closest safe point.
   t.clearSlack();
   assert.equal(t.position(30), 1020.5);
+});
+
+test('the YouTube live end ignores a duration that is an hour too high', () => {
+  const end = new YouTubeLiveEnd();
+  assert.equal(end.read(undefined, 8600, 0), 8600);
+  assert.equal(end.known, false);
+  assert.equal(end.read(5000, 8600, 1000), 5000);
+  // Nothing new is reported while paused, but the stream keeps going.
+  assert.equal(end.read(5000, 8600, 31_000), 5030);
+  assert.equal(end.read(undefined, 8600, 41_000), 5040);
+  assert.equal(end.read(5041, 8600, 42_000), 5041);
 });

@@ -61,6 +61,34 @@ export class LiveEdgeTracker {
   }
 }
 
+/**
+ * Where a live YouTube stream ends right now. getDuration() can be about an hour too high there,
+ * so this prefers the end of the seekable range. YouTube doesn't document that value, so
+ * getDuration() stays as the fallback.
+ */
+export class YouTubeLiveEnd {
+  private seekableEnd = 0;
+  private seenAtMs = 0;
+
+  /** True once YouTube has reported a seekable range. */
+  get known(): boolean {
+    return this.seekableEnd > 0;
+  }
+
+  read(seekableEnd: unknown, durationSec: number, nowMs: number): number {
+    if (typeof seekableEnd === 'number' && Number.isFinite(seekableEnd) && seekableEnd > 0 && seekableEnd !== this.seekableEnd) {
+      this.seekableEnd = seekableEnd;
+      this.seenAtMs = nowMs;
+    }
+    // The stream keeps going while the player is paused and reports nothing new.
+    return this.known ? this.seekableEnd + (nowMs - this.seenAtMs) / 1000 : durationSec;
+  }
+
+  reset() {
+    this.seekableEnd = 0;
+  }
+}
+
 /** Normal speed, then 1.5x, then 2x, then back to normal. */
 export function nextCatchUpRate(current: number): number {
   if (current === 1.5) return 2;

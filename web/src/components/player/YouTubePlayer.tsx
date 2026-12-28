@@ -22,7 +22,7 @@ import { formatHMS } from '../../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
 import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { KickLogo } from '../BrandLogos';
-import { LIVE_TOLERANCE_SEC, nextCatchUpRate } from '../../lib/livePlayback';
+import { LIVE_TOLERANCE_SEC, nextCatchUpRate, YouTubeLiveEnd } from '../../lib/livePlayback';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { LiveControls } from './LiveControls';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
@@ -59,6 +59,7 @@ interface YTPlayerInstance {
   getCurrentTime: () => number;
   getDuration: () => number;
   getPlayerState: () => number;
+  playerInfo?: { progressState?: { seekableEnd?: number } };
   getVideoLoadedFraction?: () => number;
   mute?: () => void;
   unMute?: () => void;
@@ -93,10 +94,9 @@ interface YouTubeCaptionTrack {
 
 const DEFAULT_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const SEEK_STEP_SEC = 10;
-// YouTube reports the length of the broadcast, which playback always trails. How far depends on
+// Playback always trails the end of the broadcast. How far depends on
 // the streamer's latency setting, so it is measured whenever YouTube has put the viewer at live.
 const YT_LIVE_HOLD_SEC = 10;
-const YT_MAX_LIVE_HOLD_SEC = 60;
 const YT_LIVE_SETTLE_MS = 4000;
 const RESUME_SEEK_TIMEOUT_MS = 10_000;
 const LS_YT_BG_TIP_DISMISSED = 'omnivods:yt-bg-tip-dismissed';
@@ -309,6 +309,19 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const resumeSeekRef = useRef<{ sec: number; until: number; retryAt: number } | null>(null);
   const liveHoldRef = useRef(YT_LIVE_HOLD_SEC);
   const measureLiveAtRef = useRef(0);
+  const liveEndRef = useRef(new YouTubeLiveEnd());
+
+  /** The end of the timeline. While live that is the point shown as live. */
+  const readTimelineEnd = useCallback((p: YTPlayerInstance): number => {
+    const duration = p.getDuration?.() ?? 0;
+    if (!isLiveRef.current) return duration;
+    const liveEnd = liveEndRef.current;
+    const wasKnown = liveEnd.known;
+    const end = liveEnd.read(p.playerInfo?.progressState?.seekableEnd, duration, Date.now());
+    // A distance measured against the fallback means nothing for the real end.
+    if (!wasKnown && liveEnd.known) liveHoldRef.current = YT_LIVE_HOLD_SEC;
+    return end > 0 ? Math.max(1, end - liveHoldRef.current) : 0;
+  }, []);
   const [retryNonce, setRetryNonce] = useState(0);
   const [bgTipVisible, setBgTipVisible] = useState(false);
   const playingRef = useRef(false);
@@ -431,7 +444,8 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     lastValidTimeRef.current = startSec;
     resumeSeekRef.current = null;
     measureLiveAtRef.current = 0;
-    const timelineEnd = (dur: number) => (isLiveRef.current && dur > 0 ? Math.max(1, dur - liveHoldRef.current) : dur);
+    liveEndRef.current.reset();
+    liveHoldRef.current = YT_LIVE_HOLD_SEC;
     // Until the resume seek lands, the player reports the live position. Saving that would
     // overwrite the position the viewer is trying to get back to.
     const waitingForResume = (cur: number) => {
@@ -501,7 +515,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             if (isTv) {
               e.target.playVideo?.();
             }
-            const dur = timelineEnd(e.target.getDuration?.() ?? 0);
+            const dur = readTimelineEnd(e.target);
             if (dur > 0) {
               setDuration(dur);
               durCbRef.current?.(dur);
@@ -547,7 +561,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
               setCurrentTime(cur);
               timeCbRef.current(cur, isPlaying);
             }
-            const dur = timelineEnd(e.target.getDuration?.() ?? 0);
+            const dur = readTimelineEnd(e.target);
             if (dur > 0) {
               setDuration(dur);
               durCbRef.current?.(dur);
@@ -637,10 +651,10 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             measureLiveAtRef.current = 0;
           } else if (isPlaying && measureLiveAtRef.current > 0 && Date.now() >= measureLiveAtRef.current) {
             measureLiveAtRef.current = 0;
-            const lag = (playerRef.current.getDuration?.() ?? 0) - (cur ?? 0);
-            if (lag > 0) liveHoldRef.current = Math.min(YT_MAX_LIVE_HOLD_SEC, Math.max(YT_LIVE_HOLD_SEC, lag));
+            const lag = readTimelineEnd(playerRef.current) + liveHoldRef.current - (cur ?? 0);
+            liveHoldRef.current = Math.max(YT_LIVE_HOLD_SEC, lag);
           }
-          const dur = timelineEnd(playerRef.current.getDuration?.() ?? 0);
+          const dur = readTimelineEnd(playerRef.current);
           if (Number.isFinite(dur) && dur > 0) {
             setDuration(dur);
             durCbRef.current?.(dur);
@@ -943,14 +957,17 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     if (edge <= 0) return;
     if (catchUpRateRef.current > 0) applyCatchUp(1);
     resumeSeekRef.current = null;
-    // YouTube settles at its own safe distance when asked for the newest second.
+    // YouTube settles at its own safe distance when asked for the newest second or anything later.
     p.seekTo(Math.max(0, edge - 2), true);
     measureLiveAtRef.current = Date.now() + YT_LIVE_SETTLE_MS;
-    const target = Math.max(0, edge - liveHoldRef.current);
-    setCurrentTime(target);
     p.playVideo?.();
-    timeCbRef.current(target, true);
-  }, [applyCatchUp]);
+    // The fallback can be far too late, so wait for the real position instead of saving that.
+    const target = readTimelineEnd(p);
+    if (liveEndRef.current.known) {
+      setCurrentTime(target);
+      timeCbRef.current(target, true);
+    }
+  }, [applyCatchUp, readTimelineEnd]);
   liveActionsRef.current = { goLive: jumpToLive, cycleCatchUp };
 
   const behindLiveSec = isLive && duration > 0 ? Math.max(0, duration - currentTime) : 0;

@@ -10,6 +10,7 @@
   const LAG = 20;
   const opened = Date.now();
   const live = () => 3600 + (Date.now() - opened) / 1000;
+  const seekable = new URLSearchParams(location.search).get('seekable') !== '0';
   let rate = 1;
   let base = live() - LAG;
   let since = Date.now();
@@ -22,7 +23,9 @@
         frame.onload = () => events.onReady({ target: this });
         mount.replaceWith(frame);
       }
-      getDuration() { return live(); }
+      // The real duration can be an hour too high. The seekable end is right, but not documented.
+      getDuration() { return live() + 3600; }
+      get playerInfo() { return seekable ? { progressState: { seekableEnd: live() - LAG } } : {}; }
       getCurrentTime() { return position(); }
       getPlayerState() { return 1; }
       getPlaybackRate() { return rate; }
