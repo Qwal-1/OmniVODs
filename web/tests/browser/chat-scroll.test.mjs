@@ -35,6 +35,8 @@ test('chat stays still while scrolled up and trims again at the bottom', async t
   await page.goto(server.resolvedUrls.local[0] + 'tests/browser/chat.html');
   await page.locator('.msg-chat').first().waitFor();
   const rows = page.locator('.msg-chat');
+  // The first slice can show a single line before the rest arrives.
+  await page.waitForFunction(() => document.querySelectorAll('.msg-chat').length > 100);
   const initialRows = await rows.count();
 
   await page.mouse.move(150, 400);
