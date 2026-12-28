@@ -22,6 +22,8 @@ const TAIL_POLL_MS = 5000;
 const TAIL_AHEAD_MS = 15_000;
 const TAIL_OVERLAP_MS = 10_000;
 const POLLS_REFRESH_MS = 30_000;
+// Extra messages added below while scrolled up before chat waits for the viewer to return.
+const PAUSED_EXTRA_MESSAGES = 500;
 const MIN_MAX_LINES = 20;
 const MAX_MAX_LINES = 500;
 const LINE_PRESETS = [50, 100, 180, 300, 500];
@@ -349,6 +351,7 @@ export function ChatReplay({
   const sortedMsgsRef = useRef<BufferedMessage[]>([]);
   const knownNicksRef = useRef<Map<string, string>>(new Map());
   const lastEndIdxRef = useRef(-1);
+  const firstVisibleMsgIdRef = useRef<number | null>(null);
 
   // Reset local buffer when switching VODs
   useEffect(() => {
@@ -924,7 +927,15 @@ export function ChatReplay({
     // Part 1 messages out of the raw window.
     const rawWindow = Math.min(all.length, effectiveMaxLines * 2 + 40);
     let slice: BufferedMessage[];
-    if (resolvedGapWindows.length > 0) {
+    // While scrolled up, keep the first line fixed. Trimming lines above the viewport shifts the text being read.
+    const pausedStartIdx = autoScroll ? -1 : all.findIndex((m) => m.id === firstVisibleMsgIdRef.current);
+    const paused = pausedStartIdx >= 0 && pausedStartIdx <= endIdx;
+    if (paused) {
+      slice = all
+        .slice(pausedStartIdx, endIdx + 1)
+        .filter((m) => !resolvedGapWindows.some((w) => m.timestamp > w.wallStartMs && m.timestamp < w.wallEndMs))
+        .slice(0, rawWindow + (isTvMode ? 0 : PAUSED_EXTRA_MESSAGES));
+    } else if (resolvedGapWindows.length > 0) {
       const picked: BufferedMessage[] = [];
       for (let idx = endIdx; idx >= 0 && picked.length < rawWindow; idx--) {
         const m = all[idx];
@@ -949,7 +960,7 @@ export function ChatReplay({
 
     return collapseChatItems(slice, {
       emotes: assets?.emotes,
-      maxLines: effectiveMaxLines,
+      maxLines: paused ? Infinity : effectiveMaxLines,
       hideNsfw,
       hideNsfl,
       ignoredUsersSet,
@@ -969,7 +980,13 @@ export function ChatReplay({
     ignoredKeywordsList,
     harshIgnore,
     resolvedGapWindows,
+    autoScroll,
+    isTvMode,
   ]);
+
+  useLayoutEffect(() => {
+    firstVisibleMsgIdRef.current = visibleItems[0]?.firstMsgId ?? null;
+  }, [visibleItems]);
 
   // Re-enable auto-scroll whenever the player jumps to a different timestamp (seekbar drag, chapter jump, etc.)
   useEffect(() => {

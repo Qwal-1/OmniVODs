@@ -1,0 +1,33 @@
+<!doctype html>
+<div id="chat" style="width:340px;height:700px;display:flex;flex-direction:column"></div>
+<script type="module">
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { MemoryRouter } from 'react-router-dom';
+  import { AuthProvider } from '../../src/context/AuthContext';
+  import { TvModeProvider } from '../../src/context/TvModeContext';
+  import { ChatReplay } from '../../src/components/chat/ChatReplay';
+  import '../../src/index.css';
+
+  const START_MS = 1790000000000;
+  const h = React.createElement;
+
+  function Harness() {
+    const [currentTimeSec, setCurrentTimeSec] = React.useState(1000);
+    window.setPlaybackTime = setCurrentTimeSec;
+    return h(ChatReplay, {
+      vodId: 'test',
+      vodDate: new Date(START_MS).toISOString(),
+      chatStartMs: START_MS,
+      startTimeSource: 'manual',
+      manualOffsetSec: 0,
+      currentTimeSec,
+      isPlaying: true,
+      onSaveSync: async () => {},
+    });
+  }
+
+  createRoot(document.getElementById('chat')).render(
+    h(MemoryRouter, null, h(AuthProvider, null, h(TvModeProvider, null, h(Harness))))
+  );
+</script>

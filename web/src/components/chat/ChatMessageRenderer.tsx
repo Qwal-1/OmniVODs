@@ -6,6 +6,7 @@ import { resolveUserFlairs, type DggAssetMaps } from './dggAssets';
 export interface RenderedChatItem {
   kind: 'msg' | 'combo';
   key: string;
+  firstMsgId: number;
   msg: ChatMessage;
   comboEmote?: string;
   comboCount?: number;
@@ -94,6 +95,7 @@ export function collapseChatItems(
         out[out.length - 1] = {
           kind: 'combo',
           key: `combo-${prev.msg.id}`,
+          firstMsgId: prev.msg.id,
           msg,
           comboEmote: trimmed,
           comboCount: 2,
@@ -101,7 +103,7 @@ export function collapseChatItems(
         continue;
       }
     }
-    out.push({ kind: 'msg', key: String(msg.id), msg });
+    out.push({ kind: 'msg', key: String(msg.id), firstMsgId: msg.id, msg });
   }
 
   return out.length > maxLines ? out.slice(out.length - maxLines) : out;
