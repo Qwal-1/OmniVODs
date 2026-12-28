@@ -1795,6 +1795,20 @@ func (s *PostgresStore) SaveChatMessages(ctx context.Context, windowKey string, 
 		}
 	}
 
+	// Upstream rounds times down to the second. When a save stops partway through a second, drop
+	// our copy of a message from the rest of it only if upstream has that same message.
+	if len(msgs) > 0 {
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM chat_messages own
+			USING chat_messages upstream
+			WHERE own.provider = 'dgg' AND own.timestamp_ms > $1 AND own.timestamp_ms < $2::bigint + 1000
+			AND upstream.provider <> 'dgg' AND upstream.timestamp_ms >= $2 AND upstream.timestamp_ms <= $1
+			AND upstream.nick = own.nick AND upstream.text = own.text
+		`, endMs, endMs/1000*1000); err != nil {
+			return err
+		}
+	}
+
 	if windowKey != "" {
 		_, err = tx.Exec(ctx, `
 			INSERT INTO chat_cache_windows (window_key, start_ms, end_ms, complete, message_count, fetched_at)

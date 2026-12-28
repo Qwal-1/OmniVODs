@@ -87,3 +87,56 @@ func TestSaveAndGetChatMessagesPostgres(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveChatMessagesPartwayThroughASecond(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	store, err := NewPostgresStore(ctx, dsn, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	const (
+		start = int64(910_000_000_000)
+		last  = start + 5000 // newest upstream message, rounded down to the second
+	)
+	cleanup := func() {
+		_, _ = store.pool.Exec(ctx, `DELETE FROM chat_messages WHERE timestamp_ms BETWEEN $1 AND $2`, start, start+60_000)
+	}
+	cleanup()
+	defer cleanup()
+
+	if err := store.InsertLiveChatMessages(ctx, []ChatMessage{
+		{TimestampMs: start + 1200, Nick: "a", Text: "old"},
+		{TimestampMs: last + 927, Nick: "a", Text: "both have this"},
+		{TimestampMs: last + 950, Nick: "b", Text: "both have this"},
+		{TimestampMs: last + 1300, Nick: "a", Text: "both have this"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveChatMessages(ctx, "", start, last, []ChatMessage{
+		{ID: -9_100_000_001, TimestampMs: start + 1000, Nick: "a", Text: "old", Provider: "polecat"},
+		{ID: -9_100_000_002, TimestampMs: last, Nick: "a", Text: "both have this", Provider: "polecat"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.GetChatMessages(ctx, start, start+60_000, 100, ChatCursor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The copy from the same second is gone. Another person's message and a later repeat stay.
+	want := []int64{start + 1000, last, last + 950, last + 1300}
+	if len(got) != len(want) {
+		t.Fatalf("got %d messages, want %d: %+v", len(got), len(want), got)
+	}
+	for i, m := range got {
+		if m.TimestampMs != want[i] {
+			t.Fatalf("message %d at %d, want %d", i, m.TimestampMs, want[i])
+		}
+	}
+}
