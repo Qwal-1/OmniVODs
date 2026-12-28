@@ -99,6 +99,9 @@ func (m *memStore) ListAllYouTubeVODs(ctx context.Context) ([]db.VOD, error) {
 func (m *memStore) DeleteUndatedYouTubeVODs(ctx context.Context) (int64, error) {
 	return 0, nil
 }
+func (m *memStore) ClearSheetChapters(ctx context.Context, vodID, sheetID, sheetGID string) error {
+	return nil
+}
 func (m *memStore) MergeVODInto(ctx context.Context, fromID, targetID string) error {
 	return nil
 }

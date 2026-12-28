@@ -490,8 +490,11 @@ func (s *Syncer) upsertSheetVODWithCache(ctx context.Context, item sheets.Parsed
 
 func (s *Syncer) upsertSheetVODWithOptions(ctx context.Context, item sheets.ParsedVOD, allKick []db.KickVOD, availCache map[string]bool, kickMirrorsKnown bool) (string, bool, error) {
 	matched := false
+	sheetStartMs := item.VOD.SheetStartMs
+	sheetEndSec := item.VOD.DurationSec // furthest logged timestamp, before Kick raises the estimate
 	var kickMatch *db.KickVOD
-	if parts := MatchKickVODParts(item.VOD, allKick); len(parts) > 0 {
+	kickParts := MatchKickVODParts(item.VOD, allKick)
+	if parts := kickParts; len(parts) > 0 {
 		match := parts[0]
 		kickMatch = &match
 		startMs := match.StartMs
@@ -507,6 +510,11 @@ func (s *Syncer) upsertSheetVODWithOptions(ctx context.Context, item sheets.Pars
 	canonical, err := s.findCanonicalOmniBased(ctx, item.VOD)
 	if err != nil {
 		return "", matched, fmt.Errorf("find canonical omnibased vod: %w", err)
+	}
+	if canonical != nil && item.Placeholder {
+		if _, linked := item.LinkedVideoIDs[canonical.ExternalID]; linked {
+			return "", false, nil // the upload is linked to its own block
+		}
 	}
 	if canonical != nil {
 		if canonical.ID != item.VOD.ID {
@@ -535,9 +543,31 @@ func (s *Syncer) upsertSheetVODWithOptions(ctx context.Context, item sheets.Pars
 		}
 		matched = true
 	} else if item.VOD.Source == "lwod_mirror" {
-		// Non-YouTube LWOD mirror link (e.g. Odysee) with no matching OmniBased YouTube upload:
-		// do not insert an unplayable mirror row into the library.
-		return "", false, nil
+		// The editors often log chapters during the stream and paste the video link later. Attach
+		// such a block to the original livestream when its start time identifies it.
+		live, err := s.findLiveForPlaceholder(ctx, item, sheetEndSec, kickParts)
+		if err != nil {
+			return "", false, fmt.Errorf("find livestream for lwod placeholder: %w", err)
+		}
+		if live == nil {
+			// Non-YouTube mirror (e.g. Odysee) or placeholder with no matching YouTube row:
+			// do not insert an unplayable mirror row into the library.
+			slog.Debug("skipping unmatched lwod block without youtube link", "id", item.VOD.ID, "date", item.VOD.Date, "chapters", len(item.Chapters))
+			return "", false, nil
+		}
+		slog.Info("attaching lwod placeholder chapters to livestream", "from_id", item.VOD.ID, "to", live.ID, "chapters", len(item.Chapters))
+		item.VOD.ID = live.ID
+		item.VOD.Source = live.Source
+		item.VOD.ExternalID = live.ExternalID
+		item.VOD.ThumbnailURL = live.ThumbnailURL
+		item.VOD.Title = live.Title
+		item.VOD.Date = live.Date
+		// Keep the row's own start time so later syncs compare against independent evidence.
+		item.VOD.SheetStartMs = nil
+		for i := range item.Chapters {
+			item.Chapters[i].VODID = live.ID
+		}
+		matched = true
 	} else if kickMatch != nil && kickMatch.Title != "" {
 		// For live / non-OmniBased streams, Kick is the most consistent and freshest title source.
 		item.VOD.Title = kickMatch.Title
@@ -568,7 +598,44 @@ func (s *Syncer) upsertSheetVODWithOptions(ctx context.Context, item sheets.Pars
 	if err := s.store.UpsertVODWithChapters(ctx, item.VOD, item.Chapters); err != nil {
 		return "", matched, err
 	}
+	if !item.Placeholder && sheetStartMs != nil {
+		if err := s.clearReplacedPlaceholder(ctx, item, *sheetStartMs); err != nil {
+			slog.Warn("clear replaced lwod chapters failed", "id", item.VOD.ID, "err", err)
+		}
+	}
 	return item.VOD.ID, matched, nil
+}
+
+// clearReplacedPlaceholder removes chapters that a block gave to another livestream while it had no
+// link. Once the block links a different video, a livestream that still points at the same tab and
+// start time, but is linked nowhere on it, no longer owns them.
+func (s *Syncer) clearReplacedPlaceholder(ctx context.Context, item sheets.ParsedVOD, startMs int64) error {
+	if item.VOD.SheetID == "" || item.AmbiguousStart || len(item.Chapters) == 0 {
+		return nil
+	}
+	for _, date := range placeholderDates(item.VOD.Date, startMs) {
+		list, err := s.store.FindYouTubeVODsByDate(ctx, date)
+		if err != nil {
+			return err
+		}
+		for i := range list {
+			c := &list[i]
+			if c.FromYouTubeRSS || c.ID == item.VOD.ID || c.SheetID != item.VOD.SheetID || c.SheetGID != item.VOD.SheetGID {
+				continue
+			}
+			if _, linked := item.LinkedVideoIDs[c.ExternalID]; linked || !startsNear(c, startMs) {
+				continue
+			}
+			if c.KickVODID != "" && c.KickVODID == item.VOD.KickVODID {
+				continue // same broadcast, so the chapters fit; the upload handover merges the rows
+			}
+			if err := s.store.ClearSheetChapters(ctx, c.ID, c.SheetID, c.SheetGID); err != nil {
+				return err
+			}
+			slog.Info("cleared lwod chapters now linked to another video", "id", c.ID, "linked_id", item.VOD.ID)
+		}
+	}
+	return nil
 }
 
 func (s *Syncer) isYouTubeAvailable(ctx context.Context, videoID string) (bool, error) {
@@ -745,6 +812,107 @@ func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) (*db.VOD,
 		}
 	}
 	return nil, nil
+}
+
+const (
+	// LWOD start times are logged to the minute and normally agree with the recording within 100s.
+	maxPlaceholderStartDiff = 3 * time.Minute
+	// Slack for chapter timestamps that run past a finished recording or the current time.
+	placeholderEndSlack = 2 * time.Minute
+)
+
+// findLiveForPlaceholder returns the original livestream row described by an LWOD block that has
+// chapters but no real video link yet. It attaches only on unambiguous evidence, because a missing
+// chapter list fixes itself once the link is pasted while a wrong one misleads viewers.
+func (s *Syncer) findLiveForPlaceholder(ctx context.Context, item sheets.ParsedVOD, sheetEndSec int, kickParts []db.KickVOD) (*db.VOD, error) {
+	if !item.Placeholder || item.AmbiguousStart || item.VOD.SheetStartMs == nil || len(item.Chapters) == 0 {
+		return nil, nil
+	}
+	startMs := *item.VOD.SheetStartMs
+	sheetEnd := time.Duration(sheetEndSec) * time.Second
+
+	// Chapters cannot describe a part of the stream that has not aired.
+	if sheetEnd > time.Since(time.UnixMilli(startMs))+maxPlaceholderStartDiff+placeholderEndSlack {
+		return nil, nil
+	}
+	// Chapters that outrun a finished recording belong to another one, e.g. the restart after a crash.
+	if n := len(kickParts); n > 0 && !kickParts[n-1].IsLive {
+		if total := kickPartsDuration(kickParts); total > 0 && sheetEnd > time.Duration(total)*time.Second+placeholderEndSlack {
+			return nil, nil
+		}
+	}
+
+	var found *db.VOD
+	for _, date := range placeholderDates(item.VOD.Date, startMs) {
+		list, err := s.store.FindYouTubeVODsByDate(ctx, date)
+		if err != nil {
+			return nil, err
+		}
+		for i := range list {
+			c := &list[i]
+			if c.FromYouTubeRSS {
+				continue // uploads are matched by findCanonicalOmniBased
+			}
+			if _, linked := item.LinkedVideoIDs[c.ExternalID]; linked {
+				continue
+			}
+			if c.SheetID != "" && (c.SheetID != item.VOD.SheetID || c.SheetGID != item.VOD.SheetGID) {
+				continue // its chapters come from a block on another tab
+			}
+			if !startsNear(c, startMs) || !kickLinkAgrees(c, kickParts) {
+				continue
+			}
+			if found != nil {
+				return nil, nil // two livestreams fit
+			}
+			found = c
+		}
+	}
+	return found, nil
+}
+
+// placeholderDates returns the dates a livestream row can have: the sheet uses the Miami date and
+// livestream rows the UTC date, which differ for late streams.
+func placeholderDates(sheetDate string, startMs int64) []string {
+	dates := []string{sheetDate}
+	if utcDate := time.UnixMilli(startMs).UTC().Format("2006-01-02"); utcDate != sheetDate {
+		dates = append(dates, utcDate)
+	}
+	return dates
+}
+
+// startsNear reports whether every start time known for the row agrees with startMs.
+func startsNear(v *db.VOD, startMs int64) bool {
+	known := false
+	for _, ms := range []*int64{v.SheetStartMs, v.KickStartMs} {
+		if ms == nil {
+			continue
+		}
+		known = true
+		if (time.Duration(*ms-startMs) * time.Millisecond).Abs() > maxPlaceholderStartDiff {
+			return false
+		}
+	}
+	return known
+}
+
+// kickLinkAgrees reports whether the row's Kick link and the block's Kick match are the same
+// recording. A missing link or match on either side is no contradiction.
+func kickLinkAgrees(v *db.VOD, kickParts []db.KickVOD) bool {
+	if v.KickVODID == "" || len(kickParts) == 0 {
+		return true
+	}
+	for _, part := range kickParts {
+		if part.UUID == v.KickVODID {
+			return true
+		}
+		for _, uuid := range v.KickVODIDs {
+			if part.UUID == uuid {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // handoverToOmniBased finds any superseded non-OmniBased (live stream) YouTube VODs

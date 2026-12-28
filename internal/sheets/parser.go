@@ -18,7 +18,18 @@ import (
 type ParsedVOD struct {
 	VOD      db.VOD
 	Chapters []db.Chapter
+
+	// Placeholder is set when the block's link is a stand-in such as https://youtu.be/TBD3.
+	Placeholder bool
+	// AmbiguousStart is set when another block on the same tab is a placeholder and starts within
+	// placeholderStartGap, so start time alone cannot tell the two streams apart.
+	AmbiguousStart bool
+	// LinkedVideoIDs holds every real YouTube ID that owns a block on the tabs read together.
+	// Those videos have their own chapters and must not receive a placeholder block's.
+	LinkedVideoIDs map[string]struct{}
 }
+
+const placeholderStartGap = 10 * time.Minute
 
 var (
 	startTimeRe = regexp.MustCompile(`(?i)(\d{1,2}):(\d{2})\s*h`)
@@ -77,7 +88,21 @@ func ParseCSV(r io.Reader) ([]ParsedVOD, error) {
 	var results []ParsedVOD
 	var current *ParsedVOD
 
+	linkedVideoIDs := make(map[string]struct{})
+	var placeholderStarts []int64
+
 	flush := func() {
+		if current != nil {
+			// Record blocks before empty templates are dropped, since a neighbour without chapters
+			// still makes a placeholder's start time ambiguous.
+			current.Placeholder = strings.HasPrefix(current.VOD.ID, "lwod:placeholder:")
+			if current.Placeholder && current.VOD.SheetStartMs != nil {
+				placeholderStarts = append(placeholderStarts, *current.VOD.SheetStartMs)
+			}
+			if current.VOD.Source == "youtube" && current.VOD.ExternalID != "" {
+				linkedVideoIDs[current.VOD.ExternalID] = struct{}{}
+			}
+		}
 		if current != nil && current.VOD.ExternalID != "" {
 			if current.VOD.Source == "lwod_mirror" && len(current.Chapters) == 0 {
 				current = nil
@@ -301,7 +326,38 @@ func ParseCSV(r io.Reader) ([]ParsedVOD, error) {
 	}
 
 	flush()
+	for i := range results {
+		item := &results[i]
+		item.LinkedVideoIDs = linkedVideoIDs
+		if item.VOD.SheetStartMs == nil {
+			continue
+		}
+		near := 0
+		if item.Placeholder {
+			near = -1 // do not count the block itself
+		}
+		for _, startMs := range placeholderStarts {
+			gap := time.Duration(startMs-*item.VOD.SheetStartMs) * time.Millisecond
+			if gap.Abs() <= placeholderStartGap {
+				near++
+			}
+		}
+		item.AmbiguousStart = near > 0
+	}
 	return results, nil
+}
+
+// shareLinkedVideoIDs lets blocks from several tabs see the videos linked on all of them.
+func shareLinkedVideoIDs(items []ParsedVOD) {
+	all := make(map[string]struct{})
+	for _, item := range items {
+		for id := range item.LinkedVideoIDs {
+			all[id] = struct{}{}
+		}
+	}
+	for i := range items {
+		items[i].LinkedVideoIDs = all
+	}
 }
 
 func ExtractYouTubeID(raw string) string {

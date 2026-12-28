@@ -64,6 +64,16 @@ For a recent RSS upload, sync checks for a stored player runtime, tries the watc
 
 On success, sync redirects chapter IDs and sheet metadata to the upload. It prefers a real canonical title, then a matched Kick title where applicable. A superseded original YouTube row can be merged. A sheet pointing to a non-YouTube mirror or a placeholder YouTube URL (such as `https://youtu.be/TBD3` with logged chapters before the real video ID is pasted) is parsed as `lwod_mirror` when it has at least one chapter and can contribute chapters to a canonical upload; empty placeholder templates and unmatched mirrors are skipped. An unmatched original YouTube entry can still stand alone.
 
+**When a placeholder block has no canonical upload yet**, sync tries the original livestream row, so chapters logged during a stream show up before the editors paste its link. This applies only to placeholder YouTube links, not to other mirrors. All of these must hold, otherwise the block is skipped and tried again on the next sync:
+
+* The block has a start time. Every start time known for the row (YouTube or Kick) is within 3 minutes of it, and at least one is known. LWOD start times normally agree with Kick within 100 seconds.
+* The row's Kick link and the block's Kick match do not name different recordings.
+* The row's video has no block of its own. Sync checks every tab it reads together and the tab the row's current chapters came from. The same rule stops a placeholder block from attaching to an OmniBased upload linked on those tabs.
+* No other placeholder block on the tab starts within 10 minutes, and exactly one livestream row fits.
+* The last logged timestamp is not in the future and does not run more than 2 minutes past a finished Kick match.
+
+Titles are not compared, because YouTube and Kick titles often differ for the same stream. The search covers the sheet's Miami date and the UTC date. The row keeps its title, date and start time. Pasting the real link later replaces the chapters through the normal path. If that link names a different video, the livestream that held the chapters loses them, unless both share a Kick recording and are therefore the same broadcast.
+
 **When an upload arrives**, handover searches noncanonical YouTube candidates by Kick UUID and by date, deduplicating candidate IDs. It rechecks each candidate's Kick match against the available Kick list. Equal nonempty Kick UUIDs qualify for a merge. If either UUID is missing, the fallback requires equal nonempty dates, two nonplaceholder titles and title similarity ≥ 0.75. This fallback has no runtime threshold. Two known, conflicting UUIDs block it. Two canonical uploads are excluded from this handover; backfill cleanup has separate rules below.
 
 **When someone opens a recording without chapters**, on-demand lookup locks that VOD, rechecks for chapters already imported, then searches the relevant LWOD week. It uses the same matching path. An opened standalone Kick row can receive chapters when the sheet independently matches its exact UUID. A confirmed miss can be cached. An incomplete fetch, failed Kick lookup or failed write keeps the miss inconclusive. [Sheet import, canonical selection and handover](../internal/sync/syncer.go)

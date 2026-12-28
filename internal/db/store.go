@@ -40,6 +40,7 @@ type Store interface {
 	DeleteUndatedYouTubeVODs(ctx context.Context) (int64, error)
 	MergeVODInto(ctx context.Context, fromID string, targetID string) error
 	DeleteVOD(ctx context.Context, id string) error
+	ClearSheetChapters(ctx context.Context, vodID, sheetID, sheetGID string) error
 
 	ListVODs(ctx context.Context, params ListVODsParams) ([]VODListItem, int, error)
 	GetVODDetail(ctx context.Context, id string, userID string) (*VODDetail, error)
@@ -532,6 +533,30 @@ func mergeVODViewsTx(ctx context.Context, tx pgx.Tx, fromID string, targetID str
 		return fmt.Errorf("clear merged vod stats %s: %w", fromID, err)
 	}
 	return nil
+}
+
+// ClearSheetChapters removes a livestream row's chapters and sheet reference, but only while the row
+// still points at the given tab. Canonical uploads are never touched.
+func (s *PostgresStore) ClearSheetChapters(ctx context.Context, vodID, sheetID, sheetGID string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `
+		UPDATE vods SET sheet_id = '', sheet_gid = '', sheet_row = 0, updated_at = NOW()
+		WHERE id = $1 AND sheet_id = $2 AND sheet_gid = $3 AND NOT from_youtube_rss
+	`, vodID, sheetID, sheetGID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM chapters WHERE vod_id = $1`, vodID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *PostgresStore) DeleteVOD(ctx context.Context, id string) error {

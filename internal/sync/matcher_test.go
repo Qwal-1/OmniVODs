@@ -309,6 +309,14 @@ func (m *syncMemStore) MergeVODInto(ctx context.Context, fromID, targetID string
 	delete(m.chapters, fromID)
 	return nil
 }
+func (m *syncMemStore) ClearSheetChapters(ctx context.Context, vodID, sheetID, sheetGID string) error {
+	if v := m.vods[vodID]; v.SheetID == sheetID && v.SheetGID == sheetGID && !v.FromYouTubeRSS {
+		v.SheetID, v.SheetGID, v.SheetRow = "", "", 0
+		m.vods[vodID] = v
+		delete(m.chapters, vodID)
+	}
+	return nil
+}
 func (m *syncMemStore) DeleteVOD(ctx context.Context, id string) error {
 	delete(m.vods, id)
 	delete(m.chapters, id)

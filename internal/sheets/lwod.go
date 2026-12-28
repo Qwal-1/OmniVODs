@@ -267,6 +267,7 @@ func (r *LWODResolver) FindWeekVODsForDates(ctx context.Context, isoDates []stri
 		}
 		parsedAll = append(parsedAll, parsed...)
 	}
+	shareLinkedVideoIDs(parsedAll)
 	if len(parsedAll) == 0 && firstErr != nil {
 		return nil, firstErr
 	}
@@ -307,6 +308,7 @@ func (r *LWODResolver) FindWeekVODsForDate(ctx context.Context, cacheKey string,
 		}
 		parsedAll = append(parsedAll, parsed...)
 	}
+	shareLinkedVideoIDs(parsedAll)
 
 	// Preserve successfully fetched rows alongside any partial-fetch error so callers can
 	// import what succeeded without negative-caching an inconclusive miss.
