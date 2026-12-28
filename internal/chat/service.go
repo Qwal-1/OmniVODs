@@ -33,6 +33,9 @@ type Service struct {
 	completedBuckets map[string]time.Time
 	recentMu         sync.Mutex
 	recentFetched    map[string]time.Time
+	// The last bucket that was fetched while still filling up, and its newest upstream message.
+	healedBucket int64
+	healedUntil  int64
 }
 
 func NewService(store db.Store, provider Provider) *Service {
@@ -141,6 +144,13 @@ func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) er
 	}
 
 	isRecent := bEnd > time.Now().UTC().Add(-2*time.Minute).UnixMilli()
+	// After a restart or reconnect the live archive misses the start of the hour. Once upstream
+	// has filled that in, the archive has everything newer and upstream isn't needed again.
+	if isRecent && s.liveCoverage != nil {
+		if until := s.recentlyHealedUntil(bStart); until > 0 && s.liveCoverage(until, bEnd) {
+			return nil
+		}
+	}
 	if isRecent && s.wasRecentlyFetched(key) {
 		return nil
 	}
@@ -190,8 +200,20 @@ func (s *Service) ensureBucketCached(ctx context.Context, bStart, bEnd int64) er
 		// search return them immediately, but pass an empty windowKey so the bucket stays
 		// eligible for refresh once more messages arrive (throttled by liveBucketRefreshWindow).
 		if isRecentNow {
-			if err := s.store.SaveChatMessages(fetchCtx, "", bStart, bEnd, msgs); err != nil {
+			// Upstream trails the live archive. Saving replaces archived messages in the range, so
+			// stop at the newest upstream message to keep the ones only the archive has so far.
+			saveEnd := bEnd
+			if len(msgs) > 0 {
+				saveEnd = bStart
+				for _, m := range msgs {
+					saveEnd = max(saveEnd, m.TimestampMs)
+				}
+			}
+			if err := s.store.SaveChatMessages(fetchCtx, "", bStart, saveEnd, msgs); err != nil {
 				return nil, err
+			}
+			if len(msgs) > 0 {
+				s.markHealed(bStart, saveEnd)
 			}
 			s.markRecentlyFetched(key)
 			return nil, nil
@@ -259,6 +281,21 @@ func (s *Service) markRecentlyFetched(key string) {
 			}
 		}
 	}
+}
+
+func (s *Service) markHealed(bStart, untilMs int64) {
+	s.recentMu.Lock()
+	defer s.recentMu.Unlock()
+	s.healedBucket, s.healedUntil = bStart, untilMs
+}
+
+func (s *Service) recentlyHealedUntil(bStart int64) int64 {
+	s.recentMu.Lock()
+	defer s.recentMu.Unlock()
+	if s.healedBucket != bStart {
+		return 0
+	}
+	return s.healedUntil
 }
 
 func (s *Service) clearRecentlyFetched(key string) {

@@ -21,6 +21,9 @@ const CHUNK_MS = 5 * 60 * 1000; // Fetch 5-minute slices
 const TAIL_POLL_MS = 5000;
 const TAIL_AHEAD_MS = 15_000;
 const TAIL_OVERLAP_MS = 10_000;
+// Messages the server missed arrive up to a minute or so late, so look further back now and then.
+const TAIL_BACKFILL_MS = 2 * 60_000;
+const TAIL_BACKFILL_EVERY_MS = 30_000;
 const POLLS_REFRESH_MS = 30_000;
 // Extra messages added below while scrolled up before chat waits for the viewer to return.
 const PAUSED_EXTRA_MESSAGES = 500;
@@ -347,6 +350,7 @@ export function ChatReplay({
   const failedUntilRef = useRef<Map<number, number>>(new Map());
   // Slices whose end was still in the future, with the newest message loaded so far.
   const openChunksRef = useRef<Map<number, number>>(new Map());
+  const backfilledAtRef = useRef<Map<number, number>>(new Map());
   const msgMapRef = useRef<Map<number, ChatMessage>>(new Map());
   const sortedMsgsRef = useRef<BufferedMessage[]>([]);
   const knownNicksRef = useRef<Map<string, string>>(new Map());
@@ -360,6 +364,7 @@ export function ChatReplay({
     setLoading(false);
     failedUntilRef.current.clear();
     openChunksRef.current.clear();
+    backfilledAtRef.current.clear();
     msgMapRef.current.clear();
     sortedMsgsRef.current = [];
     knownNicksRef.current = new Map();
@@ -502,9 +507,12 @@ export function ChatReplay({
     inflight.add(chunkStartMs);
     const newestLoaded = openChunksRef.current.get(chunkStartMs);
     const isRefresh = newestLoaded !== undefined;
+    const startedAt = Date.now();
+    const backfill = startedAt - (backfilledAtRef.current.get(chunkStartMs) ?? 0) >= TAIL_BACKFILL_EVERY_MS;
+    const overlapMs = backfill ? TAIL_BACKFILL_MS : TAIL_OVERLAP_MS;
     // Aligned so viewers at the same point share a cached response.
     const fromMs = isRefresh
-      ? Math.max(chunkStartMs, Math.floor((newestLoaded - TAIL_OVERLAP_MS) / 10_000) * 10_000)
+      ? Math.max(chunkStartMs, Math.floor((newestLoaded - overlapMs) / 10_000) * 10_000)
       : chunkStartMs;
     if (!isRefresh) {
       setLoading(true);
@@ -539,11 +547,14 @@ export function ChatReplay({
           }
         }
       }
-      if (!complete) {
+      if (backfill) backfilledAtRef.current.set(chunkStartMs, startedAt);
+      // Only a request that looked back far enough can close a slice.
+      if (!complete || (isRefresh && !backfill)) {
         const newest = newlyAdded.reduce((ts, m) => Math.max(ts, m.timestamp), newestLoaded ?? chunkStartMs);
         openChunksRef.current.set(chunkStartMs, newest);
       } else {
         openChunksRef.current.delete(chunkStartMs);
+        backfilledAtRef.current.delete(chunkStartMs);
         loadedChunksRef.current.add(chunkStartMs);
       }
       if (isRefresh && newlyAdded.length === 0 && !replaced) return;

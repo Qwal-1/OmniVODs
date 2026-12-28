@@ -175,6 +175,7 @@ func (h *liveChatHub) runUpstream(stopCh chan struct{}) {
 		default:
 		}
 
+		startedAt := time.Now()
 		connected, err := h.streamOnce(stopCh)
 		if connected {
 			backoff = time.Second
@@ -185,7 +186,12 @@ func (h *liveChatHub) runUpstream(stopCh chan struct{}) {
 		default:
 		}
 		if err != nil {
-			slog.Debug("dgg live chat upstream disconnected", "err", err)
+			// A dropped connection leaves a gap in the archive, so make it visible.
+			if connected {
+				slog.Warn("dgg live chat disconnected", "after", time.Since(startedAt).Round(time.Second), "err", err)
+			} else {
+				slog.Debug("dgg live chat connection failed", "err", err)
+			}
 		}
 		select {
 		case <-stopCh:

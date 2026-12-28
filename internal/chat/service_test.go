@@ -18,6 +18,7 @@ type stubChatStore struct {
 	saveCalls       atomic.Int32
 	cachedWindows   map[string]bool
 	savedMsgs       []db.ChatMessage
+	lastSaveEnd     int64
 }
 
 func (s *stubChatStore) HasCachedChatWindow(_ context.Context, windowKey string) (bool, error) {
@@ -27,10 +28,11 @@ func (s *stubChatStore) HasCachedChatWindow(_ context.Context, windowKey string)
 	return s.cachedWindows[windowKey], nil
 }
 
-func (s *stubChatStore) SaveChatMessages(_ context.Context, windowKey string, _, _ int64, msgs []db.ChatMessage) error {
+func (s *stubChatStore) SaveChatMessages(_ context.Context, windowKey string, _, endMs int64, msgs []db.ChatMessage) error {
 	s.saveCalls.Add(1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.lastSaveEnd = endMs
 	if windowKey != "" {
 		s.cachedWindows[windowKey] = true
 	}
@@ -180,5 +182,43 @@ func TestServiceSkipsPolecatWhenSelfArchivedOrLiveCovered(t *testing.T) {
 	}
 	if got := prov2.fetchCalls.Load(); got != 0 {
 		t.Fatalf("expected 0 Polecat calls when live-covered, got %d", got)
+	}
+}
+
+func TestServiceKeepsLiveMessagesUpstreamDoesNotHaveYet(t *testing.T) {
+	bStart := time.Now().UTC().Truncate(time.Hour).UnixMilli()
+	bEnd := bStart + cacheBucketMs - 1
+	st := &stubChatStore{cachedWindows: map[string]bool{}}
+	prov := &stubChatProvider{}
+	svc := NewService(st, prov)
+	// The archive reconnected during this hour, so it only covers what came after that.
+	connectedSince := bStart + 5000
+	svc.SetLiveCoverage(func(start, _ int64) bool { return connectedSince <= start })
+
+	read := func() {
+		t.Helper()
+		if _, err := svc.GetMessages(context.Background(), bStart, bEnd, 500, db.ChatCursor{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read()
+	// The stub's newest upstream message is one second into the hour.
+	if st.lastSaveEnd != bStart+1000 {
+		t.Fatalf("save replaced messages up to %d, want %d", st.lastSaveEnd, bStart+1000)
+	}
+
+	// Upstream has not reached the reconnect yet, so it is asked again.
+	svc.clearRecentlyFetched(fmt.Sprintf("stub:1h:%d", bStart))
+	read()
+	if got := prov.fetchCalls.Load(); got != 2 {
+		t.Fatalf("fetched upstream %d times, want 2", got)
+	}
+
+	// Once it has, the live archive covers the rest of the hour.
+	connectedSince = bStart + 500
+	svc.clearRecentlyFetched(fmt.Sprintf("stub:1h:%d", bStart))
+	read()
+	if got := prov.fetchCalls.Load(); got != 2 {
+		t.Fatalf("fetched upstream %d times after it caught up, want 2", got)
 	}
 }

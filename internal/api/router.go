@@ -1234,8 +1234,9 @@ func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {
 		last := msgs[limit-1]
 		next = strconv.FormatInt(last.TimestampMs, 10) + ":" + strconv.FormatInt(last.ID, 10)
 	}
-	// Messages for this window can still arrive, so a live viewer has to ask again.
-	complete := endMs < time.Now().Add(-10*time.Second).UnixMilli()
+	// Messages for this window can still arrive, so a live viewer has to ask again. After a lost
+	// connection they come from the public logs, which trail by about a minute.
+	complete := endMs < time.Now().Add(-90*time.Second).UnixMilli()
 	if !complete {
 		w.Header().Set("Cache-Control", "public, max-age=3")
 	} else if endMs < time.Now().Add(-2*time.Minute).UnixMilli() {
