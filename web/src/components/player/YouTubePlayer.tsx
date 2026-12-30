@@ -347,7 +347,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const hover = useTimelineHover();
   const { hoverPct } = hover;
   const {
-    pointerHandlers, lastPointerTypeRef, showControls, showTouchOverlay,
+    pointerHandlers, controlsRef, lastPointerTypeRef, showControls, showTouchOverlay,
     hideControls, touchOverlayVisible, showOverlayBar,
   } = usePlayerControls(playing, openMenu !== null || hoverPct !== null);
 
@@ -1280,6 +1280,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       {/* Custom Controls Overlay (sits below video on mobile portrait; omitted on TV) */}
       {!isTvMode && (
       <div
+        ref={controlsRef}
         onClick={(e) => {
           e.stopPropagation();
           if (e.detail > 0) focusYouTubeIframe();

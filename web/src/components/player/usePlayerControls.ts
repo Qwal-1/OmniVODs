@@ -7,6 +7,8 @@ export function usePlayerControls(playing: boolean, interacting: boolean) {
   const [mode, setMode] = useState<'desktop' | 'touch' | null>('desktop');
   const timer = useRef<number | null>(null);
   const lastPointerTypeRef = useRef('mouse');
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const overControlsRef = useRef(false);
 
   const cancelTimer = useCallback(() => {
     if (timer.current !== null) window.clearTimeout(timer.current);
@@ -21,7 +23,8 @@ export function usePlayerControls(playing: boolean, interacting: boolean) {
   const show = useCallback((next: 'desktop' | 'touch') => {
     cancelTimer();
     setMode(next);
-    if (playing) {
+    // A mouse resting on the controls keeps them up.
+    if (playing && (next === 'touch' || !overControlsRef.current)) {
       timer.current = window.setTimeout(hideControls, next === 'touch' ? TOUCH_IDLE_MS : MOUSE_IDLE_MS);
     }
   }, [cancelTimer, hideControls, playing]);
@@ -39,15 +42,23 @@ export function usePlayerControls(playing: boolean, interacting: boolean) {
       lastPointerTypeRef.current = event.pointerType;
     },
     onPointerMove: event => {
-      if (event.pointerType !== 'touch') showControls();
+      if (event.pointerType === 'touch') return;
+      // Hidden controls let the pointer through, so the event target can't tell whether it is over them.
+      const box = controlsRef.current?.getBoundingClientRect();
+      overControlsRef.current = !!box
+        && event.clientX >= box.left && event.clientX <= box.right
+        && event.clientY >= box.top && event.clientY <= box.bottom;
+      showControls();
     },
     onPointerLeave: event => {
-      if (event.pointerType !== 'touch') hideControls();
+      if (event.pointerType === 'touch') return;
+      overControlsRef.current = false;
+      hideControls();
     },
   };
 
   return {
-    pointerHandlers, lastPointerTypeRef, showControls, showTouchOverlay, hideControls,
+    pointerHandlers, controlsRef, lastPointerTypeRef, showControls, showTouchOverlay, hideControls,
     touchOverlayVisible: mode === 'touch',
     showOverlayBar: !playing || interacting || mode !== null,
   };

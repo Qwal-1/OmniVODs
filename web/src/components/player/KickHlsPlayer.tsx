@@ -233,7 +233,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   }, [playbackUrl]);
 
   const {
-    pointerHandlers, lastPointerTypeRef, showControls, showTouchOverlay,
+    pointerHandlers, controlsRef, lastPointerTypeRef, showControls, showTouchOverlay,
     hideControls, touchOverlayVisible, showOverlayBar,
   } = usePlayerControls(playing, openMenu !== null || hoverPct !== null);
 
@@ -1285,6 +1285,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       {/* YouTube-like overlay control bar (omitted completely on Android TV where TvWatchOverlay owns controls) */}
       {!isTvMode && (
       <div
+        ref={controlsRef}
         data-tv-hide
         onClick={(e) => e.stopPropagation()}
         className={`activity-overlay absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
