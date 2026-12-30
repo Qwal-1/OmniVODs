@@ -911,7 +911,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     <div
       ref={containerRef}
       {...pointerHandlers}
-      className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black select-none"
+      className={`relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black select-none ${showOverlayBar ? '' : 'player-cursor-hidden'}`}
       onClick={() => {
         if (openMenu) setOpenMenu(null);
       }}

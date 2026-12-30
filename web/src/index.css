@@ -170,3 +170,9 @@ header[data-theater]:is(:hover, :focus-within) {
     transition: none;
   }
 }
+
+/* The mouse pointer hides together with the player controls. */
+.player-cursor-hidden,
+.player-cursor-hidden * {
+  cursor: none !important;
+}

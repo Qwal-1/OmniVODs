@@ -24,10 +24,14 @@ for (const player of ['youtube', 'kick']) {
     const box = await bar.boundingBox();
     const onBar = [box.x + box.width / 2, box.y + box.height - 20];
 
-    // Resting on the video still hides them.
+    const cursor = () => page.evaluate(() => getComputedStyle(document.elementFromPoint(400, 100)).cursor);
+
+    // Resting on the video still hides them, along with the mouse pointer.
     await page.mouse.move(400, 100);
     assert.equal(await isHidden(), false);
+    assert.equal(await cursor(), 'pointer');
     await hidden.waitFor({ state: 'attached' });
+    assert.equal(await cursor(), 'none');
 
     // One move is enough, even though the controls were hidden when it happened.
     await page.mouse.move(...onBar);
@@ -38,6 +42,7 @@ for (const player of ['youtube', 'kick']) {
     await page.mouse.move(400, 100);
     await page.waitForTimeout(500);
     assert.equal(await isHidden(), false);
+    assert.equal(await cursor(), 'pointer', 'the mouse pointer must come back with the controls');
     await hidden.waitFor({ state: 'attached' });
 
     // Leaving the player hides them at once.

@@ -1000,7 +1000,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       onClick={() => {
         if (openMenu) setOpenMenu(null);
       }}
-      className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black select-none overflow-hidden max-lg:portrait:overflow-visible"
+      className={`relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black select-none overflow-hidden max-lg:portrait:overflow-visible ${showOverlayBar ? '' : 'player-cursor-hidden'}`}
     >
       <div className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black overflow-hidden">
         <div
