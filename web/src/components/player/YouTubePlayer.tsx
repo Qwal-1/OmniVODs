@@ -99,6 +99,7 @@ const SEEK_STEP_SEC = 10;
 const YT_LIVE_HOLD_SEC = 10;
 const YT_LIVE_SETTLE_MS = 4000;
 const RESUME_SEEK_TIMEOUT_MS = 10_000;
+const SKIP_SETTLE_TIMEOUT_MS = 2000;
 const LS_YT_BG_TIP_DISMISSED = 'omnivods:yt-bg-tip-dismissed';
 
 function isYtBgTipDismissed(): boolean {
@@ -307,6 +308,18 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const liveActionsRef = useRef<{ goLive: () => void; cycleCatchUp: () => void } | null>(null);
   // Embeds open live streams at the live point even with a start time, so resuming needs a seek.
   const resumeSeekRef = useRef<{ sec: number; until: number; retryAt: number } | null>(null);
+  // The embed keeps reporting the old time for a moment after a seek. Until it catches up,
+  // further skips count from this target.
+  const skipTargetRef = useRef<{ sec: number; until: number } | null>(null);
+  const waitingForSkip = useCallback((cur: number) => {
+    const target = skipTargetRef.current;
+    if (!target) return false;
+    if (Math.abs(cur - target.sec) < 2 || Date.now() > target.until) {
+      skipTargetRef.current = null;
+      return false;
+    }
+    return true;
+  }, []);
   const liveHoldRef = useRef(YT_LIVE_HOLD_SEC);
   const measureLiveAtRef = useRef(0);
   const liveEndRef = useRef(new YouTubeLiveEnd());
@@ -388,6 +401,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   useImperativeHandle(ref, () => ({
     seekTo(seconds: number) {
       resumeSeekRef.current = null;
+      skipTargetRef.current = null;
       measureLiveAtRef.current = 0;
       playerRef.current?.seekTo(seconds, true);
       setCurrentTime(seconds);
@@ -443,6 +457,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       : initialTimeSec;
     lastValidTimeRef.current = startSec;
     resumeSeekRef.current = null;
+    skipTargetRef.current = null;
     measureLiveAtRef.current = 0;
     liveEndRef.current.reset();
     liveHoldRef.current = YT_LIVE_HOLD_SEC;
@@ -556,7 +571,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             }
             const cur = e.target.getCurrentTime?.() ?? 0;
             // Avoid clobbering tracked progress with 0 if YouTube resets time right before an error
-            if (!waitingForResume(cur) && !(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
+            if (!waitingForResume(cur) && !waitingForSkip(cur) && !(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
               lastValidTimeRef.current = cur;
               setCurrentTime(cur);
               timeCbRef.current(cur, isPlaying);
@@ -618,7 +633,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         const state = playerRef.current.getPlayerState?.();
         const isPlaying = state === 1;
         if (typeof cur === 'number' && !Number.isNaN(cur)) {
-          if (!waitingForResume(cur) && !(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
+          if (!waitingForResume(cur) && !waitingForSkip(cur) && !(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
             lastValidTimeRef.current = cur;
             if (!draggingRef.current && !isTv) {
               setCurrentTime(cur);
@@ -819,14 +834,16 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       onIntentionalSkip?.();
       resumeSeekRef.current = null;
       measureLiveAtRef.current = 0;
-      const cur = p.getCurrentTime?.() ?? lastValidTimeRef.current;
+      const reported = p.getCurrentTime?.() ?? lastValidTimeRef.current;
+      const cur = waitingForSkip(reported) && skipTargetRef.current ? skipTargetRef.current.sec : reported;
       const next = Math.min(duration > 0 ? duration : Infinity, Math.max(0, cur + deltaSec));
       p.seekTo(next, true);
+      skipTargetRef.current = { sec: next, until: Date.now() + SKIP_SETTLE_TIMEOUT_MS };
       lastValidTimeRef.current = next;
       setCurrentTime(next);
       timeCbRef.current(next, p.getPlayerState?.() === 1);
     },
-    [duration, onIntentionalSkip]
+    [duration, onIntentionalSkip, waitingForSkip]
   );
 
   const { pendingSkipSec, queueSkip } = usePendingSkip(seekBy);
@@ -892,6 +909,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       const pct = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
       const sec = pct * duration;
       resumeSeekRef.current = null;
+      skipTargetRef.current = null;
       measureLiveAtRef.current = 0;
       setCurrentTime(sec);
       p.seekTo(sec, commit);
@@ -957,6 +975,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     if (edge <= 0) return;
     if (catchUpRateRef.current > 0) applyCatchUp(1);
     resumeSeekRef.current = null;
+    skipTargetRef.current = null;
     // YouTube settles at its own safe distance when asked for the newest second or anything later.
     p.seekTo(Math.max(0, edge - 2), true);
     measureLiveAtRef.current = Date.now() + YT_LIVE_SETTLE_MS;

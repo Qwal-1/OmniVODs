@@ -7,8 +7,9 @@ export function formatSkipDelta(sec: number): string {
 }
 
 /**
- * Accumulates rapid ±10s skip presses (e.g. 9 taps -> +90s) and commits a single
- * seek once the user stops pressing for SKIP_COMMIT_DEBOUNCE_MS.
+ * On desktop every ±10s press seeks at once. On touch devices rapid presses add up
+ * (e.g. 9 taps -> +90s) and commit a single seek once the user stops pressing for
+ * SKIP_COMMIT_DEBOUNCE_MS.
  */
 export function usePendingSkip(onCommit: (deltaSec: number) => void) {
   const [pendingSkipSec, setPendingSkipSec] = useState(0);
@@ -27,6 +28,10 @@ export function usePendingSkip(onCommit: (deltaSec: number) => void) {
   }, []);
 
   const queueSkip = useCallback((deltaSec: number) => {
+    if (!window.matchMedia?.('(pointer: coarse)').matches) {
+      commitRef.current(deltaSec);
+      return;
+    }
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
