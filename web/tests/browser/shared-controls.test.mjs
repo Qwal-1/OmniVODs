@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+
+async function openPlayer(t, player, query = '', options = { viewport: { width: 1280, height: 800 } }) {
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
+  t.after(() => server.close());
+  await server.listen();
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage(options);
+  page.setDefaultTimeout(8000);
+  // Never answered, so only the stand-in decides what the Kick player sees.
+  await page.route('**/kick-test/**', () => {});
+  await page.goto(`${server.resolvedUrls.local[0]}tests/browser/shared-controls.html?player=${player}${query}`);
+  await page.waitForSelector('body[data-ready="true"]');
+  return page;
+}
+
+const media = page => page.evaluate(() => window.media);
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 20, `${actual} is not near ${expected}`);
+
+// Both players must behave the same, so every check runs on both.
+for (const player of ['youtube', 'kick']) {
+  test(`${player}: the seek bar previews, jumps and drags`, async t => {
+    const page = await openPlayer(t, player);
+    const box = await page.locator('[class~="group/bar"]').boundingBox();
+    const at = part => [box.x + box.width * part, box.y + box.height / 2];
+
+    await page.mouse.move(...at(0.5));
+    await page.getByText('Main topic').waitFor();
+    assert.deepEqual((await media(page)).seeks, [], 'hovering must not seek');
+
+    await page.mouse.down();
+    near((await media(page)).time, 3600);
+    await page.mouse.move(...at(0.75));
+    near((await media(page)).time, 5400);
+    // The drag goes on outside the bar and stops at the end of the video.
+    await page.mouse.move(box.x + box.width + 100, box.y - 200);
+    assert.equal((await media(page)).time, 7200);
+    await page.mouse.move(...at(0.25));
+    await page.mouse.up();
+    const { time, reported, seeks } = await media(page);
+    near(time, 1800);
+    assert.ok(reported.includes(time), 'the new position must be reported');
+    await page.mouse.move(...at(0.9));
+    assert.equal((await media(page)).seeks.length, seeks.length, 'releasing must end the drag');
+  });
+
+  test(`${player}: the speed menu changes and saves the speed`, async t => {
+    const page = await openPlayer(t, player);
+    await page.getByTitle('Playback speed').click();
+    await page.getByRole('button', { name: '1.5x', exact: true }).click();
+    assert.equal((await media(page)).rate, 1.5);
+    await page.getByLabel('Playback speed 1.5x').waitFor();
+    assert.equal(await page.getByRole('button', { name: '1x (Normal)' }).count(), 0, 'the menu must close');
+    assert.equal(await page.evaluate(() => localStorage.getItem('omnivods:playback-rate')), '1.5');
+  });
+
+  test(`${player}: keyboard shortcuts work outside text fields`, async t => {
+    const page = await openPlayer(t, player);
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('l');
+    await page.keyboard.press('j');
+    await page.keyboard.press('ArrowLeft');
+    assert.deepEqual((await media(page)).seeks, [605, 615, 605, 600]);
+    await page.keyboard.press('k');
+    assert.equal((await media(page)).paused, true);
+    await page.keyboard.press(' ');
+    assert.equal((await media(page)).paused, false);
+    await page.keyboard.press('m');
+    assert.equal((await media(page)).muted, true);
+    await page.keyboard.press('Control+m');
+    assert.equal((await media(page)).muted, true, 'browser shortcuts must be left alone');
+
+    await page.evaluate(() => document.body.append(document.createElement('textarea')));
+    await page.locator('textarea').focus();
+    await page.keyboard.press('m');
+    assert.equal((await media(page)).muted, true, 'typing must not control the player');
+  });
+
+  test(`${player}: volume slider and mute button agree`, async t => {
+    const page = await openPlayer(t, player);
+    const slider = page.locator('input[type="range"]').last();
+    await slider.focus();
+    await slider.press('Home');
+    assert.equal((await media(page)).muted, true);
+    await slider.press('End');
+    const { muted, volume } = await media(page);
+    assert.deepEqual([muted, volume], [false, 1]);
+    await page.getByTitle('Mute (M)').click();
+    assert.equal((await media(page)).muted, true);
+    assert.equal(await slider.inputValue(), '0');
+  });
+
+  test(`${player}: live streams can catch up and jump to live`, async t => {
+    const page = await openPlayer(t, player, '&live');
+    await page.getByTitle('Jump to live').waitFor();
+    await page.getByRole('button', { name: 'Catch up' }).click();
+    assert.equal((await media(page)).rate, 1.5);
+    await page.getByTitle('Catching up at 1.5x until live. Click for 2x').click();
+    assert.equal((await media(page)).rate, 2);
+    assert.equal(await page.evaluate(() => localStorage.getItem('omnivods:playback-rate')), null);
+
+    await page.getByTitle('Jump to live').click();
+    await page.getByTitle('Watching live').waitFor();
+    const { rate, time } = await media(page);
+    assert.equal(rate, 1, 'reaching live must end catch-up');
+    near(time, 7200);
+  });
+
+  test(`${player}: touch shows the large buttons`, async t => {
+    const page = await openPlayer(t, player, '', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+    await page.touchscreen.tap(200, 100);
+    const pause = page.getByLabel('Pause video');
+    await pause.tap();
+    assert.equal((await media(page)).paused, true);
+    await page.getByLabel('Play video').first().tap();
+    assert.equal((await media(page)).paused, false);
+    await pause.waitFor();
+    await page.touchscreen.tap(200, 100);
+    // Sooner than the 3 seconds after which they hide by themselves.
+    await pause.waitFor({ state: 'detached', timeout: 1500 });
+  });
+}

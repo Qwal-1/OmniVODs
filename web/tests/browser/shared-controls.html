@@ -1,0 +1,85 @@
+<!doctype html>
+<div id="player" style="width:960px;height:540px"></div>
+<script type="module">
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { KickHlsPlayer } from '../../src/components/player/KickHlsPlayer';
+  import { YouTubePlayer } from '../../src/components/player/YouTubePlayer';
+  import '../../src/index.css';
+
+  // Both players drive this stand-in, so one test can check them the same way.
+  const query = new URLSearchParams(location.search);
+  const isLive = query.has('live');
+  const media = window.media = { time: 600, rate: 1, volume: 1, muted: false, paused: false, seeks: [], reported: [] };
+  const seek = sec => { media.time = sec; media.seeks.push(sec); };
+  const props = {
+    initialTimeSec: 600,
+    isLive,
+    chapters: [
+      { id: 1, startSec: 0, topic: 'Opening' },
+      { id: 2, startSec: 3000, topic: 'Main topic' },
+    ],
+    onTimeUpdate: sec => media.reported.push(sec),
+  };
+  const mount = player => createRoot(document.getElementById('player')).render(player);
+
+  if (query.get('player') === 'kick') {
+    let video;
+    const define = (name, get, set) => Object.defineProperty(video, name, { configurable: true, get, set });
+    const fire = name => video.dispatchEvent(new Event(name));
+    mount(React.createElement(KickHlsPlayer, { ...props, playbackUrl: '/kick-test/master.m3u8' }));
+    const timer = setInterval(() => {
+      video = document.querySelector('video');
+      if (!video) return;
+      clearInterval(timer);
+      define('duration', () => 7200);
+      define('seekable', () => ({ length: 1, end: () => 7200 }));
+      define('currentTime', () => media.time, seek);
+      define('paused', () => media.paused);
+      define('playbackRate', () => media.rate, rate => { media.rate = rate; });
+      define('volume', () => media.volume, volume => { media.volume = volume; });
+      define('muted', () => media.muted, muted => { media.muted = muted; });
+      video.play = async () => { media.paused = false; fire('play'); };
+      video.pause = () => { media.paused = true; fire('pause'); };
+      for (const name of ['loadeddata', 'durationchange', 'play', 'timeupdate']) fire(name);
+      setInterval(() => fire('timeupdate'), 250);
+      document.body.dataset.ready = 'true';
+    }, 10);
+  } else {
+    window.YT = {
+      Player: class {
+        constructor(mountPoint, { events }) {
+          this.events = events;
+          const frame = document.createElement('iframe');
+          frame.onload = () => {
+            events.onReady({ target: this });
+            events.onStateChange({ target: this, data: 1 });
+            media.seeks.length = 0;
+            document.body.dataset.ready = 'true';
+          };
+          mountPoint.replaceWith(frame);
+        }
+        setPaused(paused) {
+          media.paused = paused;
+          this.events.onStateChange({ target: this, data: this.getPlayerState() });
+        }
+        // While live, the player shows the point 10 seconds before the end as live.
+        getDuration() { return isLive ? 7210 : 7200; }
+        getCurrentTime() { return media.time; }
+        getPlayerState() { return media.paused ? 2 : 1; }
+        getPlaybackRate() { return media.rate; }
+        setPlaybackRate(rate) { media.rate = rate; }
+        isMuted() { return media.muted; }
+        mute() { media.muted = true; }
+        unMute() { media.muted = false; }
+        getVolume() { return media.volume * 100; }
+        setVolume(volume) { media.volume = volume / 100; }
+        playVideo() { this.setPaused(false); }
+        pauseVideo() { this.setPaused(true); }
+        seekTo(sec) { seek(sec); }
+        destroy() {}
+      }
+    };
+    mount(React.createElement(YouTubePlayer, { ...props, externalId: 'test' }));
+  }
+</script>
