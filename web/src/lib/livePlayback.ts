@@ -94,3 +94,11 @@ export function nextCatchUpRate(current: number): number {
   if (current === 1.5) return 2;
   return current === 2 ? 1 : 1.5;
 }
+
+/** Where the viewer is on the timeline. While live, the duration is the point shown as live. */
+export function timelinePosition(isLive: boolean, currentSec: number, durationSec: number) {
+  const behindLiveSec = isLive && durationSec > 0 ? Math.max(0, durationSec - currentSec) : 0;
+  const isAtLive = isLive && behindLiveSec <= LIVE_TOLERANCE_SEC;
+  const playedPct = isAtLive ? 100 : durationSec > 0 ? Math.min(100, (currentSec / durationSec) * 100) : 0;
+  return { behindLiveSec, isAtLive, playedPct };
+}
