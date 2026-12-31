@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LiveEdgeTracker, nextCatchUpRate, YouTubeLiveEnd } from './livePlayback.ts';
+import { LiveEdgeTracker, nextCatchUpRate, timelinePosition, YouTubeLiveEnd } from './livePlayback.ts';
 
 test('the live point moves smoothly while the playlist grows in steps', () => {
   const t = new LiveEdgeTracker(22);
@@ -49,4 +49,11 @@ test('the YouTube live end ignores a duration that is an hour too high', () => {
   assert.equal(end.read(5000, 8600, 31_000), 5030);
   assert.equal(end.read(undefined, 8600, 41_000), 5040);
   assert.equal(end.read(5041, 8600, 42_000), 5041);
+});
+
+test('the timeline position covers recordings and live streams', () => {
+  assert.deepEqual(timelinePosition(false, 1800, 7200), { behindLiveSec: 0, isAtLive: false, playedPct: 25 });
+  assert.deepEqual(timelinePosition(false, 0, 0), { behindLiveSec: 0, isAtLive: false, playedPct: 0 });
+  assert.deepEqual(timelinePosition(true, 1800, 7200), { behindLiveSec: 5400, isAtLive: false, playedPct: 25 });
+  assert.deepEqual(timelinePosition(true, 7190, 7200), { behindLiveSec: 10, isAtLive: true, playedPct: 100 });
 });

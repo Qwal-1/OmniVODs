@@ -1,6 +1,6 @@
 import { usePlayerControls } from './usePlayerControls';
 import { usePlayerMenu } from './usePlayerMenu';
-import { ActivityControl, ActivitySettings, ActivityPreview, useTimelineHover } from './ChatActivity';
+import { ActivitySettings, useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -22,11 +22,11 @@ import { formatHMS } from '../../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
 import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { KickLogo } from '../BrandLogos';
-import { LIVE_TOLERANCE_SEC, nextCatchUpRate, YouTubeLiveEnd } from '../../lib/livePlayback';
-import { findActiveChapterIndex } from '../chapters/ChapterPanel';
+import { LIVE_TOLERANCE_SEC, nextCatchUpRate, timelinePosition, YouTubeLiveEnd } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
-import { SeekbarTooltip, type StoryboardSegment } from './SeekbarTooltip';
+import { PlayerSeekbar } from './PlayerSeekbar';
+import type { StoryboardSegment } from './SeekbarTooltip';
 import type { PlayerHandle, PlayerProps } from './types';
 import { formatSkipDelta, usePendingSkip } from './usePendingSkip';
 
@@ -211,7 +211,6 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const iframeHostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
-  const seekbarRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
   const timeCbRef = useRef(onTimeUpdate);
   const durCbRef = useRef(onDuration);
@@ -900,44 +899,21 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, queueSkip, showControls]);
 
-  const seekFromClientX = useCallback(
-    (clientX: number, commit: boolean) => {
-      const bar = seekbarRef.current;
-      const p = playerRef.current;
-      if (!bar || !p || duration <= 0) return;
-      const rect = bar.getBoundingClientRect();
-      const pct = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-      const sec = pct * duration;
-      resumeSeekRef.current = null;
-      skipTargetRef.current = null;
-      measureLiveAtRef.current = 0;
-      setCurrentTime(sec);
-      p.seekTo(sec, commit);
-      timeCbRef.current(sec, p.getPlayerState?.() === 1);
-    },
-    [duration]
-  );
-
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      if (draggingRef.current) seekFromClientX(e.clientX, false);
-    };
-    const onUp = (e: PointerEvent) => {
-      if (draggingRef.current) {
-        draggingRef.current = false;
-        seekFromClientX(e.clientX, true);
-        focusYouTubeIframe();
-      }
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-  }, [seekFromClientX, focusYouTubeIframe]);
+  const scrub = useCallback((sec: number, commit: boolean) => {
+    const p = playerRef.current;
+    if (!p) return;
+    resumeSeekRef.current = null;
+    skipTargetRef.current = null;
+    measureLiveAtRef.current = 0;
+    setCurrentTime(sec);
+    p.seekTo(sec, commit);
+    timeCbRef.current(sec, p.getPlayerState?.() === 1);
+  }, []);
+  const scrubTo = useCallback((sec: number) => scrub(sec, false), [scrub]);
+  const endScrub = useCallback((sec: number | null) => {
+    if (sec !== null) scrub(sec, true);
+    focusYouTubeIframe();
+  }, [scrub, focusYouTubeIframe]);
 
   const selectSpeed = (nextRate: number) => {
     playerRef.current?.setPlaybackRate?.(nextRate);
@@ -947,13 +923,6 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     writeStoredPlaybackRate(nextRate);
     setOpenMenu(null);
   };
-
-  const hoverTimeSec = hoverPct !== null && duration > 0 ? hoverPct * duration : null;
-  const hoverChapter = useMemo(() => {
-    if (hoverTimeSec === null || chapters.length === 0) return null;
-    const idx = findActiveChapterIndex(chapters, hoverTimeSec);
-    return idx >= 0 ? chapters[idx] : null;
-  }, [hoverTimeSec, chapters]);
 
   const applyCatchUp = useCallback((nextRate: number) => {
     playerRef.current?.setPlaybackRate?.(nextRate);
@@ -989,10 +958,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   }, [applyCatchUp, readTimelineEnd]);
   liveActionsRef.current = { goLive: jumpToLive, cycleCatchUp };
 
-  const behindLiveSec = isLive && duration > 0 ? Math.max(0, duration - currentTime) : 0;
-  const isAtLive = isLive && behindLiveSec <= LIVE_TOLERANCE_SEC;
-
-  const playedPct = isAtLive ? 100 : duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const { behindLiveSec, isAtLive, playedPct } = timelinePosition(isLive, currentTime, duration);
   return (
     <div
       ref={wrapperRef}
@@ -1290,84 +1256,22 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         }`}
         data-tv-hide
       >
-            <div className="relative player-timeline" onPointerLeave={hover.clear}>
-              {/* Floating Thumbnail + Chapter + Timestamp Tooltip */}
-              {hoverPct !== null && hoverTimeSec !== null && (
-                <SeekbarTooltip
-                  hoverPct={hoverPct}
-                  hoverTimeSec={hoverTimeSec}
-                  duration={duration}
-                  hoverChapter={hoverChapter}
-                  storyboard={storyboard}
-                  storyboardSegments={storyboardSegments}
-                  thumbnailTemplate={thumbnailTemplate}
-                  thumbnailDurationSec={thumbnailDurationSec}
-                >
-                  <ActivityPreview hover={hover} />
-                </SeekbarTooltip>
-              )}
-
-              <ActivityControl hover={hover} visible={!playing || touchOverlayVisible} />
-              {/* Interactive Chapter-Segmented Seekbar */}
-              <div
-                ref={seekbarRef}
-                onPointerMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  if (rect.width > 0) {
-                    hover.show((e.clientX - rect.left) / rect.width);
-                  }
-                }}
-                onPointerDown={(e) => {
-                  if (e.pointerType === 'touch') {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    if (rect.width > 0) hover.show((e.clientX - rect.left) / rect.width);
-                  }
-                  draggingRef.current = true;
-                  seekFromClientX(e.clientX, false);
-                }}
-                className="relative py-2.5 mb-1 max-lg:portrait:py-1.5 max-lg:portrait:mb-0.5 cursor-pointer touch-none group/bar"
-              >
-                {/* Track Background */}
-                <div className="relative h-1 group-hover/bar:h-1.5 bg-white/25 rounded-full transition-all overflow-hidden">
-                  {/* Buffered fill */}
-                  <div
-                    className="absolute inset-y-0 left-0 bg-white/35"
-                    style={{ width: `${bufferedPct}%` }}
-                  />
-                  {/* Hover preview fill */}
-                  {hoverPct !== null && (
-                    <div
-                      className="absolute inset-y-0 left-0 bg-white/30"
-                      style={{ width: `${hoverPct * 100}%` }}
-                    />
-                  )}
-                  {/* Played fill */}
-                  <div
-                    className="absolute inset-y-0 left-0 bg-[#E85B60]"
-                    style={{ width: `${playedPct}%` }}
-                  />
-                  {/* Chapter divider gaps */}
-                  {duration > 0 &&
-                    chapters.map((ch) => {
-                      if (ch.startSec <= 0) return null;
-                      const pct = Math.min(100, (ch.startSec / duration) * 100);
-                      return (
-                        <span
-                          key={ch.id}
-                          style={{ left: `${pct}%` }}
-                          className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-black/90"
-                        />
-                      );
-                    })}
-                </div>
-
-                {/* Scrubber thumb */}
-                <div
-                  style={{ left: `${playedPct}%` }}
-                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#E85B60] shadow-[0_0_8px_rgba(232,91,96,0.5)] scale-0 max-lg:portrait:scale-100 group-hover/bar:scale-100 transition-transform"
-                />
-              </div>
-            </div>
+            <PlayerSeekbar
+              accent="youtube"
+              hover={hover}
+              duration={duration}
+              playedPct={playedPct}
+              bufferedPct={bufferedPct}
+              chapters={chapters}
+              storyboard={storyboard}
+              storyboardSegments={storyboardSegments}
+              thumbnailTemplate={thumbnailTemplate}
+              thumbnailDurationSec={thumbnailDurationSec}
+              activityVisible={!playing || touchOverlayVisible}
+              draggingRef={draggingRef}
+              onScrub={scrubTo}
+              onScrubEnd={endScrub}
+            />
 
             {/* Bottom Controls Row */}
             <div className="player-controls flex items-center justify-between text-xs text-zinc-200">
