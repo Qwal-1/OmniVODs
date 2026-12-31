@@ -1,6 +1,8 @@
-import { Fragment, memo, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { Fragment, memo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import type { ChatMessage } from '../../api/client';
 import { formatClock } from '../../lib/format';
+import { nickColorOnLight } from '../../lib/nickColor';
+import { ChatLink, type LinkFlag } from './ChatLink';
 import { resolveUserFlairs, type DggAssetMaps } from './dggAssets';
 import './chat-mark.css';
 
@@ -119,6 +121,11 @@ function comboCountClass(count: number): string {
   return 'text-xs font-bold text-zinc-700 dark:text-zinc-200';
 }
 
+/** The colour of a name, and the darker one for light themes. Goes with the class `chat-nick`. */
+export function nickStyle(color: string): CSSProperties | undefined {
+  return color ? ({ '--nick': color, '--nick-light': nickColorOnLight(color) } as CSSProperties) : undefined;
+}
+
 export function isGreentextMessage(text: string): boolean {
   // Match classic greentext (>implying, > text, >>quote) while excluding emoticons like >:(, >_<, >;/, ><
   return /^>(?![:_;/<\\3()\-])(?=\S|\s+\S)/.test(text);
@@ -189,78 +196,6 @@ function splitUrlToken(tok: string): { prefix: string; url: string; suffix: stri
 
   if (!/^https?:\/\/\S+$/i.test(url)) return null;
   return { prefix, url, suffix };
-}
-
-type LinkFlag = 'nsfl' | 'nsfw' | 'spoiler' | null;
-
-function renderFlaggedLink(
-  key: number,
-  href: string,
-  label: string,
-  linkFlag: LinkFlag,
-  interactive: boolean,
-  defaultColorClass = 'text-sky-600 dark:text-sky-400'
-) {
-  const linkClass =
-    linkFlag === 'nsfl'
-      ? 'px-1 py-px rounded bg-amber-500/20 border border-amber-500/60 text-amber-700 dark:text-amber-300 underline decoration-amber-500 dark:decoration-amber-400 decoration-2 underline-offset-2 break-all'
-      : linkFlag === 'nsfw'
-        ? 'px-1 py-px rounded bg-red-500/15 border border-red-500/50 text-red-700 dark:text-red-300 underline decoration-red-500 dark:decoration-red-400 decoration-dashed underline-offset-2 break-all'
-        : linkFlag === 'spoiler'
-          ? 'px-1 py-px rounded bg-violet-500/15 border border-violet-500/50 text-violet-700 dark:text-violet-300 underline decoration-violet-500 dark:decoration-violet-400 decoration-dotted underline-offset-2 break-all'
-          : `${defaultColorClass} visited:text-purple-700 dark:visited:text-purple-400 hover:underline break-all`;
-
-  const badges = (
-    <>
-      {linkFlag === 'nsfl' && (
-        <span className="mr-1 px-1 py-px rounded bg-amber-500 text-zinc-950 text-[9px] font-bold uppercase tracking-wide align-middle no-underline inline-block">
-          NSFL
-        </span>
-      )}
-      {linkFlag === 'nsfw' && (
-        <span className="mr-1 px-1 py-px rounded bg-red-600 text-white text-[9px] font-bold uppercase tracking-wide align-middle no-underline inline-block">
-          NSFW
-        </span>
-      )}
-      {linkFlag === 'spoiler' && (
-        <span className="mr-1 px-1 py-px rounded bg-violet-600 text-white text-[9px] font-bold uppercase tracking-wide align-middle no-underline inline-block">
-          SPOILER
-        </span>
-      )}
-      {label}
-    </>
-  );
-
-  if (!interactive) {
-    return (
-      <span key={key} className={`externallink ${linkClass}`}>
-        {badges}
-      </span>
-    );
-  }
-
-  return (
-    <a
-      key={key}
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      title={
-        linkFlag === 'nsfl'
-          ? 'NSFL link — viewer discretion strongly advised'
-          : linkFlag === 'nsfw'
-            ? 'NSFW link'
-            : linkFlag === 'spoiler'
-              ? 'Spoiler link'
-              : href !== label
-                ? href
-                : undefined
-      }
-      className={`externallink ${linkClass}`}
-    >
-      {badges}
-    </a>
-  );
 }
 
 interface SpoilerSegmentProps {
@@ -336,7 +271,7 @@ function renderMessageTokens(
       return (
         <Fragment key={i}>
           {urlParts.prefix}
-          {renderFlaggedLink(i, urlParts.url, urlParts.url, linkFlag, interactive)}
+          <ChatLink href={urlParts.url} label={urlParts.url} linkFlag={linkFlag} interactive={interactive} />
           {urlParts.suffix}
         </Fragment>
       );
@@ -349,7 +284,13 @@ function renderMessageTokens(
       return (
         <Fragment key={i}>
           {prefix}
-          {renderFlaggedLink(i, href, `#${platform}/${slug}`, linkFlag, interactive, `${colorClass} font-medium`)}
+          <ChatLink
+            href={href}
+            label={`#${platform}/${slug}`}
+            linkFlag={linkFlag}
+            interactive={interactive}
+            tvColorClass={`${colorClass} font-medium`}
+          />
           {suffix}
         </Fragment>
       );
@@ -528,7 +469,7 @@ export const ChatComboRow = memo(function ChatComboRow({
       >
         {comboCount}x
       </span>
-      <span className="text-[11px] text-zinc-500 uppercase tracking-wide">Combo</span>
+      <span className="chat-combo-word text-[11px] text-zinc-500 uppercase tracking-wide">Combo</span>
     </div>
   );
 });
@@ -602,13 +543,13 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           <button
             type="button"
             onClick={() => onSeekTimestamp(msg.timestamp)}
-            className="text-[10px] font-mono text-zinc-400 dark:text-zinc-600 hover:text-sky-600 dark:hover:text-sky-400 mr-1.5 cursor-pointer"
+            className="chat-time text-[10px] font-mono text-zinc-400 dark:text-zinc-600 hover:text-sky-600 dark:hover:text-sky-400 mr-1.5 cursor-pointer"
             title="Jump video to this message"
           >
             {formatClock(msg.timestamp)}
           </button>
         ) : (
-          <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mr-1.5 select-none">
+          <span className="chat-time text-[10px] font-mono text-zinc-400 dark:text-zinc-500 mr-1.5 select-none">
             {formatClock(msg.timestamp)}
           </span>
         ))}
@@ -627,20 +568,20 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           type="button"
           onClick={() => onAuthorClick(msg.nick)}
           onContextMenu={onUserContextMenu ? (e) => onUserContextMenu(msg.nick, e) : undefined}
-          className={`font-semibold mr-1 hover:underline cursor-pointer text-left text-zinc-800 dark:text-[#d4d6dc] ${
+          className={`${nickColor ? 'chat-nick ' : ''}font-semibold mr-1 hover:underline cursor-pointer text-left text-zinc-800 dark:text-[#d4d6dc] ${
             isMeAction ? 'italic' : ''
           }`}
-          style={nickColor ? { color: nickColor } : undefined}
+          style={nickStyle(nickColor)}
           title={`Highlight messages from ${msg.nick} (right-click for recent messages)`}
         >
           {isMeAction ? msg.nick : `${msg.nick}:`}
         </button>
       ) : (
         <span
-          className={`font-semibold mr-1 text-zinc-800 dark:text-[#d4d6dc] ${
+          className={`${nickColor ? 'chat-nick ' : ''}font-semibold mr-1 text-zinc-800 dark:text-[#d4d6dc] ${
             isMeAction ? 'italic' : ''
           }`}
-          style={nickColor ? { color: nickColor } : undefined}
+          style={nickStyle(nickColor)}
         >
           {isMeAction ? msg.nick : `${msg.nick}:`}
         </span>
@@ -650,7 +591,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           isMeAction
             ? 'italic text-zinc-700 dark:text-[#d4d6dc]'
             : isGreentext
-              ? 'text-emerald-700 dark:text-[#789922]'
+              ? 'chat-green text-emerald-700 dark:text-[#789922]'
               : 'text-zinc-800 dark:text-[#e2e4e9]'
         }`}
       >

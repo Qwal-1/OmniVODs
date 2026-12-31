@@ -2,7 +2,7 @@ import type { ComponentProps, CSSProperties, RefObject } from 'react';
 import type { ChatMessage } from '../../api/client';
 import { X } from 'lucide-react';
 import { formatClock } from '../../lib/format';
-import { MessageText, isGreentextMessage } from './ChatMessageRenderer';
+import { MessageText, isGreentextMessage, nickStyle } from './ChatMessageRenderer';
 import { ChatLoadingEye } from './ChatNotice';
 import { resolveUserFlairs, type DggAssetMaps } from './dggAssets';
 import './user-card.css';
@@ -35,7 +35,7 @@ export function UserCard({
         {icons.map((f) => (
           <img key={f.name} src={f.image![0].url} alt={f.label} title={f.label} className="dgg-flair shrink-0 !m-0" />
         ))}
-        <strong style={nickColor ? { color: nickColor } : undefined}>{nick}</strong>
+        <strong className={nickColor ? 'chat-nick' : undefined} style={nickStyle(nickColor)}>{nick}</strong>
         <small>{messages.length > 0 ? `Last ${messages.length}` : loading ? 'Loading…' : 'Recent'}</small>
         <button
           type="button"
@@ -58,7 +58,7 @@ export function UserCard({
               <button type="button" onClick={() => onSeek(m.timestamp)} className="user-card-time" title="Jump video to this message">
                 {formatClock(m.timestamp)}
               </button>
-              <span className={`text ${isMe ? 'italic' : isGreentextMessage(body) ? 'text-emerald-700 dark:text-[#9dbf3b]' : ''}`}>
+              <span className={`text ${isMe ? 'italic' : isGreentextMessage(body) ? 'chat-green text-emerald-700 dark:text-[#9dbf3b]' : ''}`}>
                 <MessageText text={body} authorNick={m.nick} assets={assets} interactive {...text} />
               </span>
             </div>
