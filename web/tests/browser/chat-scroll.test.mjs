@@ -12,7 +12,7 @@ const messages = Array.from({ length: 13_000 }, (_, i) => ({
   text: 'some words to wrap '.repeat(1 + (i % 7)).trim(),
 }));
 
-test('chat stays still while scrolled up and trims again at the bottom', async t => {
+async function openChat(t) {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
   t.after(() => server.close());
   await server.listen();
@@ -37,6 +37,11 @@ test('chat stays still while scrolled up and trims again at the bottom', async t
   const rows = page.locator('.msg-chat');
   // The first slice can show a single line before the rest arrives.
   await page.waitForFunction(() => document.querySelectorAll('.msg-chat').length > 100);
+  return { page, rows };
+}
+
+test('chat stays still while scrolled up and trims again at the bottom', async t => {
+  const { page, rows } = await openChat(t);
   const initialRows = await rows.count();
 
   await page.mouse.move(150, 400);
@@ -72,4 +77,20 @@ test('chat stays still while scrolled up and trims again at the bottom', async t
 
   await page.getByRole('button', { name: 'More messages below' }).click();
   await page.waitForFunction(count => document.querySelectorAll('.msg-chat').length === count, initialRows);
+});
+
+test('scrolling up right as a new message arrives still pauses chat', async t => {
+  const { page } = await openChat(t);
+  await page.evaluate(() => new Promise(resolve => {
+    const row = document.querySelector('.msg-chat');
+    const scroller = row.closest('.dgg-scroll');
+    // Runs right after chat adds the message and jumps to the bottom, before the browser reports that jump.
+    new MutationObserver((_, observer) => {
+      observer.disconnect();
+      scroller.scrollTop -= 600;
+      resolve();
+    }).observe(scroller, { childList: true, subtree: true });
+    window.setPlaybackTime(1001);
+  }));
+  await page.getByRole('button', { name: 'More messages below' }).waitFor({ timeout: 5000 });
 });

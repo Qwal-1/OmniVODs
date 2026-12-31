@@ -343,7 +343,6 @@ export function ChatReplay({
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const lastScrollTopRef = useRef(0);
-  const programmaticScrollRef = useRef(false);
   const prevTimeSecRef = useRef(currentTimeSec);
   const settingsMenuRef = useRef<HTMLDivElement | null>(null);
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -1019,13 +1018,9 @@ export function ChatReplay({
   useLayoutEffect(() => {
     if (!autoScroll || !scrollRef.current) return;
     const el = scrollRef.current;
-    programmaticScrollRef.current = true;
     el.scrollTop = el.scrollHeight;
+    // handleScroll compares against this, so our own jump never looks like the user scrolling up.
     lastScrollTopRef.current = el.scrollTop;
-    const raf = window.requestAnimationFrame(() => {
-      programmaticScrollRef.current = false;
-    });
-    return () => window.cancelAnimationFrame(raf);
   }, [visibleItems, autoScroll]);
 
   const handleScroll = () => {
@@ -1034,7 +1029,7 @@ export function ChatReplay({
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
     if (nearBottom) {
       setAutoScroll(true);
-    } else if (!programmaticScrollRef.current && el.scrollTop < lastScrollTopRef.current - 4) {
+    } else if (el.scrollTop < lastScrollTopRef.current - 4) {
       // Only pause auto-scroll when the user actively scrolls upward
       setAutoScroll(false);
     }
