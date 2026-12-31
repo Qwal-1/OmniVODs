@@ -1,27 +1,25 @@
 /* Links, names and small text in chat, as plain as on destiny.gg: a link is only coloured, and one from a
-   message tagged NSFW, NSFL or spoiler has a dashed line in the colour DGG uses for it,
-   twice as thick as there because it was hard to see.
+   message tagged NSFW, NSFL or spoiler has round dots below it in about the colour DGG
+   uses for its dashed line.
    Light themes have darker versions. Android TV mode keeps the classes in the markup. */
 html:not(.tv-mode) {
   --chat-link: #00608c;
   --chat-link-visited: #6d2fb5;
-  --chat-nsfw: #b80000;
-  --chat-nsfl: #5c5600;
-  --chat-spoiler: #a3205f;
+  --chat-nsfw: #b8222a;
+  --chat-nsfl: #7a5a00;
+  --chat-spoiler: #a82a78;
   --chat-green: #2f5c0b;
 }
 html.dark:not(.tv-mode),
 html:not(.tv-mode) .dark {
   --chat-link: #02c2ff;
   --chat-link-visited: #c39bf0;
-  --chat-nsfw: #ff4d4d;
-  --chat-nsfl: #fff000;
-  --chat-spoiler: #ff80ce;
+  --chat-nsfw: #ff6b70;
+  --chat-nsfl: #ffd84a;
+  --chat-spoiler: #ff8fd8;
   --chat-green: #86c23c;
 }
 .chat-link {
-  border-bottom: 2px dashed transparent;
-  padding-bottom: 1px;
   color: var(--chat-link);
   overflow-wrap: anywhere;
 }
@@ -29,16 +27,33 @@ html:not(.tv-mode) .dark {
   color: var(--chat-link-visited);
 }
 a.chat-link:not([data-tag]):hover {
-  border-bottom: 1px solid currentColor;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+a.chat-link[data-tag]:hover {
+  color: color-mix(in srgb, var(--chat-link) 55%, var(--menu-ink));
+}
+/* Padding does not make the line taller, and a link over two lines has dots below both. */
+.chat-link[data-tag] {
+  padding-bottom: 3px;
+  background: radial-gradient(circle at 2.5px 1.5px, var(--tag) 1.2px, transparent 1.6px) 0 100% / 5px 3px repeat-x;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 .chat-link[data-tag='nsfw'] {
-  border-color: var(--chat-nsfw);
+  --tag: var(--chat-nsfw);
 }
 .chat-link[data-tag='nsfl'] {
-  border-color: var(--chat-nsfl);
+  --tag: var(--chat-nsfl);
 }
 .chat-link[data-tag='spoiler'] {
-  border-color: var(--chat-spoiler);
+  --tag: var(--chat-spoiler);
+}
+@media (forced-colors: active) {
+  .chat-link[data-tag] {
+    background: none;
+    text-decoration: underline dotted 2px;
+  }
 }
 .chat-link:focus-visible {
   outline: 2px solid var(--menu-accent);

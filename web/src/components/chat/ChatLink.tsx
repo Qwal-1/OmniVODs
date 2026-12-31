@@ -18,7 +18,7 @@ interface ChatLinkProps {
   tvColorClass?: string;
 }
 
-/** A link in a message. Its tag only shows as a line below it, like on destiny.gg, and in the tooltip. */
+/** A link in a message. Its tag only shows as dots below it, much like the line on destiny.gg, and in the tooltip. */
 export function ChatLink(props: ChatLinkProps) {
   const { isTvMode } = useTvMode();
   const { href, label, linkFlag, interactive } = props;

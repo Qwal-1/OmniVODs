@@ -105,8 +105,8 @@ Why: The grey and bright blue boxes were left over from the old design, but view
 
 ## D-016: Chat links look like on destiny.gg
 Date: 2026-12-31 | Status: Accepted
-Decision: Links in chat are plain coloured text. NSFW, NSFL and spoiler links only get DGG's dashed line in its colour for that tag, 2px instead of 1px so it is easy to see, without badges. Light themes use darker versions of these colours and of name colours that are too light. Android TV keeps the badges.
-Why: The badges and boxes were too busy, and viewers know the lines from DGG chat (owner, 2026-12-31).
+Decision: Links in chat are plain coloured text. NSFW, NSFL and spoiler links only get round dots below them, in about the colour of DGG's dashed line for that tag, without badges. Light themes use darker versions of these colours and of name colours that are too light. Android TV keeps the badges.
+Why: The badges and boxes were too busy, and viewers know the lines from DGG chat. The owner tried DGG's dashed line, thin and thick, and picked round dots from mockups (2026-12-31).
 
 ## D-017: The chat-only page has a line for the current day
 Date: 2026-12-31 | Status: Accepted
