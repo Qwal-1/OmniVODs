@@ -1,7 +1,7 @@
 ARG BUILDPLATFORM=linux/amd64
 
 # Stage 1: Build React + TypeScript frontend natively on build host
-FROM --platform=$BUILDPLATFORM node:22-alpine AS web-builder
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web-builder
 ARG APP_VERSION=dev
 ARG APP_REPO_URL=https://github.com/Qwal-1/OmniVODs
 ENV VITE_APP_VERSION=$APP_VERSION
@@ -24,7 +24,7 @@ COPY internal/ ./internal/
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/omnivods ./cmd/server
 
 # Stage 3: Minimal stateless non-root runtime (target platform)
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates tzdata && \
     addgroup -g 1000 -S omnivods && \
     adduser -u 1000 -S -G omnivods -H -D omnivods
