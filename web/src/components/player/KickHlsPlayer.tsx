@@ -7,7 +7,6 @@ import {
   Check,
   Headphones,
   Maximize,
-  Pause,
   PictureInPicture2,
   Play,
   Settings,
@@ -24,6 +23,7 @@ import { PlayerSeekbar } from './PlayerSeekbar';
 import { PlayerTransport } from './PlayerTransport';
 import type { StoryboardSegment } from './SeekbarTooltip';
 import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
+import { TouchControls } from './TouchControls';
 import type { PlayerHandle, PlayerProps } from './types';
 import { usePlaybackSpeed } from './usePlaybackSpeed';
 import { usePlayerShortcuts } from './usePlayerShortcuts';
@@ -168,7 +168,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     if (m?.paused) void m.play().catch(() => undefined);
   }, [getActiveMedia]);
   const {
-    rate, setRate, rateRef, catchUpRate, chooseSpeed, applyCatchUp, stopCatchUp, cycleCatchUp,
+    rate, rateRef, catchUpRate, chooseSpeed, applyCatchUp, stopCatchUp, cycleCatchUp,
   } = usePlaybackSpeed(setMediaRate, resume);
 
   // Quality state
@@ -1061,86 +1061,18 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
         {/* Centered video overlay: 3-button skip/play overlay on touch/mobile, Play button on desktop when paused */}
         {!isTvMode && !audioOnly && !hlsError && (touchOverlayVisible || !playing) && (
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              if (touchOverlayVisible && playing) {
-                hideControls();
-              }
-            }}
-            className={`absolute inset-0 z-10 flex items-center justify-center transition-opacity ${
-              touchOverlayVisible
-                ? 'bg-black/35'
-                : 'pointer-events-none bg-transparent'
-            }`}
-            data-tv-hide
+          <TouchControls
+            accent="kick"
+            layer="z-10"
+            visible={touchOverlayVisible}
+            playing={playing}
+            pendingSkipSec={pendingSkipSec}
+            lastPointerTypeRef={lastPointerTypeRef}
+            onTogglePlay={togglePlay}
+            onSkip={queueSkip}
+            onShow={showTouchOverlay}
+            onHide={hideControls}
           >
-            {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
-            <div
-              className={`${
-                touchOverlayVisible ? 'flex' : 'flex lg:hidden'
-              } items-center gap-6 sm:gap-8 pointer-events-auto`}
-            >
-              <div className="relative flex items-center">
-                {pendingSkipSec < 0 && (
-                  <span className="pointer-events-none absolute right-full mr-2.5 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
-                    {formatSkipDelta(pendingSkipSec)}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    queueSkip(-SEEK_STEP_SEC);
-                    showTouchOverlay();
-                  }}
-                  aria-label={`Back ${SEEK_STEP_SEC} seconds`}
-                  className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-                >
-                  <SeekBack10Icon className="w-6 h-6" />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  togglePlay();
-                  if (lastPointerTypeRef.current === 'touch') {
-                    showTouchOverlay();
-                  }
-                }}
-                aria-label={playing ? 'Pause video' : 'Play video'}
-                className="w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 active:scale-95 border border-[#73D958]/60 text-[#73D958] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform cursor-pointer"
-              >
-                {playing ? (
-                  <Pause className="w-6 h-6 fill-current" />
-                ) : (
-                  <Play className="w-6 h-6 ml-0.5 fill-current" />
-                )}
-              </button>
-
-              <div className="relative flex items-center">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    queueSkip(SEEK_STEP_SEC);
-                    showTouchOverlay();
-                  }}
-                  aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
-                  className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-                >
-                  <SeekForward10Icon className="w-6 h-6" />
-                </button>
-                {pendingSkipSec > 0 && (
-                  <span className="pointer-events-none absolute left-full ml-2.5 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
-                    {formatSkipDelta(pendingSkipSec)}
-                  </span>
-                )}
-              </div>
-            </div>
-
             {/* Desktop paused Play button */}
             {!touchOverlayVisible && !playing && (
               <button
@@ -1155,7 +1087,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 <Play className="w-6 h-6 ml-0.5 fill-current" />
               </button>
             )}
-          </div>
+          </TouchControls>
         )}
 
         {!hasFirstFrame && !hlsError && !audioOnly && (
