@@ -8,8 +8,6 @@ import {
   Headphones,
   Lock,
   Maximize,
-  Pause,
-  Play,
   RotateCcw,
   Subtitles,
   X,
@@ -20,15 +18,15 @@ import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { KickLogo } from '../BrandLogos';
 import { LIVE_TOLERANCE_SEC, timelinePosition, YouTubeLiveEnd } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
-import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import { PlayerTransport } from './PlayerTransport';
 import type { StoryboardSegment } from './SeekbarTooltip';
 import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
+import { TouchControls } from './TouchControls';
 import type { PlayerHandle, PlayerProps } from './types';
 import { usePlaybackSpeed } from './usePlaybackSpeed';
 import { usePlayerShortcuts } from './usePlayerShortcuts';
-import { formatSkipDelta, SEEK_STEP_SEC, usePendingSkip } from './usePendingSkip';
+import { usePendingSkip } from './usePendingSkip';
 
 declare global {
   interface Window {
@@ -1108,85 +1106,18 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
 
         {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
         {!isTvMode && embedError === null && (touchOverlayVisible || !playing) && (
-          <div
-            data-tv-hide
-            onClick={(e) => {
-              e.stopPropagation();
-              if (touchOverlayVisible && playing) {
-                hideControls();
-              }
-            }}
-            className={`absolute inset-0 z-15 flex items-center justify-center transition-opacity ${
-              touchOverlayVisible
-                ? 'bg-black/35'
-                : 'pointer-events-none bg-transparent'
-            }`}
-          >
-            <div
-              className={`${
-                touchOverlayVisible ? 'flex' : 'flex lg:hidden'
-              } items-center gap-6 sm:gap-8 pointer-events-auto`}
-            >
-              <div className="relative flex items-center">
-                {pendingSkipSec < 0 && (
-                  <span className="pointer-events-none absolute right-full mr-2.5 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
-                    {formatSkipDelta(pendingSkipSec)}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    queueSkip(-SEEK_STEP_SEC);
-                    showTouchOverlay();
-                  }}
-                  aria-label={`Back ${SEEK_STEP_SEC} seconds`}
-                  className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-                >
-                  <SeekBack10Icon className="w-6 h-6" />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  togglePlay();
-                  if (lastPointerTypeRef.current === 'touch') {
-                    showTouchOverlay();
-                  }
-                }}
-                aria-label={playing ? 'Pause video' : 'Play video'}
-                className="w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 active:scale-95 border border-[#E85B60]/70 text-[#E85B60] flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform cursor-pointer"
-              >
-                {playing ? (
-                  <Pause className="w-6 h-6 fill-current" />
-                ) : (
-                  <Play className="w-6 h-6 ml-0.5 fill-current" />
-                )}
-              </button>
-
-              <div className="relative flex items-center">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    queueSkip(SEEK_STEP_SEC);
-                    showTouchOverlay();
-                  }}
-                  aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
-                  className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-                >
-                  <SeekForward10Icon className="w-6 h-6" />
-                </button>
-                {pendingSkipSec > 0 && (
-                  <span className="pointer-events-none absolute left-full ml-2.5 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
-                    {formatSkipDelta(pendingSkipSec)}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+          <TouchControls
+            accent="youtube"
+            layer="z-15"
+            visible={touchOverlayVisible}
+            playing={playing}
+            pendingSkipSec={pendingSkipSec}
+            lastPointerTypeRef={lastPointerTypeRef}
+            onTogglePlay={togglePlay}
+            onSkip={queueSkip}
+            onShow={showTouchOverlay}
+            onHide={hideControls}
+          />
         )}
       </div>
 
