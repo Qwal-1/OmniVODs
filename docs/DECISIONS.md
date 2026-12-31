@@ -79,7 +79,7 @@ Why: The owner picked these from mockups (owner, 2026-12-31). The panel covered 
 Rejected: Controls below the video on a large screen, vertical controls, and a mirrored heatmap.
 Consequences: `chapterBarPos` stays in the API and saved preferences, but the website ignores it. Android TV keeps its own chapter bar and controls.
 
-## D-012: People can pick one of six colour themes, and common settings are on the player bar
+## D-012: People can pick one of eight colour themes, and common settings are on the player bar
 Date: 2026-12-31 | Status: Accepted
 Decision: Every colour that belongs to a theme is a variable in `web/src/palettes.css`, chosen by `data-palette` on `<html>`. There are eight themes, two of them near black, each for light and dark. The choice is kept per browser in `omnivods:palette`, like light or dark, and the script in `index.html` applies it before the first paint. Speed, subtitles, heatmap and Kick's audio-only have their own buttons on the player bar. Where the player is narrower than about 600 pixels, or below the video on an upright phone, they are in the settings menu instead. Until the viewer drags it, chat takes the width that is left beside a 16:9 picture as tall as chat, between 300 and 560 pixels.
 Why: The owner asked for a colour picker and for the common settings to be one click away (owner, 2026-12-31).

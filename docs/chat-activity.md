@@ -2,11 +2,11 @@
 
 The Heatmap control is available on YouTube and Kick library players on the web. It needs a known chat start and a playable timeline. Custom URLs, Chat Only and TV do not show this control.
 
-The graph appears with the player controls. On phones in portrait, a thin strip expands over the video when you pause, tap the video or scrub. The chart icon beside playback opens Heatmap settings. On mobile, the shared preview stays centered. Use **Show heatmap** to turn it on or off. Guests save visibility and peak settings in the browser. Signed-in viewers save them to their account. Emote filters clear on refresh or when opening a different VOD.
+The graph appears with the player controls. On phones in portrait, a thin strip expands over the video when you pause, tap the video or scrub. **Heatmap** in the player settings opens its settings. On mobile, the shared preview stays centered. Use **Show heatmap** to turn it on or off. Guests save visibility and peak settings in the browser. Signed-in viewers save them to their account. Emote filters clear on refresh or when opening a different VOD.
 
 The default shows up to five emotes and eight additional dots, with fewer on narrow screens to prevent overlap. Hover, focus or scrub across a dot to see the emote. Chat settings are independent.
 
-The colored wave follows playback, with upcoming activity in silver. Hover the graph or seekbar for a shared preview with the seek time, available thumbnail and chapter, and up to three emote images with counts. The message row labels the start of the busiest visible 15-second interval. Click or tap the graph to seek there. With keyboard focus, use the arrow keys to preview and Enter to seek. The curve smooths full UTC-aligned 15-second intervals. At narrow widths a column shows its busiest interval. Gaps are transparent.
+The colored wave follows playback, with upcoming activity in silver. Hover the graph or seekbar for a shared preview with the seek time and the available thumbnail, chapter and category. With an emote filter it also shows the number of chatters, and on a dot or emote the time that a click plays from. Screen readers also hear the message count and the top emotes. Click or tap the graph to seek there. With keyboard focus, use the arrow keys to preview and Enter to seek. The curve smooths full UTC-aligned 15-second intervals. At narrow widths a column shows its busiest interval. Gaps are transparent.
 
 Opening a VOD with the heatmap enabled automatically requests missing hours. Coverage fills in as each hour completes. The generation button retries failed hours after automatic retries finish. An empty covered interval has zero messages.
 

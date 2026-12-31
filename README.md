@@ -12,13 +12,21 @@
 
 ## Screenshots
 
-| VOD Library & Search |
+| VOD Library |
 | :---: |
-| ![OmniVODs VOD Library](docs/screenshots/home.png) |
+| ![VOD library](docs/screenshots/home.webp) |
 
-| Synchronized DGG Chat Replay | LWOD Chapters & Category Filters |
+| Synchronized DGG Chat Replay | LWOD Chapters |
 | :---: | :---: |
-| ![Watch page with synchronized DGG chat replay](docs/screenshots/watch-chat.png) | ![Watch page with LWOD chapters panel](docs/screenshots/watch-chapters.png) |
+| ![Watch page with synchronized DGG chat replay](docs/screenshots/watch-chat.webp) | ![Watch page with the chapter list open over chat](docs/screenshots/watch-chapters.webp) |
+
+| Clip Editor | Chat Only |
+| :---: | :---: |
+| ![Clip editor over the watch page](docs/screenshots/clip.webp) | ![Chat-only page](docs/screenshots/chat-only.webp) |
+
+| Colour Themes | Phone |
+| :---: | :---: |
+| ![The watch page in four colour themes](docs/screenshots/themes.webp) | <img src="docs/screenshots/phone.webp" alt="Watch page on a phone" width="300" /> |
 
 ## Credits
 
@@ -32,19 +40,23 @@ OmniVODs uses these community resources.
 
 The library combines OmniBased uploads, Kick recordings and current streams. Sync discovers LWOD sheets automatically and can look up missing chapters when you open a recording. See [how records are matched](docs/vod-matching.md) for the source and timing rules.
 
-- **Find a recording.** Search titles and LWOD chapters. Open the search help for operators such as `"exact phrase"`, `after:`, `cat:`, `in:chapters` and `has:chat`. Filter by watch status or mark a recording watched or unwatched from its library card.
-- **Choose a source.** Switch between linked YouTube and Kick recordings when both are available. Kick supports playback speed and quality selection. Both players show chapter segments and thumbnail previews when available. On desktop, the YouTube player returns focus to the embed so Video Speed Controller shortcuts work. [Split Kick recordings](docs/vod-matching.md#split-kick-recordings-matched-to-one-youtube-vod) play as a continuous timeline. You can also open a custom YouTube or Kick URL or use Chat Only for a date and time.
-- **Follow chapters.** Opening **Chapters** clears old filters and centers the current chapter. Scroll to browse, then select **Follow** to resume tracking. Clicking a chapter or using the previous and next chapter buttons skips the seek undo prompt.
+- **Find a recording.** **Search** (or the `/` key) opens a panel for titles, LWOD chapters, dates, topics, watch status and sorting. The question mark in the search field lists operators such as `"exact phrase"`, `after:`, `cat:`, `in:chapters` and `has:chat`. The chapter count on a card shows its chapters without opening the recording.
+- **Keep track of what you watched.** The eye on each card is open for a new recording, half shut for one in progress and shut for a watched one. Click it to mark the recording as watched, and again to clear the mark and its progress.
+- **Choose a source.** Switch between linked YouTube and Kick recordings when both are available. A library card with both recordings is split: click the side of the player you want. Both players support playback speed and subtitles. Kick also has quality selection and audio only. Both players show chapter segments and thumbnail previews when available. On desktop, the YouTube player returns focus to the embed so Video Speed Controller shortcuts work. [Split Kick recordings](docs/vod-matching.md#split-kick-recordings-matched-to-one-youtube-vod) play as a continuous timeline. **Custom VOD** opens a YouTube, Kick, Twitch, Rumble or `.m3u8` link with DGG chat beside it.
+- **Follow chapters.** The lid above chat shows the current chapter and how much of it is left. Click it to open the list over chat, centered on the current chapter. The list follows playback until you scroll. Select **Current chapter** to go back. Clicking a chapter or using the previous and next chapter buttons skips the seek undo prompt.
 - **Use Theater mode.** The button beside fullscreen hides the top bar and side panel. Move the pointer to the top edge, tap there or tab into the header to reveal it. The browser remembers this choice. Mobile portrait keeps chat and chapters below the video. TV has separate layout controls.
 - **Share a clip.** Select **Clip** in the player to open the last 30 seconds in an editor. Drag the selection or its ends, or type the times. Add a title if you like, and copy the link. It plays only that part, with its chat, in a window over the VOD page. Clips last from 3 seconds to 10 minutes. They open in the player they were made with and use the other one when that recording is gone. Viewers see the chat timing of whoever made the clip and their own other chat settings. Live streams and custom URLs can't be clipped.
-- **Explore reactions.** Open **Heatmap settings** on a YouTube or Kick library player. Hover or scrub to preview the chapter, thumbnail and reactions where available. Select up to five emotes to see how many chatters used any of them in each 15-second interval. Click the graph to seek or a peak marker to hear the preceding 15 seconds. See [chat activity](docs/chat-activity.md) for live updates, archive generation and storage.
+- **Explore reactions.** The heatmap over the seek bar shows how busy chat was. Its settings are under **Heatmap** in the player settings of a YouTube or Kick library player. Hover or scrub to preview the thumbnail, chapter and category where available. Select up to five emotes to see how many chatters used any of them in each 15-second interval. Click the graph to seek or a peak marker to hear the preceding 15 seconds. See [chat activity](docs/chat-activity.md) for live updates, archive generation and storage.
+- **Read chat without a video.** **Chat only** replays DGG chat from any date and time in the archive. Drag the line to move within the day, or jump by 10 seconds or 1 minute. Chat can stand left, in the middle, right or fill the window, and the top bar can be hidden.
+- **Use the keyboard.** In both players `Space` or `K` plays and pauses, `J` and `L` skip 10 seconds, the arrow keys skip 5, `M` mutes, `C` toggles subtitles and `F` toggles fullscreen. In Chat only, `Space` plays and pauses and the arrow keys skip 10 seconds, or 1 minute with `Shift`.
+- **Pick a look.** The sun or moon button switches between light and dark and holds eight colour themes: Blue-violet, Black, Midnight, Sky, Peach, Lilac, Mint and Rose. **Controls** in the player settings switches the desktop player bar between one pill and a thin row.
 - **Customize DGG replay.** Chat settings control timestamps, visible lines, Destiny highlights, NSFW and NSFL filtering, ignored users and keywords. **Match DGG badge visibility** is on by default. Turn it off to show normally hidden flairs. Click a name to highlight messages or right-click on desktop to preview recent messages. Search for an on-screen message to adjust sync. Archived polls appear when available. Replay supports animated DGG emotes and modifiers, combos, mentions, spoilers and platform links.
 
 ### Progress and preferences
 
 Library playback records a local checkpoint about once per second after the first three seconds. Guests use browser local storage. Signed-in viewers use a per-tab checkpoint and normally save to the server every 20 seconds when playback has moved at least three seconds. A newer checkpoint for the same account and unfinished VOD takes precedence on reload. While seek undo is available, normal saves pause. Custom URLs and clips do not save library progress.
 
-Signing in merges guest progress into the account. Chat and heatmap preferences sync across devices for signed-in viewers. Theater mode stays on the device and emote selections clear on refresh.
+Signing in merges guest progress into the account. Chat and heatmap preferences sync across devices for signed-in viewers. Theater mode, the colour theme and the style of the player bar stay on the device. Emote selections clear on refresh.
 
 ## Android TV Companion App
 
