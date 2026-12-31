@@ -1,0 +1,42 @@
+.account-menu {
+  min-width: 210px;
+  font-size: 14px;
+}
+.account-menu > button {
+  min-height: 38px;
+  font-size: 14px;
+}
+.account-menu > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.account-menu svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+}
+.account-menu-user {
+  display: grid;
+  padding: 8px 14px 6px;
+}
+.account-menu-user strong {
+  font-size: 15px;
+}
+.account-menu-user span {
+  opacity: 0.75;
+}
+.account-menu h3 {
+  padding: 10px 14px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.account-menu hr {
+  margin: 6px 14px;
+  border-color: color-mix(in srgb, var(--menu-ink) 18%, transparent);
+}
+@media (pointer: coarse) {
+  .account-menu > button {
+    min-height: 42px;
+  }
+}

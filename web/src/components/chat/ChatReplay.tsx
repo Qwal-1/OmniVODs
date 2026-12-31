@@ -1200,7 +1200,9 @@ export function ChatReplay({
   };
 
   const hasHighlight = highlightedLower.length > 0;
-  const showTopBar = effectiveStartMs === undefined || !hideInternalSettingsButton;
+  // The notice in the empty chat has the button for it, except where chat is too old.
+  const showStartLine = effectiveStartMs === undefined && (isTvMode || olderThanChatRetention);
+  const showTopBar = showStartLine || !hideInternalSettingsButton;
 
   return (
     <div className="chat-surface relative flex flex-col h-full bg-white dark:bg-pane text-[13px] leading-[1.38] max-lg:landscape:text-[12px] max-lg:landscape:leading-[1.3]">
@@ -1227,17 +1229,17 @@ export function ChatReplay({
                 )}
               </button>
             )}
-            {effectiveStartMs === undefined ? (
+            {showStartLine ? (
               <button
                 type="button"
                 onClick={() => {
                   setShowSettings(true);
                   setShowManualInput(true);
                 }}
-                className="inline-flex items-center gap-1 text-[11px] text-amber-600 hover:text-amber-700 dark:text-amber-300 dark:hover:text-amber-200 cursor-pointer"
+                className={isTvMode ? 'inline-flex items-center gap-1 text-[11px] text-amber-300' : 'chat-start-line'}
               >
                 <Clock className="w-3 h-3" />
-                No start time — click to configure
+                {isTvMode ? 'No start time — click to configure' : <>No start time <span>Set it</span></>}
               </button>
             ) : null}
           </div>
@@ -1856,7 +1858,7 @@ export function ChatReplay({
               const renderGapNotice = (g: (typeof resolvedGapWindows)[number]) => (
                 <div
                   key={`gap-${g.partIndex}-${g.atVideoSec}`}
-                  className="my-1.5 px-2.5 py-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200/90 text-[11px] leading-snug flex items-start gap-1.5"
+                  className="chat-aside my-1.5 px-2.5 py-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200/90 text-[11px] leading-snug flex items-start gap-1.5"
                 >
                   <FastForward className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <span>

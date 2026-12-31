@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { getPaginationPages } from '../../lib/pagination';
+import './library-list.css';
 
 export function LibraryPagination({
   className,
@@ -20,14 +21,14 @@ export function LibraryPagination({
         disabled={page <= 1}
         aria-label="Previous page"
         title="Previous page"
-        className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
+        className="page-button"
       >
         <ChevronLeft className="w-5 h-5" />
       </button>
 
       {getPaginationPages(page, totalPages).map((entry, idx) =>
         entry === 'ellipsis' ? (
-          <span key={`e-${idx}`} className="px-2 py-1.5 text-zinc-400 dark:text-zinc-500 select-none">
+          <span key={`e-${idx}`} className="px-2 py-1.5 select-none">
             …
           </span>
         ) : (
@@ -36,11 +37,7 @@ export function LibraryPagination({
             type="button"
             onClick={() => goToPage(entry)}
             aria-current={entry === page ? 'page' : undefined}
-            className={`min-w-10 h-10 px-2 rounded-lg tabular-nums cursor-pointer transition-colors ${
-              entry === page
-                ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-white font-bold'
-                : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800'
-            }`}
+            className="page-button"
           >
             {entry}
           </button>
@@ -53,7 +50,7 @@ export function LibraryPagination({
         disabled={page >= totalPages}
         aria-label="Next page"
         title="Next page"
-        className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
+        className="page-button"
       >
         <ChevronRight className="w-5 h-5" />
       </button>

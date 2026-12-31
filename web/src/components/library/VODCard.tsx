@@ -89,7 +89,7 @@ export function VODCard({
                 href="https://www.destiny.gg/bigscreen"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 font-medium transition-colors"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-go/15 hover:bg-go/25 text-go font-medium transition-colors"
               >
                 destiny.gg
                 <ExternalLink className="w-2.5 h-2.5" />
@@ -126,7 +126,7 @@ export function VODCard({
                     title={ch.topic}
                     className="w-full text-left flex items-center gap-1.5 text-[13px] hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded px-1.5 py-1 cursor-pointer no-underline"
                   >
-                    <span className="tabular-nums font-semibold text-sky-600 dark:text-sky-400 shrink-0">{formatHMS(ch.startSec)}</span>
+                    <span className="tabular-nums font-semibold text-go shrink-0">{formatHMS(ch.startSec)}</span>
                     {ch.subject && (
                       <span className={`px-1 rounded border text-[10px] shrink-0 ${subjectColor(ch.subject)}`}>
                         {ch.subject}

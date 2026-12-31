@@ -11,7 +11,7 @@ export function HighlightText({ text, terms }: { text: string; terms: string[] }
         i % 2 === 1 ? (
           <mark
             key={i}
-            className="bg-amber-300/60 dark:bg-sky-500/30 text-inherit rounded-sm px-0.5"
+            className="bg-go/30 text-inherit rounded-sm px-0.5"
           >
             {part}
           </mark>

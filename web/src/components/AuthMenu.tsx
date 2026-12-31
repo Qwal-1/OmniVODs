@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BarChart3,
@@ -18,7 +18,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
 import { importAdminStatsModal } from '../lib/preload';
 import './watch/watch.css';
-import { DggLogo, DiscordLogo, GoogleLogo, KickLogo, YouTubeLogo } from './BrandLogos';
+import './account-menu.css';
+import { DggLogo, DiscordLogo, GoogleLogo, KickMark, YouTubeMark } from './BrandLogos';
 import { resetDggAssetsCache } from './chat/dggAssets';
 import { dialogIntro, dialogTitle } from './library/dialogStyles';
 import { LibraryDialog } from './library/LibraryDialog';
@@ -52,15 +53,41 @@ const PROVIDER_META: Record<
   },
 };
 
+/** What admins can start from the menu. */
+const ADMIN_SYNCS: {
+  heading: string;
+  backfill?: boolean;
+  items: { target: SyncTarget; label: string; title: string; icon: ReactNode }[];
+}[] = [
+  {
+    heading: 'Sync',
+    items: [
+      { target: 'all', label: 'Sync All', icon: <RefreshCw />, title: 'Sync Kick (Live & VODs), YouTube (Live & OmniBased RSS), LWOD chapters, DGG emotes/flairs, and prune expired links' },
+      { target: 'sheets', label: 'Sync LWOD Chapters', icon: <FileSpreadsheet />, title: 'Fetch the latest LWOD Google Sheet chapters (current week & recent edits) and match them to VODs' },
+      { target: 'youtube', label: 'Sync YouTube VODs (OmniBased)', icon: <YouTubeMark />, title: 'Fetch recent @OmniBased YouTube RSS uploads and hand over finished live streams' },
+      { target: 'youtube_live', label: 'Sync YouTube Live (@destiny)', icon: <Radio />, title: 'Check @destiny/live on YouTube for an active livestream and link it to Kick' },
+      { target: 'kick', label: 'Sync Kick (Live & VODs)', icon: <KickMark />, title: 'Fetch active Kick livestream and recent Kick VODs, match to YouTube VODs, and prune expired Kick mirrors' },
+      { target: 'assets', label: 'Sync DGG Emotes & Flairs', icon: <Smile />, title: 'Refresh cached DGG chat emotes and subscriber flairs' },
+    ],
+  },
+  {
+    heading: 'Full archive backfill',
+    backfill: true,
+    items: [
+      { target: 'backfill_all', label: 'Backfill All (OmniBased + LWOD)', icon: <Database />, title: 'Full historical import of all @OmniBased YouTube uploads and all LWOD archive sheets in the background' },
+      { target: 'backfill_omnibased', label: 'Backfill OmniBased (All Uploads)', icon: <YouTubeMark />, title: 'Paginate and import the entire @OmniBased YouTube upload history in the background' },
+      { target: 'backfill_lwod', label: 'Backfill LWOD (All Chapters)', icon: <FileSpreadsheet />, title: 'Discover and import all historical LWOD Google Sheets chapters in the background' },
+    ],
+  },
+];
+
 export function AuthMenu({
   compact = false,
-  menuItems,
   onSync,
   syncingTarget: externalSyncingTarget,
   backfillRunning: externalBackfillRunning,
 }: {
   compact?: boolean;
-  menuItems?: (closeMenu: () => void) => ReactNode;
   onSync?: (target: SyncTarget) => void | Promise<void>;
   syncingTarget?: string | null;
   backfillRunning?: boolean;
@@ -201,178 +228,55 @@ export function AuthMenu({
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <span data-keep className="w-5 h-5 rounded-full bg-sky-500/20 dark:bg-go/30 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+              <span data-keep className="w-5 h-5 rounded-full bg-go/25 text-(--menu-accent) flex items-center justify-center shrink-0">
                 <UserIcon className="w-3 h-3" />
               </span>
             )}
             <span data-keep className="hidden sm:inline max-w-[110px] truncate">{user.displayName}</span>
-            {user.isAdmin && <Crown className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />}
+            {user.isAdmin && <Crown className="w-3.5 h-3.5 text-(--menu-accent) shrink-0" />}
           </button>
 
           {menuOpen && (
-            <div
-              className={`absolute right-0 top-11 z-50 ${
-                user.isAdmin || menuItems ? 'w-60' : 'w-52'
-              } max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-lg bg-white dark:bg-menu border border-zinc-200 dark:border-zinc-700/90 py-1.5 shadow-xl dark:shadow-2xl text-xs`}
-            >
-              <div className="px-3 py-1.5 border-b border-zinc-200 dark:border-zinc-800">
-                <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{user.displayName}</div>
-                <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  <span>{PROVIDER_META[user.provider]?.badge ?? user.provider}</span>
-                  {user.isAdmin && (
-                    <span className="px-1.5 py-0.2 rounded bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px]">
-                      Admin
-                    </span>
-                  )}
-                </div>
+            <div className="watch-menu account-menu">
+              <div className="account-menu-user">
+                <strong className="truncate">{user.displayName}</strong>
+                <span>{PROVIDER_META[user.provider]?.badge ?? user.provider}{user.isAdmin && ', admin'}</span>
               </div>
               {user.isAdmin && (
-                <div className="py-1 border-b border-zinc-200 dark:border-zinc-800">
-                  <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                    Admin
-                  </div>
+                <>
+                  <h3>Admin</h3>
                   <button
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
                       setShowStatsModal(true);
                     }}
-                    className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
                   >
-                    <BarChart3 className="w-3.5 h-3.5 text-sky-500" />
+                    <BarChart3 />
                     Site Stats
                   </button>
-                  <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
-                  <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                    Sync
-                  </div>
-                  <button
-                    type="button"
-                    disabled={Boolean(syncingTarget)}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void handleAdminSync('all');
-                    }}
-                    title="Sync Kick (Live & VODs), YouTube (Live & OmniBased RSS), LWOD chapters, DGG emotes/flairs, and prune expired links"
-                    className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 text-sky-600 dark:text-sky-400 ${syncingTarget ? 'animate-spin' : ''}`} />
-                    {syncingTarget ? 'Syncing...' : 'Sync All'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(syncingTarget)}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void handleAdminSync('sheets');
-                    }}
-                    title="Fetch the latest LWOD Google Sheet chapters (current week & recent edits) and match them to VODs"
-                    className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    Sync LWOD Chapters
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(syncingTarget)}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void handleAdminSync('youtube');
-                    }}
-                    title="Fetch recent @OmniBased YouTube RSS uploads and hand over finished live streams"
-                    className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                  >
-                    <YouTubeLogo className="w-4 h-3 shrink-0" />
-                    Sync YouTube VODs (OmniBased)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(syncingTarget)}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void handleAdminSync('youtube_live');
-                    }}
-                    title="Check @destiny/live on YouTube for an active livestream and link it to Kick"
-                    className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                  >
-                    <Radio className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                    Sync YouTube Live (@destiny)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(syncingTarget)}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void handleAdminSync('kick');
-                    }}
-                    title="Fetch active Kick livestream and recent Kick VODs, match to YouTube VODs, and prune expired Kick mirrors"
-                    className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                  >
-                    <KickLogo className="w-3.5 h-3.5" />
-                    Sync Kick (Live &amp; VODs)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(syncingTarget)}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void handleAdminSync('assets');
-                    }}
-                    title="Refresh cached DGG chat emotes and subscriber flairs"
-                    className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                  >
-                    <Smile className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-                    Sync DGG Emotes &amp; Flairs
-                  </button>
-                  <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
-                  <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                    Full Archive Backfill
-                  </div>
-                  <button
-                    type="button"
-                    disabled={backfillRunning}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void handleAdminSync('backfill_all');
-                    }}
-                    title="Full historical import of all @OmniBased YouTube uploads and all LWOD archive sheets in the background"
-                    className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-900 dark:text-zinc-100 cursor-pointer"
-                  >
-                    <Database className="w-3.5 h-3.5 text-violet-500 dark:text-violet-400 shrink-0" />
-                    Backfill All (OmniBased + LWOD)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={backfillRunning}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void handleAdminSync('backfill_omnibased');
-                    }}
-                    title="Paginate and import the entire @OmniBased YouTube upload history in the background"
-                    className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                  >
-                    <YouTubeLogo className="w-4 h-3 shrink-0" />
-                    Backfill OmniBased (All Uploads)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={backfillRunning}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void handleAdminSync('backfill_lwod');
-                    }}
-                    title="Discover and import all historical LWOD Google Sheets chapters in the background"
-                    className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    Backfill LWOD (All Chapters)
-                  </button>
-                </div>
-              )}
-              {menuItems && (
-                <div className="py-1 border-b border-zinc-200 dark:border-zinc-800">
-                  {menuItems(() => setMenuOpen(false))}
-                </div>
+                  {ADMIN_SYNCS.map((group) => (
+                    <Fragment key={group.heading}>
+                      <h3>{group.heading}</h3>
+                      {group.items.map(({ target, label, title, icon }) => (
+                        <button
+                          key={target}
+                          type="button"
+                          title={title}
+                          disabled={group.backfill ? backfillRunning : Boolean(syncingTarget)}
+                          onClick={() => {
+                            setMenuOpen(false);
+                            void handleAdminSync(target);
+                          }}
+                        >
+                          {target === 'all' && syncingTarget ? <RefreshCw className="animate-spin" /> : icon}
+                          {target === 'all' && syncingTarget ? 'Syncing...' : label}
+                        </button>
+                      ))}
+                    </Fragment>
+                  ))}
+                  <hr />
+                </>
               )}
               <button
                 type="button"
@@ -380,9 +284,8 @@ export function AuthMenu({
                   setMenuOpen(false);
                   void logout();
                 }}
-                className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center gap-2 text-zinc-700 dark:text-zinc-200 cursor-pointer"
               >
-                <LogOut className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+                <LogOut />
                 Sign out
               </button>
             </div>
@@ -459,7 +362,7 @@ export function AuthMenu({
       {syncToast &&
         !onSync &&
         createPortal(
-          <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-zinc-900/95 border border-zinc-700 px-3 py-2 text-xs font-medium text-emerald-400 shadow-xl">
+          <div className="fixed bottom-4 right-4 z-50 rounded-full bg-(--menu-surface) text-(--menu-ink) px-4 py-2.5 text-sm font-medium shadow-xl">
             {syncToast}
           </div>,
           document.body

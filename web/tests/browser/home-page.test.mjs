@@ -149,3 +149,11 @@ test('a colour theme applies at once and survives a reload', async t => {
   await waitForTitles(page, allTitles);
   assert.equal(await palette(), 'blue-violet');
 });
+
+test('an empty search names what was searched for and can be cleared', async t => {
+  const { page } = await openApp(t, '/?q=zebra');
+  await page.getByText('No VODs found for “zebra”.').waitFor();
+  await page.locator('.library-empty').getByRole('button', { name: 'Clear search' }).click();
+  await waitForTitles(page, allTitles);
+  await page.waitForURL(url => !url.searchParams.has('q'));
+});

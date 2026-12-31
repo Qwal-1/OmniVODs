@@ -64,3 +64,20 @@
 :root:has(.player-loading:not([data-done='true'])) .chat-loading-eye {
   display: none;
 }
+.chat-start-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--menu-ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.chat-start-line span {
+  padding: 1px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--menu-accent) 22%, transparent);
+  font-weight: 600;
+}
+.chat-start-line:hover span {
+  background: color-mix(in srgb, var(--menu-accent) 34%, transparent);
+}

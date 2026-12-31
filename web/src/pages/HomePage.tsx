@@ -11,6 +11,7 @@ import type { LibraryFilters, SortOption } from '../components/library/libraryFi
 import { LibraryFooter } from '../components/library/LibraryFooter';
 import { LibraryHeader } from '../components/library/LibraryHeader';
 import { libraryTools } from '../components/library/LibraryTools';
+import { emptySearchText, LibraryEmpty } from '../components/library/LibraryEmpty';
 import { LibraryPagination } from '../components/library/LibraryPagination';
 import '../components/library/library-fade.css';
 import { TvAppModal } from '../components/library/TvAppModal';
@@ -581,14 +582,14 @@ export function HomePage() {
         {((activeFilterCount > 0 && !showFilters) || syncToast) && (
           <div className="mb-4 flex flex-wrap items-center gap-1.5 text-sm">
             {activeFilterCount > 0 && !showFilters && <ActiveFilterPills filters={filters} />}
-            {syncToast && <span className="px-2 text-emerald-700 dark:text-emerald-300 font-medium">{syncToast}</span>}
+            {syncToast && <span className="px-2 font-medium">{syncToast}</span>}
           </div>
         )}
 
         {user?.isAdmin && backfill?.running && (
-          <div className="mb-4 rounded-xl bg-sky-500/10 border border-sky-500/30 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sky-800 dark:text-sky-200 font-medium">
-              <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-sky-400 shrink-0" />
+          <div className="mb-4 rounded-xl bg-(--lid-surface) px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 font-medium">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-(--menu-accent) shrink-0" />
               <span>
                 {backfill.phase === 'fetching_omnibased' && `Fetching @OmniBased uploads (${backfill.progress} found)...`}
                 {backfill.phase === 'saving_omnibased' && `Indexing @OmniBased VODs (${backfill.progress}/${backfill.total})...`}
@@ -597,7 +598,7 @@ export function HomePage() {
                 {(!backfill.phase || backfill.phase === 'starting') && 'Starting backfill...'}
               </span>
             </div>
-            <div className="flex items-center gap-3 text-[11px] text-sky-700 dark:text-sky-300">
+            <div className="flex items-center gap-3 text-[13px]">
               {backfill.youtubeVods > 0 && <span>{backfill.youtubeVods} OmniBased</span>}
               {backfill.sheetsVods > 0 && <span>{backfill.sheetsVods} LWOD</span>}
               {backfill.matched > 0 && <span>{backfill.matched} matched</span>}
@@ -626,15 +627,13 @@ export function HomePage() {
             ))}
           </div>
         ) : searchFailed ? (
-          <div className="text-center py-20" role="alert">
-            <p className="mb-2">Couldn’t load the VOD library.</p>
-            <button className="text-sky-600 dark:text-sky-400 underline" onClick={() => void loadVODs()}>Retry search</button>
-          </div>
+          <LibraryEmpty failed text="The VODs couldn’t be loaded." button="Try again" onClick={() => void loadVODs()} />
         ) : items.length === 0 ? (
-          <div className="text-center py-20 text-zinc-500">
-            <p className="text-base mb-2">No VODs matched your search.</p>
-            <p className="text-xs">Try clearing filters or searching for another topic.</p>
-          </div>
+          <LibraryEmpty
+            text={emptySearchText(query, activeFilterCount - (query.trim() ? 1 : 0))}
+            button={activeFilterCount > 0 ? 'Clear search' : undefined}
+            onClick={resetFilters}
+          />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-9">
             {items.map((vod, idx) => (
