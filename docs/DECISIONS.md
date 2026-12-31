@@ -64,3 +64,10 @@ Decision: `web/src/theme.css` gives Tailwind's zinc and sky colours new values, 
 Why: The owner found the old look busy and soulless and picked this direction from mockups (owner, 2026-12-31). Variables restyle every part without rewriting its classes, and TV shares the chat and player components.
 Rejected: Loading the font from Google Fonts, which would send every visitor's address to Google.
 Consequences: `zinc` classes are blue outside TV mode. Use the named colours instead of hex values, and check shared components in TV mode too.
+
+## D-010: Split thumbnails blink, and the player has one floating panel
+Date: 2026-12-31 | Status: Accepted
+Decision: A VOD with both recordings shows one card, split along a curved line. Pointing at a side shuts the card along that line and opens it on that recording. The curves are CSS clip paths driven by registered custom properties (`split-thumbnail.css`). Both players share `PlayerPanel`, a see-through panel over the video that sits below it on an upright phone. Chat activity is drawn as thin bars (`bars` in `activity.ts`). The highlight colour is purple, set once by `--highlight` in `theme.css`.
+Why: The owner picked these from mockups (owner, 2026-12-31). Red and green no longer mark the two players, so the choice needed another sign.
+Rejected: Buttons to switch the picture, and more eyes on the card, which the owner found too much.
+Consequences: Touch screens have no blink, only the split. Old browsers without `@property` swap the pictures without the animation. The clip editor still draws chat activity as a filled wave.

@@ -39,7 +39,7 @@ export function WatchTopBar({
     <header
       data-tv-hide
       data-theater={theaterMode || undefined}
-      className="h-12 max-lg:landscape:h-9 shrink-0 bg-zinc-50 dark:bg-bar px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-3"
+      className="watch-bar h-12 max-lg:landscape:h-9 shrink-0 bg-zinc-50 dark:bg-pane px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-3"
     >
       <div className="flex items-center gap-4 min-w-0">
         <Link

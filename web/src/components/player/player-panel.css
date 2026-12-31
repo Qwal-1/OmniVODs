@@ -1,0 +1,75 @@
+.player-panel {
+  position: absolute;
+  inset: auto 12px 12px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 16px;
+  padding: 8px 16px 8px 14px;
+  border-radius: 18px;
+  background: rgb(6 24 41 / 0.5);
+  backdrop-filter: blur(10px) saturate(1.3);
+}
+.player-panel > :not(.player-eye) {
+  grid-column: 2;
+}
+.player-eye {
+  width: 56px;
+  height: 40px;
+  border-radius: 14px;
+  transition: scale 150ms;
+}
+.player-eye:hover {
+  scale: 1.06;
+}
+.has-timeline > .player-eye {
+  grid-row: 1 / span 2;
+  width: 84px;
+  height: 60px;
+}
+/* Lights up the chapter under the mouse. */
+.timeline-chapter {
+  position: absolute;
+  inset-block: 0 8px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.16);
+  pointer-events: none;
+}
+@media (max-width: 1023px) and (orientation: landscape) {
+  .player-panel {
+    inset: auto 8px 8px;
+    column-gap: 10px;
+    padding: 6px 12px 6px 10px;
+    border-radius: 14px;
+  }
+  .has-timeline > .player-eye {
+    width: 62px;
+    height: 44px;
+  }
+}
+/* Below the video, where nothing needs to shine through. */
+@media (max-width: 1023px) and (orientation: portrait) {
+  .player-panel {
+    position: static;
+    column-gap: 6px;
+    padding: 6px 12px;
+    border-radius: 0;
+    background: #061829;
+    backdrop-filter: none;
+  }
+  .has-timeline > .player-timeline {
+    grid-area: 1 / 1 / auto / -1;
+  }
+  .has-timeline > :not(.player-timeline) {
+    grid-row: 2;
+  }
+  .player-panel > .player-eye {
+    width: 48px;
+    height: 34px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-eye {
+    transition: none;
+  }
+}

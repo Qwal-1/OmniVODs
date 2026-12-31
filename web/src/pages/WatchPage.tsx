@@ -1037,8 +1037,16 @@ export function WatchPage() {
     </>
   );
 
+  // The light of the picture spills onto the page around it. Theater mode has no page around the video.
+  const framed = !isTvMode && !theaterMode;
+
   return (
-    <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden">
+    <div className={`h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden ${framed ? 'watch-framed' : ''}`}>
+      {framed && mediaThumbnailUrl && (
+        <div className="watch-glow" aria-hidden="true">
+          <img src={mediaThumbnailUrl} alt="" />
+        </div>
+      )}
       {/* Compact Top Bar */}
       <WatchTopBar
         vod={vod}
@@ -1072,8 +1080,8 @@ export function WatchPage() {
           origin={replayOrigin ?? 0} duration={effectiveDurationSec} gaps={chatTimeGaps} seek={handleSeek}
         >
         {/* Left: Player + Active Chapter Bar */}
-        <div className="flex-1 max-lg:portrait:flex-none flex flex-col min-w-0 min-h-0 bg-black">
-          <div className="flex-1 min-h-[240px] max-lg:min-h-0 max-lg:portrait:flex-none max-lg:portrait:w-full relative">
+        <div className="watch-stage flex-1 max-lg:portrait:flex-none flex flex-col min-w-0 min-h-0 bg-black">
+          <div className="watch-video flex-1 min-h-[240px] max-lg:min-h-0 max-lg:portrait:flex-none max-lg:portrait:w-full relative">
             {vod.source === 'twitch' ? (
               <TwitchPlayer
                 ref={playerRef}
@@ -1205,7 +1213,7 @@ export function WatchPage() {
           title="Drag to resize chat (double-click to reset)"
           onPointerDown={handleChatResizeStart}
           onDoubleClick={handleChatResizeReset}
-          className={`hidden ${theaterMode ? '' : 'lg:flex'} w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-50 dark:bg-pane ${
+          className={`watch-divider hidden ${theaterMode ? '' : 'lg:flex'} w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-50 dark:bg-pane ${
             isResizingChat ? 'bg-sky-500/15' : ''
           }`}
         >

@@ -18,6 +18,7 @@ import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { KickLogo } from '../BrandLogos';
 import { LIVE_TOLERANCE_SEC, timelinePosition, YouTubeLiveEnd } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
+import { PlayerPanel } from './PlayerPanel';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import { PlayerTransport } from './PlayerTransport';
 import type { StoryboardSegment } from './thumbnailSprites';
@@ -1137,19 +1138,17 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
 
       {/* Custom Controls Overlay (sits below video on mobile portrait; omitted on TV) */}
       {!isTvMode && (
-      <div
-        ref={controlsRef}
+      <PlayerPanel
+        panelRef={controlsRef}
+        visible={showOverlayBar}
+        playing={playing}
+        onTogglePlay={togglePlay}
         onClick={(e) => {
           e.stopPropagation();
           if (e.detail > 0) focusYouTubeIframe();
         }}
-        className={`activity-overlay absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/65 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
-          showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-        data-tv-hide
-      >
-            {!hideTimeline && (
-            <PlayerSeekbar
+        timeline={!hideTimeline && (
+          <PlayerSeekbar
               accent="youtube"
               hover={hover}
               duration={shownDuration}
@@ -1165,18 +1164,14 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
               onScrub={scrubTo}
               onScrubEnd={endScrub}
             />
-            )}
-
-            {/* Bottom Controls Row */}
-            <div className="player-controls flex items-center justify-between text-xs text-zinc-200">
+        )}
+      >
               <PlayerTransport
                 accent="youtube"
-                playing={playing}
                 pendingSkipSec={pendingSkipSec}
                 muted={muted}
                 volume={volume}
                 maxVolume={100}
-                onTogglePlay={togglePlay}
                 onSkip={queueSkip}
                 onToggleMute={toggleMute}
                 onVolumeChange={changeVolume}
@@ -1190,7 +1185,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                     onCatchUp={cycleCatchUp}
                   />
                 ) : (
-                  <span className="player-time whitespace-nowrap font-mono text-[11px] text-zinc-300">
+                  <span className="player-time whitespace-nowrap tabular-nums text-[13px] text-zinc-200">
                     <span>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))} /</span> <span>{formatHMS(shownDuration)}</span>
                   </span>
                 )}
@@ -1308,8 +1303,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   <Maximize className="w-4 h-4" />
                 </button>
               </div>
-            </div>
-          </div>
+      </PlayerPanel>
       )}
     </div>
   );

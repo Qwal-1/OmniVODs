@@ -29,7 +29,7 @@ export function VODCard({
   const watched = isVodWatched(vod);
   const inProgress = !watched && vod.watchedSec > 0;
   return (
-    <div className="group flex flex-col">
+    <div className="vod-card group flex flex-col">
       <VODCardThumbnail vod={vod} index={idx} watched={watched} />
 
       <div className="pt-3 flex-1 flex items-start gap-2.5">

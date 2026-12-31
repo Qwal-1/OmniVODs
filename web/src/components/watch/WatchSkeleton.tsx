@@ -9,7 +9,7 @@ export function WatchSkeleton({
   const msgWidths = ['w-44', 'w-32', 'w-52', 'w-28', 'w-48', 'w-36', 'w-40', 'w-56', 'w-24', 'w-44'];
   return (
     <div
-      className="h-dvh bg-zinc-50 dark:bg-page flex flex-col overflow-hidden"
+      className={`h-dvh bg-zinc-50 dark:bg-page flex flex-col overflow-hidden ${theaterMode ? '' : 'watch-framed'}`}
       aria-busy="true"
       aria-label="Loading VOD"
     >
@@ -27,8 +27,8 @@ export function WatchSkeleton({
 
       {/* Main player + chat skeleton */}
       <div className={`flex-1 min-h-0 flex flex-col ${chatSide === 'left' ? 'lg:flex-row-reverse' : 'lg:flex-row'}`}>
-        <div className="flex-1 min-w-0 flex flex-col bg-black/95">
-          <div className="flex-1 w-full skeleton-shimmer opacity-80" />
+        <div className="watch-stage flex-1 min-w-0 flex flex-col bg-black/95">
+          <div className="watch-video flex-1 w-full skeleton-shimmer opacity-80" />
           <div className={`${theaterMode ? 'hidden' : 'flex'} h-10 shrink-0 bg-white dark:bg-pane border-t border-zinc-200 dark:border-zinc-800/80 px-3 items-center gap-3`}>
             <div className="h-4 w-16 rounded skeleton-shimmer" />
             <div className="h-4 w-64 max-w-[60%] rounded skeleton-shimmer" />

@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState, type ImgHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, Tv } from 'lucide-react';
+import { Tv } from 'lucide-react';
 import type { VODListItem } from '../../api/client';
 import { buildVodPath } from '../../lib/customVodUrl';
 import { formatHMS } from '../../lib/format';
 import { progressPercent, runtimeSec } from '../../lib/libraryProgress';
-
-const labelClass = 'inline-flex items-center gap-1 px-2 py-0.5 rounded bg-black/70 text-[13px] font-semibold text-white';
+import { PlatformLink } from './PlatformLink';
+import { SplitThumbnail } from './SplitThumbnail';
 
 export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: number; watched: boolean }) {
-  const [hovered, setHovered] = useState<'youtube' | 'kick' | null>(null);
   const [ytThumbBroken, setYtThumbBroken] = useState(false);
 
   useEffect(() => {
@@ -34,12 +33,8 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
       setYtThumbBroken(true);
     }
   };
-  const [topLayer, setTopLayer] = useState<'youtube' | 'kick'>('kick');
-  const hoveredRef = useRef<'youtube' | 'kick' | null>(null);
-  const rectRef = useRef<DOMRect | null>(null);
   const hasSplit = vod.source === 'youtube' && Boolean(vod.linkedKick);
   const watchBase = buildVodPath(vod);
-  const kickWatchPath = buildVodPath(vod, true);
   const imgLoading = index < 6 ? 'eager' : 'lazy';
   const imgFetchPriority = index < 3 ? 'high' : undefined;
 
@@ -64,17 +59,9 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
           ? `https://kick.com/destiny/videos/${encodeURIComponent(vod.externalId)}`
           : null;
 
-    const badgeClasses = `${labelClass} transition-colors ${externalHref ? 'hover:bg-black' : ''}`;
-
-    const badgeInner = (
-      <>
-        {vod.source === 'youtube' ? 'YouTube' : 'Kick'}
-      </>
-    );
-
     return (
       <div className="relative aspect-video rounded-xl bg-black overflow-hidden">
-        <Link to={watchBase} className="block w-full h-full">
+        <Link to={watchBase} className="block w-full h-full after:absolute after:inset-0 after:bg-linear-135 after:from-black/60 after:to-30%">
           {vod.thumbnailUrl ? (
             <img
               src={vod.thumbnailUrl}
@@ -91,22 +78,11 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
           )}
         </Link>
 
-        <div className="absolute top-2 left-2 z-30 flex items-center gap-1.5">
-          {externalHref ? (
-            <a
-              href={externalHref}
-              target="_blank"
-              rel="noreferrer"
-              className={`group/badge ${badgeClasses}`}
-              title={vod.source === 'youtube' ? 'Open VOD on YouTube' : 'Open VOD on Kick'}
-            >
-              {badgeInner}
-              <ExternalLink className="w-0 h-3 opacity-0 group-hover/badge:w-3 group-hover/badge:opacity-90 transition-all duration-200 shrink-0" />
-            </a>
-          ) : (
-            <span className={badgeClasses}>{badgeInner}</span>
-          )}
-        </div>
+        <PlatformLink
+          platform={vod.source === 'youtube' ? 'youtube' : 'kick'}
+          href={externalHref}
+          className="absolute top-2 left-2 z-30"
+        />
 
         {vod.isLive && (
           <span className="pointer-events-none absolute bottom-2 right-2 z-20 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white ">
@@ -125,148 +101,38 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
   const kickThumb = vod.linkedKick?.thumbnailUrl || vod.thumbnailUrl;
   const ytExternalUrl = `https://youtu.be/${encodeURIComponent(vod.externalId)}`;
   const kickExternalUrl = `https://kick.com/${encodeURIComponent(vod.linkedKick?.slug || 'destiny')}/videos/${encodeURIComponent(vod.linkedKick!.uuid)}`;
-  const ytClip =
-    hovered === 'youtube'
-      ? 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)'
-      : 'polygon(0% 0%, 100% 0%, 0% 100%, 0% 100%)';
-  const kickClip =
-    hovered === 'kick'
-      ? 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)'
-      : 'polygon(100% 0%, 100% 0%, 100% 100%, 0% 100%)';
-
-  const handleMouseEnter = (e: React.MouseEvent<HTMLDivElement>) => {
-    rectRef.current = e.currentTarget.getBoundingClientRect();
-  };
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = rectRef.current ?? e.currentTarget.getBoundingClientRect();
-    rectRef.current = rect;
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const nx = (e.clientX - rect.left) / rect.width;
-    const ny = (e.clientY - rect.top) / rect.height;
-    const side: 'youtube' | 'kick' = nx + ny < 1 ? 'youtube' : 'kick';
-    if (hoveredRef.current !== side) {
-      hoveredRef.current = side;
-      setHovered(side);
-      setTopLayer(side);
-    }
-  };
-
-  const handleMouseLeave = () => {
-    rectRef.current = null;
-    if (hoveredRef.current !== null) {
-      hoveredRef.current = null;
-      setHovered(null);
-    }
-  };
+  const image = (src: string, alt: string, extra?: ImgHTMLAttributes<HTMLImageElement>) =>
+    src ? (
+      <img
+        src={src}
+        alt={alt}
+        className="w-full h-full object-cover"
+        loading={imgLoading}
+        decoding="async"
+        {...extra}
+      />
+    ) : (
+      <div className="w-full h-full bg-zinc-900" />
+    );
 
   return (
-    <div
-      className="relative aspect-video rounded-xl bg-black overflow-hidden select-none"
-      onMouseEnter={handleMouseEnter}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
+    <SplitThumbnail
+      youtube={{
+        to: watchBase,
+        externalHref: ytExternalUrl,
+        image: image(ytThumb, `${vod.title} (YouTube)`, {
+          fetchPriority: imgFetchPriority,
+          onError: handleYtImgError,
+          onLoad: handleYtImgLoad,
+        }),
+      }}
+      kick={{
+        to: buildVodPath(vod, true),
+        externalHref: kickExternalUrl,
+        image: image(kickThumb, `${vod.title} (Kick)`),
+      }}
     >
-      {/* Top-Left Triangle: YouTube */}
-      <Link
-        to={watchBase}
-        style={{ clipPath: ytClip }}
-        className={`absolute inset-0 block transition-[clip-path] duration-[450ms] ease-out ${
-          topLayer === 'youtube' ? 'z-20' : 'z-10'
-        }`}
-        title="Watch on YouTube (OmniBased)"
-      >
-        {ytThumb ? (
-          <img
-            src={ytThumb}
-            alt={`${vod.title} (YouTube)`}
-            className="w-full h-full object-cover"
-            loading={imgLoading}
-            decoding="async"
-            fetchPriority={imgFetchPriority}
-            onError={handleYtImgError}
-            onLoad={handleYtImgLoad}
-          />
-        ) : (
-          <div className="w-full h-full bg-zinc-900" />
-        )}
-        <div
-          className={`absolute inset-0 transition-opacity duration-300 ${
-            hovered === 'youtube'
-              ? 'bg-gradient-to-br from-red-950/35 via-transparent to-black/40'
-              : 'bg-gradient-to-br from-black/35 via-transparent to-transparent'
-          }`}
-        />
-      </Link>
-
-      {/* Bottom-Right Triangle: Kick */}
-      <Link
-        to={kickWatchPath}
-        style={{ clipPath: kickClip }}
-        className={`absolute inset-0 block transition-[clip-path] duration-[450ms] ease-out ${
-          topLayer === 'kick' ? 'z-20' : 'z-10'
-        }`}
-        title="Watch on Kick"
-      >
-        {kickThumb ? (
-          <img
-            src={kickThumb}
-            alt={`${vod.title} (Kick)`}
-            className="w-full h-full object-cover"
-            loading={imgLoading}
-            decoding="async"
-          />
-        ) : (
-          <div className="w-full h-full bg-zinc-900" />
-        )}
-        <div
-          className={`absolute inset-0 transition-opacity duration-300 ${
-            hovered === 'kick'
-              ? 'bg-gradient-to-tl from-[#53FC18]/20 via-transparent to-black/45'
-              : 'bg-gradient-to-tl from-black/50 via-transparent to-transparent'
-          }`}
-        />
-      </Link>
-
-      {/* External platform links (clickable badges) */}
-      <a
-        href={ytExternalUrl}
-        target="_blank"
-        rel="noreferrer"
-        title="Open VOD on YouTube"
-        className={`group/badge absolute top-2 left-2 z-30 ${labelClass} transition-opacity duration-300 hover:bg-black ${
-          hovered === 'kick' ? 'opacity-0 pointer-events-none' : 'opacity-100'
-        }`}
-      >
-        YouTube
-        <ExternalLink className="w-0 h-3 opacity-0 group-hover/badge:w-3 group-hover/badge:opacity-90 transition-all duration-200 shrink-0" />
-      </a>
-
-      <a
-        href={kickExternalUrl}
-        target="_blank"
-        rel="noreferrer"
-        title="Open VOD on Kick"
-        className={`group/badge absolute bottom-2 right-2 z-30 ${labelClass} transition-opacity duration-300 hover:bg-black ${
-          hovered === 'youtube' ? 'opacity-0 pointer-events-none' : 'opacity-100'
-        }`}
-      >
-        Kick
-        <ExternalLink className="w-0 h-3 opacity-0 group-hover/badge:w-3 group-hover/badge:opacity-90 transition-all duration-200 shrink-0" />
-      </a>
-
-      {/* Crisp Diagonal Seam */}
-      <svg
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        className={`pointer-events-none absolute inset-0 z-20 w-full h-full transition-opacity ease-out ${
-          hovered ? 'opacity-0 duration-100 delay-0' : 'opacity-100 duration-300 delay-[220ms]'
-        }`}
-      >
-        <line x1="100" y1="0" x2="0" y2="100" className="stroke-zinc-50 dark:stroke-page" strokeWidth="1.8" />
-      </svg>
-
-      {/* Live badge in the bottom left, so it never overlaps the Kick label */}
+      {/* Live badge in the bottom left, so it never overlaps the Kick logo */}
       {vod.isLive && (
         <span className="pointer-events-none absolute bottom-2 left-2 z-30 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white ">
           <span className="relative flex h-2 w-2">
@@ -278,6 +144,6 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
       )}
 
       {progressBar}
-    </div>
+    </SplitThumbnail>
   );
 }

@@ -57,9 +57,36 @@ export function Eye({ state = 'open', follow = false, className }: {
           <circle cx="70" cy="50" r="17" className="fill-eye-line" />
           <circle cx="82" cy="38" r="7" fill="#fff" />
         </g>
-        {state === 'half' && <path d="M0 0H140V48Q70 62 0 48Z" className="fill-eye-lid stroke-eye-line" strokeWidth="6" />}
+        {state === 'half' && <path d="M0 0H140V48Q70 62 0 48Z" className="eye-lid fill-eye-lid stroke-eye-line" strokeWidth="6" />}
       </g>
       <path d={ALMOND} className="stroke-eye-line" strokeWidth="7" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Play and pause: the sign sits in the iris, and the lid drops while paused. */
+export function PlayEye({ playing, className }: { playing: boolean; className: string }) {
+  const clipId = `eye-${useId().replace(/:/g, '')}`;
+  return (
+    <svg viewBox="0 0 140 100" fill="none" className={className} aria-hidden="true">
+      <clipPath id={clipId}>
+        <path d={ALMOND} />
+      </clipPath>
+      <path d={ALMOND} fill="#fff" />
+      <g clipPath={`url(#${clipId})`}>
+        <circle cx="70" cy="50" r="38" className="fill-eye-iris" />
+        {playing ? (
+          <path d="M60 34v32M80 34v32" stroke="#fff" strokeWidth="11" strokeLinecap="round" />
+        ) : (
+          <path d="M60 37v28l23-14Z" fill="#fff" stroke="#fff" strokeWidth="5" strokeLinejoin="round" />
+        )}
+        <path
+          d="M-5-70H145V24Q70 44-5 24Z"
+          className={`fill-eye-lid stroke-eye-line transition-transform duration-200 motion-reduce:transition-none ${playing ? '-translate-y-[60px]' : ''}`}
+          strokeWidth="6"
+        />
+      </g>
+      <path d={ALMOND} className="stroke-eye-line" strokeWidth="6" strokeLinejoin="round" />
     </svg>
   );
 }

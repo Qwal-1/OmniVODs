@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { columns, mapBins, peaks, wave } from '../src/components/player/activity.ts';
+import { BAR_STEP, bars, columns, mapBins, peaks, wave } from '../src/components/player/activity.ts';
 const row = (start, messages = 1) => ({
   start,
   messages,
@@ -71,4 +71,20 @@ test('phone widths respect marker limits above three when space permits', () => 
   const points = peaks(bins,390,1500,4,6);
   assert.equal(points.filter(p=>p.dot).length,6);
   assert.equal(points.filter(p=>!p.dot).length,4);
+});
+
+test('bars leave missing chat empty and keep a short burst visible', () => {
+  const bins = mapBins([row(0, 1), row(15000, 20), row(45000, 3)], 0, 60, [], [], false);
+  const { filled, heights, path } = bars(bins, 120, 60);
+  assert.equal(filled[59].sec, 15);
+  assert.equal(heights.length, 120 / BAR_STEP);
+  assert.equal(heights[45 / BAR_STEP], 1);
+  assert.ok(heights.slice(60 / BAR_STEP, 90 / BAR_STEP).every((h) => h === 0));
+  assert.equal(path.split('M').length - 1, 90 / BAR_STEP);
+  assert.equal(bars([], 50, 60).path, '');
+
+  // One loud interval among many quiet ones must still stand out when they share a bar.
+  const day = mapBins(Array.from({ length: 1000 }, (_, i) => row(i * 15000, i === 500 ? 100 : 5)), 0, 15000, [], [], false);
+  const long = bars(day, 300, 15000).heights;
+  assert.equal(long.filter((h) => h > 0.5).length, 1);
 });

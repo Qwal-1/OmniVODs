@@ -1,0 +1,127 @@
+/* How far the middle of each curve in SplitThumbnail.tsx bends: 7 is the line at rest, and about 60
+   either way takes it past the edge of the card. */
+@property --split-seam {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 7;
+}
+@property --split-upper {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: -70;
+}
+@property --split-lower {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 70;
+}
+
+.split-thumb {
+  --split-time: 620ms;
+  --split-cover: var(--color-zinc-100);
+  --split-ink: var(--color-zinc-500);
+  /* Leaving the card doesn't blink. The line slides back instead. */
+  transition: --split-seam 320ms cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+.dark .split-thumb {
+  --split-cover: var(--color-raised);
+  --split-ink: var(--color-zinc-400);
+}
+.split-seam {
+  background: var(--color-zinc-50);
+}
+.dark .split-seam {
+  background: var(--color-page);
+}
+.split-shade {
+  background: linear-gradient(135deg, #0009, transparent 30%, transparent 70%, #0009);
+}
+.split-seam,
+.split-shade,
+.split-blink {
+  pointer-events: none;
+}
+
+.split-upper {
+  background: var(--split-cover);
+}
+.split-lower {
+  background: var(--split-cover);
+}
+.split-line {
+  background: var(--split-ink);
+}
+.split-lash {
+  position: absolute;
+  width: 9px;
+  height: 30px;
+  margin-left: -4.5px;
+  border-radius: 9px;
+  background: var(--split-ink);
+  transform-origin: 50% 0;
+}
+
+.split-youtube-logo,
+.split-kick-logo {
+  transition: opacity 200ms;
+}
+
+@media (hover: hover) {
+  .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) {
+    --split-seam: 64;
+    transition: --split-seam 0s calc(var(--split-time) * 0.5);
+  }
+  .split-thumb:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) {
+    --split-seam: -64;
+    transition: --split-seam 0s calc(var(--split-time) * 0.5);
+  }
+  .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .split-kick-logo,
+  .split-thumb:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .split-youtube-logo {
+    opacity: 0.55;
+  }
+  /* Two names for one blink, because changing sides has to start it again. */
+  .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .split-blink {
+    animation: split-blink-youtube var(--split-time) 60ms ease-in-out;
+  }
+  .split-thumb:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .split-blink {
+    animation: split-blink-kick var(--split-time) 60ms ease-in-out;
+  }
+  /* The watched eye below looks at the side you point at. A closed one stays closed. */
+  .vod-card .eye-lid {
+    transition: transform 200ms;
+  }
+  .vod-card:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .eye-pupil {
+    transform: translate(-19px, -9px);
+  }
+  .vod-card:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .eye-pupil {
+    transform: translate(21px, -9px);
+  }
+  .vod-card:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .eye-lid,
+  .vod-card:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .eye-lid {
+    transform: translateY(-30px);
+  }
+}
+
+@keyframes split-blink-youtube {
+  38%,
+  54% {
+    --split-upper: 7;
+    --split-lower: 7;
+  }
+}
+@keyframes split-blink-kick {
+  38%,
+  54% {
+    --split-upper: 7;
+    --split-lower: 7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-thumb {
+    transition: none !important;
+  }
+  .split-blink {
+    animation: none !important;
+  }
+}

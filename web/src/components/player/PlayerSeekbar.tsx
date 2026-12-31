@@ -89,8 +89,9 @@ export function PlayerSeekbar({
   const hoverChapter = useMemo(() => {
     if (hoverTimeSec === null || chapters.length === 0) return null;
     const idx = findActiveChapterIndex(chapters, hoverTimeSec);
-    return idx >= 0 ? chapters[idx] : null;
-  }, [hoverTimeSec, chapters]);
+    if (idx < 0) return null;
+    return { chapter: chapters[idx], endSec: chapters[idx + 1]?.startSec ?? duration };
+  }, [hoverTimeSec, chapters, duration]);
 
   return (
     <div className="relative player-timeline" onPointerLeave={hover.clear}>
@@ -100,7 +101,7 @@ export function PlayerSeekbar({
           hoverPct={hoverPct}
           hoverTimeSec={hoverTimeSec}
           duration={duration}
-          hoverChapter={hoverChapter}
+          hoverChapter={hoverChapter?.chapter ?? null}
           storyboard={storyboard}
           storyboardSegments={storyboardSegments}
           thumbnailTemplate={thumbnailTemplate}
@@ -110,6 +111,15 @@ export function PlayerSeekbar({
         </SeekbarTooltip>
       )}
 
+      {hoverChapter && (
+        <div
+          className="timeline-chapter"
+          style={{
+            left: `${(hoverChapter.chapter.startSec / duration) * 100}%`,
+            right: `${Math.max(0, 1 - hoverChapter.endSec / duration) * 100}%`,
+          }}
+        />
+      )}
       <ActivityControl hover={hover} visible={activityVisible} />
       {/* Interactive Chapter-Segmented Seekbar */}
       <div
@@ -158,7 +168,7 @@ export function PlayerSeekbar({
                 <span
                   key={ch.id}
                   style={{ left: `${pct}%` }}
-                  className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-black/90"
+                  className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-[#061829]"
                 />
               );
             })}

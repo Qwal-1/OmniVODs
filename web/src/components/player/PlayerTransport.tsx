@@ -1,4 +1,4 @@
-import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ActivitySettings } from './ChatActivity';
 import { ACCENT, type PlayerAccent } from './playerAccent';
@@ -7,13 +7,11 @@ import { formatSkipDelta, SEEK_STEP_SEC } from './usePendingSkip';
 
 interface PlayerTransportProps {
   accent: PlayerAccent;
-  playing: boolean;
   pendingSkipSec: number;
   muted: boolean;
   volume: number;
   /** YouTube counts volume to 100, a video element to 1. */
   maxVolume: number;
-  onTogglePlay: () => void;
   onSkip: (deltaSec: number) => void;
   onToggleMute: () => void;
   onVolumeChange: (volume: number) => void;
@@ -21,22 +19,13 @@ interface PlayerTransportProps {
   children: ReactNode;
 }
 
-/** The left half of the control bar: play, skip and volume. */
+/** The left half of the buttons: skip and volume. */
 export function PlayerTransport({
-  accent, playing, pendingSkipSec, muted, volume, maxVolume, onTogglePlay, onSkip, onToggleMute, onVolumeChange, children,
+  accent, pendingSkipSec, muted, volume, maxVolume, onSkip, onToggleMute, onVolumeChange, children,
 }: PlayerTransportProps) {
   return (
     <div className="flex items-center gap-3">
       <ActivitySettings />
-      <button
-        type="button"
-        onClick={onTogglePlay}
-        className="transport-button cursor-pointer"
-        title="Play/Pause (Space)"
-      >
-        {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-      </button>
-
       <button
         type="button"
         onClick={() => onSkip(-SEEK_STEP_SEC)}

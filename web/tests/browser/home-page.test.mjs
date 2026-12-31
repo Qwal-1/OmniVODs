@@ -48,3 +48,23 @@ test('a filter can be applied and cleared', async t => {
   assert.equal(await page.getByLabel('With chapters').isChecked(), false);
   await page.waitForURL(url => !url.searchParams.has('chapters'));
 });
+
+test('each half of a split picture opens its own player and shows its own picture', async t => {
+  const { page } = await openApp(t, '/');
+  const card = page.locator('.split-thumb');
+  const box = await card.boundingBox();
+  const kickSide = [box.x + box.width * 0.75, box.y + box.height * 0.55];
+  const seam = value => page.waitForFunction(expected =>
+    getComputedStyle(document.querySelector('.split-thumb')).getPropertyValue('--split-seam') === expected, value);
+
+  await seam('7');
+  await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.5);
+  await seam('64');
+  await page.mouse.move(...kickSide);
+  await seam('-64');
+  await page.mouse.move(box.x + box.width / 2, box.y - 40);
+  await seam('7');
+
+  await page.mouse.click(...kickSide);
+  await page.waitForURL('**/watch/kick/kick5');
+});

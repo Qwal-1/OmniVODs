@@ -19,6 +19,7 @@ import { formatHMS } from '../../lib/format';
 import { KICK_LIVE_HOLD_SEC, LIVE_TOLERANCE_SEC, LiveEdgeTracker, timelinePosition } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
+import { PlayerPanel } from './PlayerPanel';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import { PlayerTransport } from './PlayerTransport';
 import type { StoryboardSegment } from './thumbnailSprites';
@@ -1139,16 +1140,14 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
       {/* YouTube-like overlay control bar (omitted completely on Android TV where TvWatchOverlay owns controls) */}
       {!isTvMode && (
-      <div
-        ref={controlsRef}
-        data-tv-hide
+      <PlayerPanel
+        panelRef={controlsRef}
+        visible={showOverlayBar}
+        playing={playing}
+        onTogglePlay={togglePlay}
         onClick={(e) => e.stopPropagation()}
-        className={`activity-overlay absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-3.5 pb-3 pt-10 transition-opacity duration-200 max-lg:portrait:static max-lg:portrait:bg-none max-lg:portrait:bg-[#0d0e11] max-lg:portrait:border-t max-lg:portrait:border-zinc-800/80 max-lg:portrait:px-3 max-lg:portrait:pt-0.5 max-lg:portrait:pb-1.5 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
-          showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-      >
-        {!hideTimeline && (
-        <PlayerSeekbar
+        timeline={!hideTimeline && (
+          <PlayerSeekbar
           accent="kick"
           hover={hover}
           duration={shownDuration}
@@ -1164,17 +1163,13 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           onScrub={scrubTo}
         />
         )}
-
-        {/* Bottom Controls Row */}
-        <div className="player-controls flex items-center justify-between text-xs text-zinc-200">
+      >
           <PlayerTransport
             accent="kick"
-            playing={playing}
             pendingSkipSec={pendingSkipSec}
             muted={muted}
             volume={volume}
             maxVolume={1}
-            onTogglePlay={togglePlay}
             onSkip={queueSkip}
             onToggleMute={toggleMute}
             onVolumeChange={changeVolume}
@@ -1188,7 +1183,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 onCatchUp={cycleCatchUp}
               />
             ) : (
-              <span className="player-time whitespace-nowrap font-mono text-[11px] text-zinc-300">
+              <span className="player-time whitespace-nowrap tabular-nums text-[13px] text-zinc-200">
                 <span>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))} /</span> <span>{formatHMS(shownDuration)}</span>
               </span>
             )}
@@ -1337,8 +1332,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               <Maximize className="w-4 h-4" />
             </button>
           </div>
-        </div>
-      </div>
+      </PlayerPanel>
       )}
     </div>
   );

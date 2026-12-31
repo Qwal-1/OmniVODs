@@ -13,8 +13,9 @@ import { useAuth } from '../../context/AuthContext';
 import { ChartNoAxesColumn, X } from 'lucide-react';
 import { ensureEmotesStylesheet } from '../chat/dggAssets';
 import {
+  BAR_STEP,
+  bars,
   columns,
-  wave,
   hour,
   mapBins,
   markerX,
@@ -524,12 +525,12 @@ export function ActivityPreview({ hover }: { hover: Hover }) {
   const bins = d?.bins;
   const duration = d?.duration;
   const { width, hoverPct, peak } = hover;
-  const bars = useMemo(
+  const filled = useMemo(
     () => (bins && duration ? columns(bins, width, duration) : []),
     [bins, width, duration]
   );
   if (!d?.hasCoverage || !d.visible || hoverPct === null) return null;
-  const active = peak ?? bars[Math.min(width - 1, Math.floor(hoverPct * width))];
+  const active = peak ?? filled[Math.min(width - 1, Math.floor(hoverPct * width))];
   if (!active) return null;
   return (
     <div className="activity-preview text-[11px] text-zinc-200" role="status">
@@ -569,7 +570,7 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
     return () => observer.disconnect();
   }, [setWidth]);
   const { bins, duration, markers, emoteCount, dotCount } = d;
-  const { bars, heights, path } = useMemo(() => wave(bins, width, duration), [bins, width, duration]);
+  const { filled, heights, path } = useMemo(() => bars(bins, width, duration), [bins, width, duration]);
   const points = useMemo(
     () => (markers ? peaks(bins, width, duration, emoteCount, dotCount) : []),
     [bins, width, duration, markers, emoteCount, dotCount]
@@ -607,7 +608,7 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
   }, [points, highlighted]);
   const fraction = hoverPct ?? Math.min(1, Math.max(0, d.currentTime / duration));
   const index = Math.min(width - 1, Math.floor(width * fraction));
-  const active = peak ?? bars[index];
+  const active = peak ?? filled[index];
   const jump = (p: Bin) => d.seek(Math.max(0, p.sec - 15));
   const label = (p: Bin) =>
     stamp(p.sec) + ' · ' + p.leader!.name + ' ×' + p.leader!.count + ' · Play setup';
@@ -615,20 +616,20 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
     const rect = ref.current!.getBoundingClientRect();
     return duration * Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
   };
-  const height = 34;
+  const height = 44;
   // A nearby spike can be taller than the center of the emote. Leave the
   // same clearance over the curve while keeping the marker's true timestamp.
   function markerBottom(bin: Bin) {
     const x = Math.floor(markerX(bin.sec, width, duration));
-    const crest = Math.max(...heights.slice(Math.max(0, x - 14), x + 15));
-    return `calc(5px + ${crest * 100}%)`;
+    const crest = Math.max(0, ...heights.slice(Math.max(0, Math.floor((x - 14) / BAR_STEP)), Math.ceil((x + 15) / BAR_STEP)));
+    return `calc(3px + ${50 + crest * 46}%)`;
   }
   return (
     <>
       <div
         ref={ref}
         className="activity-plot"
-        style={{ height, marginTop: points.length ? 29 : 0, color: d.color }}
+        style={{ height, marginTop: points.length ? 20 : 0, color: d.color }}
         onBlur={hover.clear}
       >
         <svg
@@ -639,16 +640,11 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
           aria-hidden
         >
           {['played', 'ahead'].map((side, i) => {
-            const ink = i ? '#f4f6fb' : d.color;
+            const ink = i ? '#fff' : d.color;
             const name = id + side;
             return (
               <g key={side} className={'activity-' + side}>
                 <defs>
-                  <linearGradient id={name} x1="0" y1="0" x2="0" y2="1">
-                    <stop stopColor={ink} stopOpacity={i ? 0.75 : 0.98} />
-                    <stop offset=".52" stopColor={ink} stopOpacity={i ? 0.42 : 0.68} />
-                    <stop offset="1" stopColor={ink} stopOpacity=".12" />
-                  </linearGradient>
                   <clipPath id={name + 'Clip'}>
                     <rect
                       x={i ? fraction * width : 0}
@@ -660,12 +656,11 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
                 <path
                   clipPath={'url(#' + name + 'Clip)'}
                   d={path}
-                  fill={'url(#' + name + ')'}
                   stroke={ink}
-                  strokeOpacity=".7"
-                  strokeWidth="1"
+                  strokeOpacity={i ? 0.55 : 1}
+                  strokeWidth="2"
+                  strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
-                  strokeLinejoin="round"
                 />
               </g>
             );

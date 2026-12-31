@@ -41,6 +41,13 @@ html {
 }
 
 html:not(.tv-mode) {
+  /* The highlight colour. Change it here: first on dark blue, then on light blue. */
+  --highlight: #c7adff;
+  --highlight-hover: #d9c8ff;
+  --on-highlight: #1c0a45;
+  --highlight-light: #5a2fc2;
+  --highlight-light-hover: #6f45d6;
+  --on-highlight-light: #fff;
   --youtube-glow: 0 0 0 2px #0b2743;
   --kick-glow: 0 0 0 2px #0b2743;
   --default-font-family: Gabarito, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -53,11 +60,12 @@ html:not(.tv-mode) {
   /* Only `dark:` classes and the menus over the video use these, so both themes share them. */
   --color-page: #103457;
   --color-field: #0b2743;
-  --color-pane: #0b2743;
+  --color-pane: #061829;
   --color-bar: #103457;
   --color-raised: #143d64;
   --color-menu: #17446f;
   --color-ink: #f7fbff;
+  --color-progress: var(--highlight);
   --color-youtube-fill: var(--color-progress);
   --color-kick-fill: var(--color-progress);
 }
@@ -81,9 +89,9 @@ html:not(.dark):not(.tv-mode) {
   --color-sky-500: #0f76c2;
   --color-sky-600: #0a5c99;
   --color-sky-700: #084b7d;
-  --color-go: #0b2743;
-  --color-go-hover: #1a4a76;
-  --color-on-go: #fff;
+  --color-go: var(--highlight-light);
+  --color-go-hover: var(--highlight-light-hover);
+  --color-on-go: var(--on-highlight-light);
   --color-eye-iris: #0f76c2;
   --color-eye-lid: #5fb2e2;
 }
@@ -106,9 +114,9 @@ html:not(.tv-mode) .dark {
   --color-sky-300: #a9dcff;
   --color-sky-400: #7cc8ff;
   --color-sky-500: #3aa9f2;
-  --color-go: #ffd54a;
-  --color-go-hover: #ffe07a;
-  --color-on-go: #2d2200;
+  --color-go: var(--highlight);
+  --color-go-hover: var(--highlight-hover);
+  --color-on-go: var(--on-highlight);
   --color-eye-iris: #1d8fe0;
   --color-eye-lid: #3d7fb8;
 }
