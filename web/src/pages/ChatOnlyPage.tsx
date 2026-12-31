@@ -328,9 +328,9 @@ export function ChatOnlyPage() {
   const handleNoopSync = useCallback(async () => {}, []);
 
   return (
-    <div className="h-dvh flex flex-col bg-zinc-100 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden">
+    <div className="h-dvh flex flex-col bg-zinc-100 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden bg-(image:--fade)">
       {/* Top Header */}
-      <header className="h-12 shrink-0 bg-zinc-50 dark:bg-bar px-3 flex items-center justify-between gap-2 z-30">
+      <header className="h-12 shrink-0 px-3 flex items-center justify-between gap-2 z-30">
         <div className="flex items-center gap-4 min-w-0">
           <Link to="/" className="flex items-center gap-2 shrink-0 group">
             <Brand compact />

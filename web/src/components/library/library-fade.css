@@ -1,10 +1,8 @@
 /* The colours of the page stay put while the cards scroll. */
 .library {
-  --fade-top: #bfe1fa;
   isolation: isolate;
 }
 .dark .library {
-  --fade-top: #13345a;
   --color-zinc-400: #c4d9ee;
 }
 .library-fade {

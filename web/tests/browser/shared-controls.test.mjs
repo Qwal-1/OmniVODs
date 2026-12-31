@@ -50,14 +50,29 @@ for (const player of ['youtube', 'kick']) {
 
   test(`${player}: the speed menu changes and saves the speed`, async t => {
     const page = await openPlayer(t, player);
-    await page.getByTitle('Player settings').click();
     await page.getByTitle('Playback speed').click();
     await page.getByRole('button', { name: '1.5x', exact: true }).click();
     assert.equal((await media(page)).rate, 1.5);
     assert.equal(await page.getByRole('button', { name: '1x (Normal)' }).count(), 0, 'the menu must close');
-    await page.getByTitle('Player settings').click();
     await page.getByLabel('Playback speed 1.5x').waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('omnivods:playback-rate')), '1.5');
+  });
+
+  test(`${player}: a narrow player keeps the speed in the settings menu`, async t => {
+    const page = await openPlayer(t, player);
+    const speed = page.getByRole('button', { name: /^Playback speed/ });
+    await page.getByTitle('Player settings').click();
+    assert.equal(await speed.count(), 1, 'the menu must not repeat a button on the bar');
+    await page.getByTitle('Player settings').click();
+    await page.evaluate(() => { document.getElementById('player').style.width = '480px'; });
+    await speed.waitFor({ state: 'hidden' });
+    // The mouse was left outside the smaller player, which hides the controls.
+    await page.mouse.move(100, 60);
+    await page.mouse.move(110, 70);
+    await page.getByTitle('Player settings').click();
+    await speed.click();
+    await page.getByRole('button', { name: '1.5x', exact: true }).click();
+    assert.equal((await media(page)).rate, 1.5);
   });
 
   test(`${player}: the choice between one pill and a thin row is remembered`, async t => {

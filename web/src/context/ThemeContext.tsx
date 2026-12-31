@@ -1,8 +1,10 @@
+import { DEFAULT_PALETTE, PALETTES, toPalette, type Palette } from '../lib/palettes';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 export type Theme = 'dark' | 'light';
 
 const LS_THEME_KEY = 'omnivods:theme';
+const LS_PALETTE_KEY = 'omnivods:palette';
 
 function readInitialTheme(): Theme {
   try {
@@ -16,13 +18,22 @@ function readInitialTheme(): Theme {
   return 'dark';
 }
 
-function applyThemeToDOM(theme: Theme) {
+function readInitialPalette(): Palette {
+  try {
+    return toPalette(window.localStorage.getItem(LS_PALETTE_KEY));
+  } catch {
+    return DEFAULT_PALETTE;
+  }
+}
+
+function applyThemeToDOM(theme: Theme, palette: Palette) {
   const root = document.documentElement;
   root.classList.toggle('dark', theme === 'dark');
   root.style.colorScheme = theme;
+  root.dataset.palette = palette;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', theme === 'dark' ? '#103457' : '#b9e2f9');
+    meta.setAttribute('content', PALETTES.find(({ id }) => id === palette)!.bar[theme]);
   }
 }
 
@@ -30,21 +41,25 @@ interface ThemeContextValue {
   theme: Theme;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
+  palette: Palette;
+  setPalette: (palette: Palette) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(readInitialTheme);
+  const [palette, setPalette] = useState<Palette>(readInitialPalette);
 
   useEffect(() => {
-    applyThemeToDOM(theme);
+    applyThemeToDOM(theme, palette);
     try {
       window.localStorage.setItem(LS_THEME_KEY, theme);
+      window.localStorage.setItem(LS_PALETTE_KEY, palette);
     } catch {
       // ignore
     }
-  }, [theme]);
+  }, [theme, palette]);
 
   const setTheme = useCallback((next: Theme) => {
     setThemeState(next);
@@ -55,7 +70,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme, palette, setPalette }}>
       {children}
     </ThemeContext.Provider>
   );

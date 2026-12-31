@@ -1,7 +1,4 @@
 /* Windows over the library: the same colours, a step lighter than the page. */
 .library-dialog {
-  background: linear-gradient(172deg, #e0f1fd 0%, #e6ebfd 45%, #e6e3fc 100%);
-}
-.dark .library-dialog {
-  background: linear-gradient(172deg, #1b4569 0%, #263c6c 45%, #30336a 100%);
+  background: var(--dialog-fade);
 }

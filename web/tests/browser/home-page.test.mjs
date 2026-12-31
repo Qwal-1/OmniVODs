@@ -121,3 +121,31 @@ test('an example from the cheat sheet becomes the search', async t => {
   await sheet.waitFor({ state: 'detached' });
   assert.equal(await page.getByLabel('Search', { exact: true }).inputValue(), 'cat:debate trump');
 });
+
+test('a colour theme applies at once and survives a reload', async t => {
+  const { page } = await openApp(t, '/');
+  await waitForTitles(page, allTitles);
+  const highlight = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--highlight'));
+  const palette = () => page.evaluate(() => document.documentElement.dataset.palette);
+  const before = await highlight();
+  assert.equal(await palette(), 'blue-violet');
+  await page.getByRole('button', { name: 'Colours' }).click();
+  const mint = page.getByRole('button', { name: 'Mint' });
+  await mint.click();
+  assert.equal(await palette(), 'mint');
+  assert.notEqual(await highlight(), before);
+  // The panel stays open to compare, and Escape closes it.
+  assert.equal(await mint.getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', { name: 'Light', exact: true }).click();
+  await page.waitForFunction(() => !document.documentElement.classList.contains('dark'));
+  await page.keyboard.press('Escape');
+  await mint.waitFor({ state: 'detached' });
+
+  await page.reload();
+  await waitForTitles(page, allTitles);
+  assert.equal(await palette(), 'mint');
+  await page.evaluate(() => localStorage.setItem('omnivods:palette', 'no-such-theme'));
+  await page.reload();
+  await waitForTitles(page, allTitles);
+  assert.equal(await palette(), 'blue-violet');
+});

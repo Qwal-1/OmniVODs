@@ -1,21 +1,45 @@
+import { useCallback, useRef, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { useDismiss } from '../hooks/useDismiss';
+import { PaletteSwatches } from './PaletteSwatches';
+import './watch/watch.css';
 
+/** Dark or light and the colour theme. The panel stays open, so people can compare. */
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
-  const { theme, toggleTheme } = useTheme();
-  const isDark = theme === 'dark';
+  const { theme, setTheme } = useTheme();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, close, rootRef, buttonRef);
 
   return (
-    <button
-      type="button"
-      onClick={toggleTheme}
-      className={`inline-flex items-center justify-center transition-colors cursor-pointer hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100 ${
-        compact ? 'h-8 w-8 rounded' : 'h-10 w-10 rounded-lg'
-      }`}
-      title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-      aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-    >
-      {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-    </button>
+    <div ref={rootRef} className="relative">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className={compact ? 'watch-action' : 'inline-flex items-center justify-center h-10 w-10 rounded-lg transition-colors cursor-pointer hover:bg-zinc-200 dark:hover:bg-white/10'}
+        title="Colours"
+        aria-label="Colours"
+      >
+        {theme === 'dark' ? <Moon className="w-[18px] h-[18px]" /> : <Sun className="w-[18px] h-[18px]" />}
+      </button>
+      {open && (
+        <div className="watch-menu theme-menu" role="group" aria-label="Colours">
+          <div className="theme-modes">
+            {(['dark', 'light'] as const).map((mode) => (
+              <button key={mode} type="button" aria-pressed={theme === mode} onClick={() => setTheme(mode)}>
+                {mode === 'dark' ? <Moon /> : <Sun />}
+                {mode === 'dark' ? 'Dark' : 'Light'}
+              </button>
+            ))}
+          </div>
+          <PaletteSwatches />
+        </div>
+      )}
+    </div>
   );
 }

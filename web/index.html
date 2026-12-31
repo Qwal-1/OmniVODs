@@ -39,8 +39,19 @@
           var isLight = t === 'light';
           document.documentElement.classList.toggle('dark', !isLight);
           document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+          var bars = {
+            'blue-violet': ['#103457', '#b9e2f9'],
+            sky: ['#113a5e', '#bfe4f8'],
+            peach: ['#11395a', '#bfe4f8'],
+            lilac: ['#103457', '#b9e2f9'],
+            mint: ['#0f3a58', '#b9e2f9'],
+            rose: ['#1a3558', '#c4def8'],
+          };
+          var p = localStorage.getItem('omnivods:palette');
+          if (!Object.prototype.hasOwnProperty.call(bars, p)) p = 'blue-violet';
+          document.documentElement.dataset.palette = p;
           var m = document.querySelector('meta[name="theme-color"]');
-          if (m) m.setAttribute('content', isLight ? '#b9e2f9' : '#103457');
+          if (m) m.setAttribute('content', bars[p][isLight ? 1 : 0]);
         } catch (e) {}
       })();
     </script>

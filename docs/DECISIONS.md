@@ -73,8 +73,15 @@ Rejected: Buttons to switch the picture, and more eyes on the card, which the ow
 Consequences: Touch screens have no blink, only the split. Old browsers without `@property` swap the pictures without the animation. The clip editor still draws chat activity as a filled wave.
 
 ## D-011: The player page has an eyelid for chapters and one settings menu
-Date: 2026-12-31 | Status: Accepted
+Date: 2026-12-31 | Status: Partly replaced by D-012 (one settings menu, one set of colours)
 Decision: The current chapter is an eyelid above chat (`ChapterLid`). Opening it slides the lid over chat with all chapters. The bar below the video is gone. The timeline lies on top of the buttons, which are one pill or a thin row, kept per browser (`playerLayout.ts`). Speed, quality, subtitles, heatmap and audio-only share one menu (`PlayerSettings`), and seldom used links sit in a menu in the top bar (`WatchMenu`). Chat activity is a filled wave again, small on an upright phone until the viewer seeks. The colours are blue-violet, with the page background in `--fade`.
 Why: The owner picked these from mockups (owner, 2026-12-31). The panel covered too much of the video, the bars were hard to read, and the purple looked like Twitch.
 Rejected: Controls below the video on a large screen, vertical controls, and a mirrored heatmap.
 Consequences: `chapterBarPos` stays in the API and saved preferences, but the website ignores it. Android TV keeps its own chapter bar and controls.
+
+## D-012: People can pick one of six colour themes, and common settings are on the player bar
+Date: 2026-12-31 | Status: Accepted
+Decision: Every colour that belongs to a theme is a variable in `web/src/palettes.css`, chosen by `data-palette` on `<html>`. There are six themes, each for light and dark. The choice is kept per browser in `omnivods:palette`, like light or dark, and the script in `index.html` applies it before the first paint. Speed, subtitles, heatmap and Kick's audio-only have their own buttons on the player bar. Where the player is narrower than about 600 pixels, or below the video on an upright phone, they are in the settings menu instead.
+Why: The owner asked for a colour picker and for the common settings to be one click away (owner, 2026-12-31).
+Rejected: Free colour choice, because text could become unreadable. Saving the theme to the account, because light or dark isn't saved there either.
+Consequences: A new theme needs two blocks in `palettes.css`, a line in `lib/palettes.ts` and one in `index.html`. `tests/palettes.test.mjs` checks that they agree. Android TV has no themes.

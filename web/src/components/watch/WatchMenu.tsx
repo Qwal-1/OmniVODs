@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { VODDetail } from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
+import { useDismiss } from '../../hooks/useDismiss';
 import { Icon, type IconName } from '../Icon';
+import { PaletteSwatches } from '../PaletteSwatches';
 
 const REPO_URL = (import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '');
 const LWOD_ARCHIVE = 'https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK';
@@ -50,27 +52,8 @@ export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTi
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setOpen(false);
-    const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) close();
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      close();
-      buttonRef.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    // A click into an embedded player only shows as lost focus.
-    window.addEventListener('blur', close);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('blur', close);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, close, rootRef, buttonRef);
 
   const links: MenuLink[] = [
     ...(isCustomVod
@@ -113,10 +96,11 @@ export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTi
             <Icon name="otherSide" className={`w-6 h-6 ${chatSide === 'left' ? 'rotate-180' : ''}`} />
             {chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
           </button>
-          <button type="button" onClick={act(toggleTheme)}>
+          <button type="button" onClick={toggleTheme}>
             <Icon name="sun" />
             {theme === 'dark' ? 'Light theme' : 'Dark theme'}
           </button>
+          <PaletteSwatches />
           <a href={`${REPO_URL}/issues/new/choose`} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
             <Icon name="bug" />
             Report a bug or send feedback

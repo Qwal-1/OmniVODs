@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { formatDay, formatHMS } from '../../lib/format';
 import { AuthMenu } from '../AuthMenu';
-import { KickLogo, YouTubeLogo } from '../BrandLogos';
+import { KickMark, YouTubeMark } from '../BrandLogos';
 import { Brand } from '../Eye';
 import { Icon } from '../Icon';
 import { WatchMenu } from './WatchMenu';
@@ -58,7 +58,7 @@ export function WatchTopBar({
             title={`Switch to ${preferKick ? 'YouTube' : 'Kick'}`}
             aria-label={`Switch to ${preferKick ? 'YouTube' : 'Kick'}`}
           >
-            {preferKick ? <YouTubeLogo className="w-6 h-[18px] shrink-0" /> : <KickLogo className="w-5 h-5 shrink-0" />}
+            {preferKick ? <YouTubeMark className="w-[23px] h-[17px] shrink-0" /> : <KickMark className="w-[18px] h-5 shrink-0" />}
             <span>Switch to {preferKick ? 'YouTube' : 'Kick'}</span>
           </button>
         )}

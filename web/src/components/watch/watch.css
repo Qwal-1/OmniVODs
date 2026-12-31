@@ -54,7 +54,7 @@
   color: var(--menu-ink);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
 }
-.watch-menu > * {
+.watch-menu > :is(a, button) {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -65,13 +65,55 @@
   text-align: left;
   cursor: pointer;
 }
-.watch-menu > :hover {
+.watch-menu > :is(a, button):hover {
   background: color-mix(in srgb, var(--menu-accent) 18%, transparent);
 }
 .watch-menu svg {
   width: 21px;
   height: 21px;
   color: var(--menu-accent);
+}
+.watch-menu > .palette-swatches {
+  padding: 6px 14px 10px;
+}
+.theme-menu {
+  gap: 14px;
+  padding: 12px 14px 14px;
+}
+.theme-menu > .palette-swatches {
+  padding: 0;
+}
+.theme-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--lid-field);
+}
+.theme-modes button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.theme-modes button:hover {
+  background: color-mix(in srgb, var(--menu-accent) 18%, transparent);
+}
+.theme-modes [aria-pressed='true'],
+.theme-modes [aria-pressed='true']:hover {
+  background: var(--menu-accent);
+  color: var(--menu-on-accent);
+  font-weight: 600;
+}
+.theme-modes button svg {
+  width: 18px;
+  height: 18px;
+  color: inherit;
 }
 :is(.watch-bar, .watch-menu) :focus-visible {
   outline: 2px solid var(--menu-accent);
@@ -113,7 +155,6 @@
   .watch-framed .watch-stage {
     container-type: size;
     align-items: center;
-    justify-content: center;
     margin: 0 0 12px 12px;
   }
   .watch-framed .watch-stage[data-side='left'] {
@@ -159,7 +200,7 @@
 }
 
 @media (max-width: 1279px) {
-  .watch-action > span {
+  .watch-action > span:not([data-keep]) {
     display: none;
   }
 }

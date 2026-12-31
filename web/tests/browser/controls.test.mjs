@@ -19,7 +19,7 @@ for (const player of ['youtube', 'kick']) {
     await bar.waitFor();
     if (player === 'kick') await page.locator('video').dispatchEvent('play');
 
-    const hidden = page.locator('.activity-overlay.opacity-0');
+    const hidden = page.locator('.activity-overlay[data-visible="false"]');
     const isHidden = async () => await hidden.count() === 1;
     const box = await bar.boundingBox();
     const onBar = [box.x + box.width / 2, box.y + box.height - 20];
@@ -32,6 +32,12 @@ for (const player of ['youtube', 'kick']) {
     assert.equal(await cursor(), 'pointer');
     await hidden.waitFor({ state: 'attached' });
     assert.equal(await cursor(), 'none');
+    // The parts fade, not the panel. A fading parent would switch off the blur behind the buttons until it is done.
+    await page.waitForFunction(() => {
+      const bar = document.querySelector('.activity-overlay');
+      return getComputedStyle(bar.querySelector('.player-controls'), '::before').opacity === '0';
+    });
+    assert.equal(await bar.evaluate(el => getComputedStyle(el).opacity), '1');
 
     // One move is enough, even though the controls were hidden when it happened.
     await page.mouse.move(...onBar);

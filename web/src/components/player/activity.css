@@ -111,7 +111,7 @@
 .activity-overlay:has(:focus-visible),
 .activity-overlay:has(.activity-control:hover),
 .activity-overlay:has(.player-menu) {
-  opacity: 1 !important;
+  --shown: 1 !important;
   pointer-events: auto !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -130,7 +130,7 @@
 /* Center the card so it stays still as a thumb moves across the timeline. */
 @media (max-width: 1023px), (max-height: 500px) {
   .activity-overlay:has(.seek-preview) {
-    opacity: 1 !important;
+    --shown: 1 !important;
   }
   .player-timeline .seek-preview {
     left: 50% !important;
@@ -223,4 +223,17 @@
 /* Theater mode only affects the windowed layout. */
 :fullscreen .theater-toggle {
   display: none;
+}
+
+html:not(.tv-mode) .activity-settings {
+  input[type='range'] {
+    accent-color: var(--menu-accent);
+  }
+  input:not([type='range']) {
+    height: 38px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--lid-field);
+    color: inherit;
+  }
 }

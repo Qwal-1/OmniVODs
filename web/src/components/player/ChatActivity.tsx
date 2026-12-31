@@ -325,7 +325,7 @@ function Filters({ data: d }: { data: State }) {
           </button>
         )}
       </div>
-      <p className="text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">Choose up to 5 emotes.</p>
+      <p className="text-sm text-zinc-500 dark:text-zinc-400">Choose up to 5 emotes.</p>
       {d.selected.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {d.selected.map((name) => (
@@ -471,7 +471,7 @@ function MarkerCount({
     <label className="block space-y-1">
       <span className="flex justify-between">
         {label}
-        <span aria-hidden="true" className="font-mono text-[11px] text-sky-600 dark:text-sky-300">
+        <span aria-hidden="true" className="tabular-nums">
           {draft ?? value}
         </span>
       </span>

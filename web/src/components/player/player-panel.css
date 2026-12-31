@@ -7,6 +7,19 @@
   inset: auto 12px 12px;
   color: var(--player-ink);
   font-size: 15px;
+  --shown: 1;
+}
+.player-panel[data-visible='false'] {
+  --shown: 0;
+  pointer-events: none;
+}
+/* The parts fade, not the panel: the blur behind the pill can't see the video through a parent that is fading. */
+.player-panel > .player-timeline,
+.player-controls > *,
+.player-controls::before,
+.player-panel::before {
+  opacity: var(--shown);
+  transition: opacity 200ms;
 }
 .player-controls {
   position: relative;
@@ -35,6 +48,12 @@
 .player-panel[data-layout='row'] {
   inset: auto 0 0;
   padding: 0 14px 4px;
+}
+.player-panel[data-layout='row']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: linear-gradient(transparent 20%, rgb(4 12 26 / 0.62));
 }
 .player-panel[data-layout='row'] .player-controls {
@@ -51,7 +70,7 @@
   flex: none;
   margin-right: 4px;
   border-radius: 14px;
-  transition: scale 150ms;
+  transition: scale 150ms, opacity 200ms;
 }
 .player-eye:hover {
   scale: 1.06;
@@ -149,7 +168,43 @@
 }
 
 .player-settings {
+  display: flex;
+  gap: 1px;
+}
+.player-settings > span {
   position: relative;
+  display: inline-flex;
+}
+.player-speed {
+  min-width: 26px;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.player-button[data-active] {
+  color: var(--highlight);
+}
+/* What the bar has no room for is in the menu instead. */
+.player-settings > .player-direct,
+.player-changed {
+  display: none;
+}
+.player-changed:not(.player-changed-direct) {
+  display: block;
+}
+@container (min-width: 600px) {
+  .player-settings > .player-direct {
+    display: inline-flex;
+  }
+  .player-menu > .player-menu-direct {
+    display: none;
+  }
+}
+@container (max-width: 599.9px) {
+  .player-changed-direct {
+    display: block;
+  }
 }
 .player-changed {
   position: absolute;
@@ -198,6 +253,10 @@
   font-weight: 400;
   opacity: 0.75;
   text-align: right;
+}
+.player-menu-title {
+  padding: 9px 12px 7px;
+  font-weight: 600;
 }
 .player-menu > .player-menu-back {
   gap: 6px;
@@ -251,7 +310,17 @@
     font-size: 14px;
   }
 }
+@container (max-width: 640px) {
+  .player-catch-up {
+    display: none;
+  }
+}
 @container (max-width: 350px) {
+  .player-eye {
+    width: 44px;
+    height: 32px;
+    margin-right: 0;
+  }
   .player-button {
     padding: 0 3px;
   }
@@ -266,7 +335,15 @@
     position: relative;
     inset: auto;
     padding: 4px 12px 0;
-    background: none;
+    --shown: 1;
+    pointer-events: auto;
+  }
+  .player-panel[data-layout]::before,
+  .player-panel .player-settings > .player-direct {
+    display: none;
+  }
+  .player-panel .player-menu > .player-menu-direct {
+    display: flex;
   }
   .player-menu {
     max-height: calc(56.25cqw + 40px);

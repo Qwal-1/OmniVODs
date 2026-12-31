@@ -17,6 +17,7 @@ import { api, type SyncTarget } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
 import { importAdminStatsModal } from '../lib/preload';
+import './watch/watch.css';
 import { DggLogo, DiscordLogo, GoogleLogo, KickLogo, YouTubeLogo } from './BrandLogos';
 import { resetDggAssetsCache } from './chat/dggAssets';
 import { dialogIntro, dialogTitle } from './library/dialogStyles';
@@ -184,9 +185,12 @@ export function AuthMenu({
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className={`inline-flex items-center gap-1.5 hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100 text-sm font-medium cursor-pointer ${
-              compact ? 'h-8 px-2 rounded' : 'h-11 px-2.5 rounded-xl'
-            }`}
+            aria-expanded={menuOpen}
+            className={
+              compact
+                ? 'watch-action'
+                : 'inline-flex items-center gap-1.5 h-10 px-2.5 rounded-lg hover:bg-zinc-200 text-zinc-700 dark:hover:bg-white/10 dark:text-zinc-100 text-[15px] font-medium cursor-pointer'
+            }
             title={`Signed in as ${user.displayName}`}
           >
             {user.avatarUrl ? (
@@ -197,17 +201,17 @@ export function AuthMenu({
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <span className="w-5 h-5 rounded-full bg-sky-500/20 dark:bg-go/30 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+              <span data-keep className="w-5 h-5 rounded-full bg-sky-500/20 dark:bg-go/30 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
                 <UserIcon className="w-3 h-3" />
               </span>
             )}
-            <span className="hidden sm:inline max-w-[110px] truncate">{user.displayName}</span>
+            <span data-keep className="hidden sm:inline max-w-[110px] truncate">{user.displayName}</span>
             {user.isAdmin && <Crown className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />}
           </button>
 
           {menuOpen && (
             <div
-              className={`absolute right-0 ${compact ? 'top-9' : 'top-10'} z-50 ${
+              className={`absolute right-0 top-11 z-50 ${
                 user.isAdmin || menuItems ? 'w-60' : 'w-52'
               } max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-lg bg-white dark:bg-menu border border-zinc-200 dark:border-zinc-700/90 py-1.5 shadow-xl dark:shadow-2xl text-xs`}
             >
@@ -388,14 +392,16 @@ export function AuthMenu({
         <button
           type="button"
           onClick={openLoginModal}
-          className={`inline-flex items-center justify-center gap-1.5 bg-go hover:bg-go-hover font-bold text-on-go cursor-pointer ${
-            compact ? 'h-8 w-8 sm:w-auto sm:px-3 rounded text-sm' : 'h-11 px-4 max-sm:h-10 max-sm:px-3 rounded-xl text-[15px]'
-          }`}
+          className={
+            compact
+              ? 'watch-action'
+              : 'inline-flex items-center justify-center gap-1.5 h-11 px-4 max-sm:h-10 max-sm:px-3 rounded-xl bg-go hover:bg-go-hover font-bold text-on-go text-[15px] cursor-pointer'
+          }
           title="Sign in to sync watch progress and chat settings across devices"
           aria-label="Sign in"
         >
-          <LogIn className={`w-3.5 h-3.5 ${compact ? '' : 'max-sm:hidden'}`} />
-          <span className={compact ? 'hidden sm:inline' : ''}>Sign in</span>
+          <LogIn className={compact ? 'w-5 h-5' : 'w-3.5 h-3.5 max-sm:hidden'} />
+          <span data-keep className={compact ? 'hidden sm:inline' : ''}>Sign in</span>
         </button>
       )}
 

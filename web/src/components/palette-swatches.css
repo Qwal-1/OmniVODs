@@ -1,0 +1,24 @@
+.palette-swatches {
+  display: flex;
+  gap: 8px;
+}
+.palette-swatches button {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent) 50%, var(--surface) 50%);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--menu-ink) 35%, transparent);
+  cursor: pointer;
+}
+.palette-swatches button:hover {
+  scale: 1.1;
+}
+.palette-swatches [aria-pressed='true'] {
+  outline: 2.5px solid var(--menu-ink);
+  outline-offset: 2px;
+}
+.palette-swatches button:focus-visible {
+  outline: 2.5px solid var(--menu-accent);
+  outline-offset: 2px;
+}

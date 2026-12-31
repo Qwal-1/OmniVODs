@@ -1,7 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { Chapter } from '../../api/client';
-import { formatHMS, formatDuration, subjectColor } from '../../lib/format';
+import { formatHMS, formatDuration } from '../../lib/format';
 import { Icon } from '../Icon';
+import { ChapterTag } from './ChapterTag';
 import { chapterStatus, type IncompleteLwodInfo } from './ChapterPanel';
 import './chapter-lid.css';
 
@@ -65,7 +66,7 @@ export function ChapterLid({
     <>
       <div data-tv-hide className="chapter-lid" data-open={open}>
         <div className="lid-row">
-          {current?.subject && <span className={`chapter-tag ${subjectColor(current.subject)}`}>{current.subject}</span>}
+          {current?.subject && <ChapterTag subject={current.subject} />}
           {unlogged ? (
             <span className="lid-left" title={incompleteNote}>{isLive ? 'In progress' : 'Unlogged'}</span>
           ) : remainingSec !== null && (

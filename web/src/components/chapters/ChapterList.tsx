@@ -4,6 +4,7 @@ import type { Chapter } from '../../api/client';
 import { formatHMS, subjectColor } from '../../lib/format';
 import { Icon } from '../Icon';
 import { usePlaybackFollow } from '../PlaybackFollow';
+import { ChapterTag } from './ChapterTag';
 import { formatApproxDuration, type IncompleteLwodInfo } from './ChapterPanel';
 
 /** Categories shown before "N more". */
@@ -112,7 +113,7 @@ export const ChapterList = memo(function ChapterList({ chapters, activeIdx, inco
               <time>{formatHMS(c.startSec)}</time>
               <div>
                 <p>{c.topic}</p>
-                {c.subject && <span className={`chapter-tag ${subjectColor(c.subject)}`}>{c.subject}</span>}
+                {c.subject && <ChapterTag subject={c.subject} />}
                 {c.lengthLabel && <small>{c.lengthLabel}</small>}
               </div>
             </a>

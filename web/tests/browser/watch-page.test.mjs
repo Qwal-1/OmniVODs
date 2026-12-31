@@ -181,3 +181,10 @@ test('failed saves are not repeated several times a second while paused', async 
   await page.waitForTimeout(2000);
   assert.ok(saves >= 1 && saves <= 2, `expected one or two saves, got ${saves}`);
 });
+
+test('the video starts at the same height as the chat', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await waitForPosition(page, 600, '10:00');
+  const top = selector => page.locator(selector).evaluate(el => el.getBoundingClientRect().top);
+  assert.equal(await top('.watch-video'), await top('.watch-side'));
+});

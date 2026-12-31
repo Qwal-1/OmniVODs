@@ -24,9 +24,8 @@ export function PlayerPanel({ panelRef, visible, playing, onTogglePlay, onClick,
       data-tv-hide
       data-layout={layout}
       onClick={onClick}
-      className={`player-panel activity-overlay z-20 transition-opacity duration-200 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
-        visible ? 'opacity-100' : 'opacity-0 pointer-events-none'
-      }`}
+      data-visible={visible}
+      className="player-panel activity-overlay z-20"
     >
       {timeline}
       <div className="player-controls">

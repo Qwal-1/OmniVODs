@@ -44,7 +44,7 @@ export function LiveControls({ atLive, behindSec, catchUpRate, onGoLive, onCatch
           }
         >
           <FastForward className="w-4 h-4" />
-          {catchUpRate > 0 ? `${catchUpRate}x` : <span className="max-sm:sr-only">Catch up</span>}
+          {catchUpRate > 0 ? `${catchUpRate}x` : <span className="player-catch-up">Catch up</span>}
         </button>
       )}
     </div>

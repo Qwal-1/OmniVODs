@@ -1,0 +1,177 @@
+/* The colour themes people can pick (`ThemePicker`), each for the light and the dark theme.
+   Every colour that belongs to a theme is here, so a new one needs its two blocks and a line in lib/palettes.ts.
+   Android TV mode has none of them. */
+
+/* Blue-violet, the default */
+html:not(.tv-mode) {
+  --highlight: #aebcff;
+  --highlight-hover: #c8d2ff;
+  --on-highlight: #0c1546;
+  --highlight-light: #3f4fc0;
+  --highlight-light-hover: #5463d2;
+  --fade: linear-gradient(172deg, #b9e2f9 0%, #c7d9fb 42%, #cfd2fa 76%, #d6cdf6 100%);
+  --fade-top: #bfe1fa;
+  --dialog-fade: linear-gradient(172deg, #e0f1fd 0%, #e6ebfd 45%, #e6e3fc 100%);
+  --lid-surface: #f4f6ff;
+  --lid-hover: #fff;
+  --lid-field: #dfe5fb;
+  --menu-surface: #fff;
+  /* Only `dark:` classes and the menus over the video use these three. */
+  --color-page: #103457;
+  --color-menu: #223660;
+  --color-pane: #0d1831;
+}
+html.dark:not(.tv-mode) {
+  --fade: linear-gradient(172deg, #10375a 0%, #182f58 38%, #222852 72%, #2c2350 100%);
+  --fade-top: #13345a;
+  --dialog-fade: linear-gradient(172deg, #1b4569 0%, #263c6c 45%, #30336a 100%);
+  --lid-surface: #273c6b;
+  --lid-hover: #314a80;
+  --lid-field: #35497c;
+  --menu-surface: #223660;
+}
+
+/* Sky */
+html[data-palette='sky']:not(.tv-mode) {
+  --highlight: #8ccbff;
+  --highlight-hover: #b0dbff;
+  --on-highlight: #06233f;
+  --highlight-light: #0b62ad;
+  --highlight-light-hover: #1a72bf;
+  --fade: linear-gradient(172deg, #bfe4f8 0%, #cbe0fa 45%, #d3dcf9 78%, #dcd8f5 100%);
+  --fade-top: #c1e3f8;
+  --dialog-fade: linear-gradient(172deg, #e3f3fd 0%, #e8f1fd 45%, #ebedfc 100%);
+  --lid-surface: #f3f9ff;
+  --lid-hover: #fff;
+  --lid-field: #d9eafa;
+  --menu-surface: #fff;
+  /* Only `dark:` classes and the menus over the video use these three. */
+  --color-page: #113a5e;
+  --color-menu: #1b3c60;
+  --color-pane: #0b1a30;
+}
+html.dark[data-palette='sky']:not(.tv-mode) {
+  --fade: linear-gradient(172deg, #113a5e 0%, #143152 38%, #1a2748 72%, #251f42 100%);
+  --fade-top: #12375a;
+  --dialog-fade: linear-gradient(172deg, #1a4a72 0%, #1f4068 45%, #28365f 100%);
+  --lid-surface: #1d4469;
+  --lid-hover: #26547f;
+  --lid-field: #2a557d;
+  --menu-surface: #1b3c60;
+}
+
+/* Peach */
+html[data-palette='peach']:not(.tv-mode) {
+  --highlight: #ffbe9f;
+  --highlight-hover: #ffd3bf;
+  --on-highlight: #3a1504;
+  --highlight-light: #a8431f;
+  --highlight-light-hover: #ba5029;
+  --fade: linear-gradient(172deg, #bfe4f8 0%, #d3e2f8 42%, #ecdfee 74%, #fbdccf 100%);
+  --fade-top: #c4e4f8;
+  --dialog-fade: linear-gradient(172deg, #e3f2fc 0%, #f0eef9 45%, #fdeee7 100%);
+  --lid-surface: #fff8f4;
+  --lid-hover: #fff;
+  --lid-field: #f6e4da;
+  --menu-surface: #fff;
+  /* Only `dark:` classes and the menus over the video use these three. */
+  --color-page: #11395a;
+  --color-menu: #1e3a59;
+  --color-pane: #0e1b2f;
+}
+html.dark[data-palette='peach']:not(.tv-mode) {
+  --fade: linear-gradient(172deg, #11395a 0%, #17304e 40%, #232a49 74%, #35263f 100%);
+  --fade-top: #133657;
+  --dialog-fade: linear-gradient(172deg, #1c4869 0%, #263f5e 45%, #3b3752 100%);
+  --lid-surface: #22405f;
+  --lid-hover: #2d4f73;
+  --lid-field: #31506f;
+  --menu-surface: #1e3a59;
+}
+
+/* Lilac */
+html[data-palette='lilac']:not(.tv-mode) {
+  --highlight: #c7adff;
+  --highlight-hover: #d9c8ff;
+  --on-highlight: #1c0a45;
+  --highlight-light: #5a2fc2;
+  --highlight-light-hover: #6f45d6;
+  --fade: linear-gradient(172deg, #b9e2f9 0%, #c5d0fa 35%, #cdbff6 68%, #caa8ef 100%);
+  --fade-top: #bbddf9;
+  --dialog-fade: linear-gradient(172deg, #e0f1fd 0%, #e6e6fd 45%, #ebdffa 100%);
+  --lid-surface: #f1ecfd;
+  --lid-hover: #fff;
+  --lid-field: #e0d7f8;
+  --menu-surface: #fff;
+  /* Only `dark:` classes and the menus over the video use these three. */
+  --color-page: #103457;
+  --color-menu: #292659;
+  --color-pane: #120f30;
+}
+html.dark[data-palette='lilac']:not(.tv-mode) {
+  --fade: linear-gradient(172deg, #103457 0%, #1f2c61 32%, #2f1d60 64%, #33104f 100%);
+  --fade-top: #15325a;
+  --dialog-fade: linear-gradient(172deg, #1b4167 0%, #2c3a70 45%, #40306f 100%);
+  --lid-surface: #2c2a62;
+  --lid-hover: #3d3684;
+  --lid-field: #403c7c;
+  --menu-surface: #292659;
+}
+
+/* Mint */
+html[data-palette='mint']:not(.tv-mode) {
+  --highlight: #8fe3c4;
+  --highlight-hover: #b2eed8;
+  --on-highlight: #06291f;
+  --highlight-light: #0d6b52;
+  --highlight-light-hover: #177a60;
+  --fade: linear-gradient(172deg, #b9e2f9 0%, #c3ebee 42%, #c9f0e2 76%, #d8f3d6 100%);
+  --fade-top: #bbe4f7;
+  --dialog-fade: linear-gradient(172deg, #e0f2fc 0%, #e4f6f6 45%, #e8f8ec 100%);
+  --lid-surface: #f2fcf8;
+  --lid-hover: #fff;
+  --lid-field: #d6f0e6;
+  --menu-surface: #fff;
+  /* Only `dark:` classes and the menus over the video use these three. */
+  --color-page: #0f3a58;
+  --color-menu: #1b474c;
+  --color-pane: #0a2129;
+}
+html.dark[data-palette='mint']:not(.tv-mode) {
+  --fade: linear-gradient(172deg, #0f3a58 0%, #12424f 42%, #174a4a 74%, #1c4a3f 100%);
+  --fade-top: #103c56;
+  --dialog-fade: linear-gradient(172deg, #174a68 0%, #1d525f 45%, #25594f 100%);
+  --lid-surface: #1f5257;
+  --lid-hover: #296468;
+  --lid-field: #2c6467;
+  --menu-surface: #1b474c;
+}
+
+/* Rose */
+html[data-palette='rose']:not(.tv-mode) {
+  --highlight: #ffadc6;
+  --highlight-hover: #ffc8d9;
+  --on-highlight: #420a20;
+  --highlight-light: #b02c5d;
+  --highlight-light-hover: #c03c6d;
+  --fade: linear-gradient(172deg, #c4def8 0%, #dcd8f8 42%, #f0d3ec 76%, #fbd0de 100%);
+  --fade-top: #c9ddf8;
+  --dialog-fade: linear-gradient(172deg, #e6f0fc 0%, #f1ebfb 45%, #fce8f0 100%);
+  --lid-surface: #fff5f9;
+  --lid-hover: #fff;
+  --lid-field: #f7dfe9;
+  --menu-surface: #fff;
+  /* Only `dark:` classes and the menus over the video use these three. */
+  --color-page: #1a3558;
+  --color-menu: #3c2e55;
+  --color-pane: #1b1530;
+}
+html.dark[data-palette='rose']:not(.tv-mode) {
+  --fade: linear-gradient(172deg, #1a3558 0%, #2b2f55 40%, #3d2a50 74%, #4a2845 100%);
+  --fade-top: #1e3457;
+  --dialog-fade: linear-gradient(172deg, #26456b 0%, #3b3d69 45%, #523963 100%);
+  --lid-surface: #46345f;
+  --lid-hover: #554072;
+  --lid-field: #574571;
+  --menu-surface: #3c2e55;
+}

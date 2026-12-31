@@ -41,19 +41,7 @@ html {
 }
 
 html:not(.tv-mode) {
-  /* The highlight colour. Change it here: first on dark blue, then on light blue. */
-  --highlight: #aebcff;
-  --highlight-hover: #c8d2ff;
-  --on-highlight: #0c1546;
-  --highlight-light: #3f4fc0;
-  --highlight-light-hover: #5463d2;
   --on-highlight-light: #fff;
-  /* The page behind the library and the player, from blue to a hint of violet. */
-  --fade: linear-gradient(172deg, #b9e2f9 0%, #c7d9fb 42%, #cfd2fa 76%, #d6cdf6 100%);
-  --lid-surface: #f4f6ff;
-  --lid-hover: #fff;
-  --lid-field: #dfe5fb;
-  --menu-surface: #fff;
   --menu-ink: #0b2743;
   --menu-accent: var(--highlight-light);
   --menu-on-accent: var(--on-highlight-light);
@@ -66,13 +54,10 @@ html:not(.tv-mode) {
   --radius-lg: 12px;
   --radius-xl: 18px;
   --radius-2xl: 22px;
-  /* Only `dark:` classes and the menus over the video use these, so both themes share them. */
-  --color-page: #103457;
+  /* Only `dark:` classes use these, so both themes share them. */
   --color-field: #0b2743;
-  --color-pane: #0d1831;
   --color-bar: #103457;
   --color-raised: #143d64;
-  --color-menu: #223660;
   --color-ink: #f7fbff;
   --color-progress: var(--highlight);
   --color-youtube-fill: var(--color-progress);
@@ -106,11 +91,6 @@ html:not(.dark):not(.tv-mode) {
 }
 
 html.dark:not(.tv-mode) {
-  --fade: linear-gradient(172deg, #10375a 0%, #182f58 38%, #222852 72%, #2c2350 100%);
-  --lid-surface: #273c6b;
-  --lid-hover: #314a80;
-  --lid-field: #35497c;
-  --menu-surface: #223660;
   --menu-ink: #f7fbff;
   --menu-accent: var(--highlight);
   --menu-on-accent: var(--on-highlight);

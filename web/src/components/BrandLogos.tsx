@@ -64,6 +64,23 @@ export function KickLogo({ className = 'w-5 h-5' }: { className?: string }) {
   );
 }
 
+/** The two logos in the text colour, for buttons that stand next to plain icons. */
+export function YouTubeMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 28 20" fill="currentColor" className={className} aria-hidden="true">
+      <path fillRule="evenodd" d="M5 0h18a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5zM11.2 5.6v8.8L18.8 10z" />
+    </svg>
+  );
+}
+
+export function KickMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="4 3 16 18" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M5 4H9.6V8.6H11.9V6.3H14.2V4H19V8.6H16.6V10.9H14.3V13.1H16.6V15.4H19V20H14.2V17.7H11.9V15.4H9.6V20H5V4Z" />
+    </svg>
+  );
+}
+
 export function GitHubLogo({ className = 'w-4 h-4' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">

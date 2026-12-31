@@ -14,6 +14,7 @@ import {
 } from './ChatMessageRenderer';
 import { ChatPollWidget } from './ChatPollWidget';
 import { loadDggAssets, resolveUserFlairs, type DggAssetMaps } from './dggAssets';
+import './chat-settings.css';
 
 const CHUNK_MS = 5 * 60 * 1000; // Fetch 5-minute slices
 // While a slice is still being written, check for new messages this often, but only once
@@ -1280,16 +1281,18 @@ export function ChatReplay({
       {showSettings && (
         <div
           ref={settingsMenuRef}
-          className={`absolute ${
+          className={`chat-settings absolute ${
             chatSide === 'left'
               ? 'right-2 max-lg:landscape:right-auto max-lg:landscape:left-2 lg:right-auto lg:left-2'
               : 'right-2'
           } ${showTopBar ? 'top-9' : 'top-2'} z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto dgg-scroll rounded-lg bg-white dark:bg-menu border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs`}
         >
           <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
-            <span className="font-semibold text-zinc-900 dark:text-zinc-100">Chat Settings</span>
+            <span className="chat-settings-title font-semibold text-zinc-900 dark:text-zinc-100">Chat Settings</span>
             <button
               type="button"
+              data-plain
+              aria-label="Close chat settings"
               onClick={() => setShowSettings(false)}
               className="p-0.5 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 cursor-pointer"
             >
@@ -1387,6 +1390,7 @@ export function ChatReplay({
                   <button
                     key={preset}
                     type="button"
+                    aria-pressed={maxLines === preset}
                     onClick={() => {
                       setMaxLines(preset);
                       setPrefEditCount((c) => c + 1);
@@ -1456,7 +1460,7 @@ export function ChatReplay({
                   Ignore users
                 </label>
                 {ignoredUsersList.length > 0 && (
-                  <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                  <span className="chat-settings-note text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
                     {ignoredUsersList.length} ignored
                   </span>
                 )}
@@ -1477,7 +1481,7 @@ export function ChatReplay({
             <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
               <div className="min-w-0">
                 <span className="block text-zinc-700 dark:text-zinc-200">Harsh ignore</span>
-                <span className="block text-[10px] text-zinc-500 dark:text-zinc-400">
+                <span className="chat-settings-note block text-[10px] text-zinc-500 dark:text-zinc-400">
                   Also hide messages mentioning ignored users
                 </span>
               </div>
@@ -1507,7 +1511,7 @@ export function ChatReplay({
                   Ignore keywords
                 </label>
                 {ignoredKeywordsList.length > 0 && (
-                  <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                  <span className="chat-settings-note text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
                     {ignoredKeywordsList.length} ignored
                   </span>
                 )}
@@ -1596,7 +1600,7 @@ export function ChatReplay({
                 )}
               </>
             ) : (
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="chat-settings-note text-[11px] text-zinc-500 dark:text-zinc-400">
                 Set a stream start timestamp below to enable chat sync.
               </p>
             )}
@@ -1606,7 +1610,7 @@ export function ChatReplay({
           <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1">
-                <Crosshair className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <Crosshair className="chat-settings-icon w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                 Sync by message
               </span>
               <label className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -1635,6 +1639,7 @@ export function ChatReplay({
                 />
                 <button
                   type="submit"
+                  data-primary
                   disabled={syncSearching || syncQuery.trim().length < 2}
                   className="inline-flex items-center gap-1 px-2 py-1 rounded bg-go hover:bg-go-hover disabled:opacity-50 text-on-go text-[11px] cursor-pointer shrink-0"
                 >
@@ -1652,14 +1657,14 @@ export function ChatReplay({
             </form>
 
             {syncSearchError && (
-              <p className="text-[11px] text-red-600 dark:text-red-400">{syncSearchError}</p>
+              <p className="chat-settings-note text-[11px] text-red-600 dark:text-red-400">{syncSearchError}</p>
             )}
 
             {syncResults !== null && (
               <div className="max-h-40 overflow-y-auto dgg-scroll space-y-1 pr-0.5">
                 {syncResults.length === 0 ? (
                   syncSearchHadNick ? (
-                    <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/35 rounded px-2 py-1.5 leading-snug">
+                    <p className="chat-settings-note text-[11px] font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/35 rounded px-2 py-1.5 leading-snug">
                       No matching message found for that user near this time. Try a shorter phrase or check the username.
                     </p>
                   ) : (
@@ -1685,7 +1690,7 @@ export function ChatReplay({
                         className="w-full text-left p-1.5 rounded bg-zinc-50 dark:bg-field hover:bg-sky-500/15 border border-zinc-200 dark:border-zinc-800 hover:border-sky-500/40 transition-colors cursor-pointer"
                         title={`Click to sync chat to this message (+${syncDelaySec}s)`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[10px] mb-0.5">
+                        <div className="chat-settings-note flex items-center justify-between gap-2 text-[10px] mb-0.5">
                           <span className="font-semibold text-sky-700 dark:text-sky-300 truncate">{m.nick}</span>
                           <span className="font-mono text-zinc-500 dark:text-zinc-400 shrink-0">
                             {formatClock(m.timestamp)}
@@ -1708,7 +1713,7 @@ export function ChatReplay({
           </div>
 
           {/* Stream Start Timestamp Source & Manual Override */}
-          <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2 text-[11px]">
+          <div className="border-t border-zinc-200 dark:border-zinc-800 chat-settings-source pt-3 space-y-2 text-[11px]">
             <div className="flex items-center justify-between gap-2">
               <span className="text-zinc-500 dark:text-zinc-400">Sync source</span>
               <span
@@ -1766,6 +1771,7 @@ export function ChatReplay({
                 />
                 <button
                   type="button"
+                  data-primary
                   onClick={handleApplyManualStart}
                   disabled={savingOffset}
                   className="px-2 py-1 rounded bg-go hover:bg-go-hover text-on-go text-[11px] cursor-pointer"
