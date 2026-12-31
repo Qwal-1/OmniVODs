@@ -1,131 +1,86 @@
-import { useEffect } from 'react';
-import { HelpCircle, Search, X } from 'lucide-react';
+import { LibraryDialog } from './library/LibraryDialog';
 
 interface SearchSyntaxModalProps {
   onClose: () => void;
   onUseExample: (query: string) => void;
 }
 
-const SYNTAX_ROWS: { syntax: string; description: string; example: string }[] = [
+const GROUPS: { title: string; note?: string; rows: [example: string, meaning: string][] }[] = [
   {
-    syntax: 'word1 word2',
-    description: 'Matches VODs containing both terms (implicit AND).',
-    example: 'trump debate',
+    title: 'Words',
+    rows: [
+      ['trump debate', 'Has both words.'],
+      ['"ben shapiro"', 'Has exactly this phrase.'],
+      ['debate (hasan OR vaush)', 'Has one word or the other. Brackets keep them together.'],
+      ['politics -gaming -"just chatting"', 'Leaves out a word, phrase or topic. NOT gaming does the same.'],
+    ],
   },
   {
-    syntax: '"exact phrase"',
-    description: 'Matches the exact phrase in titles or chapters.',
-    example: '"ben shapiro"',
+    title: 'Topics',
+    note: 'Topics are debate, talking, research, watching, gaming, events, callins, drama, chatting and reading.',
+    rows: [
+      ['cat:debate trump', 'Has a chapter about this topic.'],
+      ['politics -cat:gaming', 'Has no chapter about this topic.'],
+    ],
   },
   {
-    syntax: 'A OR B',
-    description: 'Matches VODs containing either term. Supports parentheses ( ).',
-    example: 'debate (hasan OR vaush)',
+    title: 'Dates',
+    note: 'A date can be a year, a month or a day: 2025, 2025-11 or 2025-11-04.',
+    rows: [
+      ['date:2025-11 debate', 'From this year, month or day.'],
+      ['after:2025-01-01 before:2025-06-30', 'Between two dates, both included. Each also works alone.'],
+    ],
   },
   {
-    syntax: '-term  /  NOT term',
-    description: 'Excludes VODs matching that word, phrase, or category.',
-    example: 'politics -gaming -"just chatting"',
-  },
-  {
-    syntax: 'cat:<category>',
-    description: 'Filters by LWOD chapter category (debate, talking, research, watching, gaming, events, callins, drama, chatting, reading).',
-    example: 'cat:debate trump',
-  },
-  {
-    syntax: '-cat:<category>',
-    description: 'Excludes VODs that contain chapters in that category.',
-    example: 'politics -cat:gaming',
-  },
-  {
-    syntax: 'date:YYYY[-MM[-DD]]',
-    description: 'Matches VODs from a specific year, month, or day.',
-    example: 'date:2025-11 debate',
-  },
-  {
-    syntax: 'after: / before:',
-    description: 'Filters VODs on or after / on or before a date (YYYY, YYYY-MM, or YYYY-MM-DD).',
-    example: 'after:2025-01-01 before:2025-06-30 research',
-  },
-  {
-    syntax: 'in:title  /  in:chapters',
-    description: 'Restricts following terms to only VOD titles or only LWOD chapters.',
-    example: 'in:chapters "supreme court"',
-  },
-  {
-    syntax: 'has:chat  /  has:chapters',
-    description: 'Filters VODs that have DGG chat replay available (within ~1y) or LWOD chapters.',
-    example: 'has:chat cat:debate',
+    title: 'Where to look',
+    rows: [
+      ['in:chapters "supreme court"', 'Looks for what follows only in chapters. Use in:title for titles.'],
+      ['has:chat cat:debate', 'Has DGG chat, which goes back about a year. Use has:chapters for chapters.'],
+    ],
   },
 ];
 
 export function SearchSyntaxModal({ onClose, onUseExample }: SearchSyntaxModalProps) {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-xl max-h-[88vh] flex flex-col rounded-xl bg-white dark:bg-raised border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-          <div className="flex items-center gap-2">
-            <HelpCircle className="w-4 h-4 text-sky-500" />
-            <h2 className="font-semibold text-sm text-zinc-900 dark:text-white">Search Syntax Cheat Sheet</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-md text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-            aria-label="Close cheat sheet"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-5 overflow-y-auto space-y-3 text-xs">
-          <p className="text-zinc-600 dark:text-zinc-400">
-            Type these in the search field, alone or together. Click an example to try it.
+    <LibraryDialog
+      label="Search cheat sheet"
+      closeLabel="Close cheat sheet"
+      onClose={onClose}
+      heading={
+        <>
+          <h2 className="text-2xl font-bold leading-tight">Search cheat sheet</h2>
+          <p className="mt-1 text-[15px] text-zinc-500 dark:text-zinc-400">
+            Type these in the search field, alone or together. Click one to try it.
           </p>
-
-          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800 overflow-hidden">
-            {SYNTAX_ROWS.map((row) => (
-              <div
-                key={row.syntax}
-                className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white dark:bg-raised"
-              >
-                <div className="space-y-0.5 min-w-0">
-                  <code className="text-[11px] font-mono font-semibold text-sky-600 dark:text-sky-400">
-                    {row.syntax}
-                  </code>
-                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug">{row.description}</p>
+        </>
+      }
+    >
+      <div className="px-6 pb-6 max-sm:px-4 max-sm:pb-4 overflow-y-auto overscroll-contain space-y-5 text-[15px]">
+        {GROUPS.map(({ title, note, rows }) => (
+          <section key={title}>
+            <h3 className="mb-2 font-bold">{title}</h3>
+            <div className="grid sm:grid-cols-[19rem_1fr] gap-x-5 gap-y-2 max-sm:gap-y-1 items-center">
+              {rows.map(([example, meaning]) => (
+                <div key={example} className="contents">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUseExample(example);
+                      onClose();
+                    }}
+                    title="Try this search"
+                    className="justify-self-start max-w-full px-3.5 py-1.5 rounded-xl text-left font-semibold bg-white/70 hover:bg-go hover:text-on-go dark:bg-white/10 dark:hover:bg-go dark:hover:text-on-go cursor-pointer transition-colors"
+                  >
+                    {example}
+                  </button>
+                  <p className="leading-snug text-zinc-600 dark:text-zinc-200 max-sm:pl-3.5 max-sm:mb-2">{meaning}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUseExample(row.example);
-                    onClose();
-                  }}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-zinc-100 hover:bg-sky-500/15 dark:bg-zinc-800/90 dark:hover:bg-sky-500/20 border border-zinc-200 dark:border-zinc-700/80 text-[11px] font-mono text-zinc-800 dark:text-zinc-200 hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer transition-colors self-start sm:self-center"
-                  title="Try this search"
-                >
-                  <Search className="w-3 h-3 opacity-60 shrink-0" />
-                  {row.example}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+              ))}
+            </div>
+            {note && <p className="mt-2 text-sm leading-snug text-zinc-500 dark:text-zinc-400">{note}</p>}
+          </section>
+        ))}
       </div>
-    </div>
+    </LibraryDialog>
   );
 }

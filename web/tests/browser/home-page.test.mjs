@@ -105,3 +105,19 @@ test('the eye of a started VOD can clear its progress or mark it as watched', as
   await page.getByRole('button', { name: 'Watched, mark as not watched' }).waitFor();
   assert.equal((await saved()).completed, true);
 });
+
+test('an example from the cheat sheet becomes the search', async t => {
+  const { page } = await openApp(t, '/');
+  await waitForTitles(page, allTitles);
+  await page.getByTitle('Search and filter').click();
+  await page.getByTitle('Search syntax cheat sheet').click();
+  const sheet = page.getByRole('dialog', { name: 'Search cheat sheet' });
+  await sheet.waitFor();
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'detached' });
+  // Escape closes only the cheat sheet, not the search behind it.
+  await page.getByTitle('Search syntax cheat sheet').click();
+  await sheet.getByRole('button', { name: 'cat:debate trump' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  assert.equal(await page.getByLabel('Search', { exact: true }).inputValue(), 'cat:debate trump');
+});

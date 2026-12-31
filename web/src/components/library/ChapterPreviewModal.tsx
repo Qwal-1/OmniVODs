@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, ExternalLink, ListVideo, Play, Search, X } from 'lucide-react';
+import { Clock, ExternalLink, Search, X } from 'lucide-react';
 import { api, type Chapter, type VODListItem } from '../../api/client';
 import { buildVodPath } from '../../lib/customVodUrl';
-import { formatHMS, subjectColor } from '../../lib/format';
+import { formatDay, formatDuration, formatHMS, subjectColor } from '../../lib/format';
 import { formatApproxDuration } from '../chapters/ChapterPanel';
 import { chapterPreviewCache, getVodIncompleteLwod } from './chapterPreview';
 import { HighlightText } from './HighlightText';
+import { LibraryDialog } from './LibraryDialog';
+
+const timeClass = 'w-16 shrink-0 tabular-nums font-semibold';
+const rowClass = 'flex items-baseline gap-3 px-3 py-2.5 rounded-xl';
 
 export function ChapterPreviewModal({
   vod,
@@ -21,7 +25,7 @@ export function ChapterPreviewModal({
 }) {
   const [chapters, setChapters] = useState<Chapter[]>(() => chapterPreviewCache.get(vod.id) ?? []);
   const [loading, setLoading] = useState(() => !chapterPreviewCache.has(vod.id));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const [filterText, setFilterText] = useState('');
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -57,14 +61,6 @@ export function ChapterPreviewModal({
   }, []);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
-  useEffect(() => {
     const cached = chapterPreviewCache.get(vod.id);
     if (cached) {
       setChapters(cached);
@@ -73,7 +69,7 @@ export function ChapterPreviewModal({
     }
     let cancelled = false;
     setLoading(true);
-    setError(null);
+    setError(false);
     api
       .getVODChapters(vod.id)
       .then((res) => {
@@ -86,9 +82,9 @@ export function ChapterPreviewModal({
         chapterPreviewCache.set(vod.id, list);
         setChapters(list);
       })
-      .catch((err) => {
+      .catch(() => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Failed to load chapters');
+        setError(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -114,195 +110,134 @@ export function ChapterPreviewModal({
 
   const incompleteLwod = !loading && !error ? getVodIncompleteLwod(vod, chapters) : null;
 
+  const chapterCount = chapters.length || vod.chapterCount;
+
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        ref={panelRef}
-        className="w-full max-w-xl max-h-[82vh] flex flex-col rounded-xl bg-white dark:bg-raised border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 mb-0.5 flex-wrap">
-              <ListVideo className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-              <span>{vod.date || 'Unknown date'}</span>
-              {vod.durationSec > 0 && (
-                <>
-                  <span>·</span>
-                  <span className="font-mono">{formatHMS(vod.durationSec)}</span>
-                </>
-              )}
-              <span>·</span>
-              <span>{chapters.length || vod.chapterCount} chapters</span>
-              {incompleteLwod && (
-                <span
-                  className="inline-flex items-center text-zinc-400 dark:text-zinc-500"
-                  title={
-                    vod.isLive
-                      ? 'LWOD in progress — chapters auto-refresh every 5 min'
-                      : `LWOD chapters currently end at ${formatHMS(incompleteLwod.coveredUntilSec)}`
-                  }
-                >
-                  <Clock className="w-3 h-3" />
-                </span>
-              )}
-            </div>
-            <Link
-              to={buildVodPath(vod)}
-              onClick={onClose}
-              className="font-semibold text-sm text-zinc-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 line-clamp-2"
-            >
-              {vod.title}
-            </Link>
-          </div>
-          <button
-            type="button"
+    <LibraryDialog
+      label={`Chapters of ${vod.title}`}
+      closeLabel="Close chapter preview"
+      onClose={onClose}
+      panelRef={panelRef}
+      // A long list keeps its height, so the window doesn't jump while filtering.
+      className={chapterCount > 6 ? 'h-[44rem]' : ''}
+      heading={
+        <>
+          <Link
+            to={buildVodPath(vod)}
             onClick={onClose}
-            className="p-1 rounded-md text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
-            aria-label="Close chapter preview"
+            className="text-2xl max-sm:text-xl font-bold leading-tight hover:text-go line-clamp-2"
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Quick filter when there are many chapters */}
-        {chapters.length > 6 && (
-          <div className="px-4 py-2 border-b border-zinc-200 dark:border-zinc-800/80 shrink-0">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={filterText}
-                onChange={(e) => setFilterText(e.target.value)}
-                placeholder="Filter chapters..."
-                className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700/80 rounded-md pl-8 pr-7 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
-              />
-              {filterText && (
-                <button
-                  type="button"
-                  onClick={() => setFilterText('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
-                  aria-label="Clear filter"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+            {vod.title}
+          </Link>
+          <div className="mt-1 flex flex-wrap gap-x-3 text-[15px] text-zinc-500 dark:text-zinc-400">
+            <span>{vod.date ? formatDay(vod.date) : 'Unknown date'}</span>
+            <span>
+              {chapterCount} {chapterCount === 1 ? 'chapter' : 'chapters'}
+            </span>
+            {vod.durationSec > 0 && <span>{formatDuration(vod.durationSec)}</span>}
           </div>
-        )}
-
-        {/* Chapter list */}
-        <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
-          {loading ? (
-            <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800/70" aria-busy="true" aria-label="Loading chapters">
-              {Array.from({ length: Math.min(8, Math.max(4, vod.chapterCount || 6)) }).map((_, idx) => (
-                <div key={idx} className="px-4 py-2.5 flex items-start gap-2.5">
-                  <div className="h-3.5 w-12 rounded skeleton-shimmer shrink-0 mt-0.5" />
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <div className="h-3.5 w-14 rounded skeleton-shimmer" />
-                      <div className="h-3 w-10 rounded skeleton-shimmer" />
-                    </div>
-                    <div
-                      className={`h-3.5 rounded skeleton-shimmer ${
-                        idx % 3 === 0 ? 'w-5/6' : idx % 3 === 1 ? 'w-3/4' : 'w-2/3'
-                      }`}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : error ? (
-            <div className="py-8 text-center text-xs text-red-500">{error}</div>
-          ) : visibleChapters.length === 0 ? (
-            <div className="py-8 text-center text-xs text-zinc-500">
-              {trimmedFilter ? 'No chapters match your filter.' : 'No chapters available.'}
-            </div>
-          ) : (
-            <>
-              {visibleChapters.map((ch) => {
-                const href = `${buildVodPath(vod, Boolean(vod.linkedKick))}?t=${ch.startSec}`;
-                return (
-                <a
-                  key={ch.id}
-                  href={href}
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
-                      return;
-                    }
-                    e.preventDefault();
-                    onJump(ch.startSec);
-                  }}
-                  className="w-full text-left px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors flex items-start gap-2.5 cursor-pointer group/row no-underline"
-                >
-                  <span className="font-mono text-xs text-sky-600 dark:text-sky-400 shrink-0 pt-0.5 w-14">
-                    {formatHMS(ch.startSec)}
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {ch.subject && (
-                        <span className={`px-1.5 py-0.25 rounded border text-[10px] shrink-0 ${subjectColor(ch.subject)}`}>
-                          {ch.subject}
-                        </span>
-                      )}
-                      {ch.lengthLabel && (
-                        <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500">
-                          {ch.lengthLabel}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-zinc-800 dark:text-zinc-200 group-hover/row:text-zinc-950 dark:group-hover/row:text-white leading-snug break-words">
-                      <HighlightText text={ch.topic || ch.subject || 'Untitled chapter'} terms={activeHighlightTerms} />
-                    </div>
-                  </div>
-                  <Play className="w-3.5 h-3.5 text-zinc-400 opacity-0 group-hover/row:opacity-100 group-hover/row:text-sky-500 transition-opacity shrink-0 mt-1" />
-                </a>
-                );
-              })}
-              {incompleteLwod && !trimmedFilter && (
-                <div className="px-4 py-2.5 flex items-start gap-2.5 bg-zinc-100/60 dark:bg-zinc-900/40 text-zinc-500 dark:text-zinc-400">
-                  <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500 shrink-0 pt-0.5 w-14">
-                    {formatHMS(incompleteLwod.coveredUntilSec)}
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0 rounded border border-dashed border-zinc-300 dark:border-zinc-700 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
-                        <Clock className="w-2.5 h-2.5" />
-                        {vod.isLive ? 'In progress' : 'Unlogged'}
-                      </span>
-                      {incompleteLwod.missingSec > 0 && (
-                        <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500">
-                          {formatApproxDuration(incompleteLwod.missingSec)}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs leading-snug italic text-zinc-500 dark:text-zinc-400">
-                      {vod.isLive
-                        ? 'LWOD in progress — chapters auto-refresh every 5 min.'
-                        : 'Remaining portion of this VOD has not been logged on LWOD yet.'}
-                      {vod.sheetUrl && (
-                        <a
-                          href={vod.sheetUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="not-italic inline-flex items-center gap-0.5 ml-1.5 underline underline-offset-2 text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
-                        >
-                          LWOD sheet
-                          <ExternalLink className="w-2.5 h-2.5" />
-                        </a>
-                      )}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </>
+        </>
+      }
+    >
+      {chapterCount > 6 && (
+        <div className="relative mx-6 mb-3 max-sm:mx-4 shrink-0">
+          <Search className="w-[18px] h-[18px] text-zinc-500 dark:text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            placeholder="Find a chapter"
+            aria-label="Find a chapter"
+            className="w-full h-11 rounded-xl bg-white/80 dark:bg-black/25 pl-10 pr-11 text-[15px] placeholder:text-zinc-500 dark:placeholder:text-zinc-400 focus:outline-2 focus:outline-go"
+          />
+          {filterText && (
+            <button
+              type="button"
+              onClick={() => setFilterText('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white cursor-pointer"
+              aria-label="Clear"
+            >
+              <X className="w-4 h-4" />
+            </button>
           )}
         </div>
+      )}
+
+      <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain px-3 pb-3 max-sm:px-1 text-[15px]">
+        {loading ? (
+          <div aria-busy="true" aria-label="Loading chapters">
+            {Array.from({ length: Math.min(8, Math.max(4, vod.chapterCount || 6)) }).map((_, idx) => (
+              <div key={idx} className={rowClass}>
+                <div className="h-4 w-16 rounded skeleton-shimmer shrink-0" />
+                <div className={`h-4 rounded skeleton-shimmer ${idx % 3 === 0 ? 'w-3/4' : idx % 3 === 1 ? 'w-1/2' : 'w-2/3'}`} />
+              </div>
+            ))}
+          </div>
+        ) : error || visibleChapters.length === 0 ? (
+          <p className="px-3 py-8 text-center text-zinc-500 dark:text-zinc-400">
+            {error
+              ? "The chapters couldn't be loaded. Close this window and try again."
+              : trimmedFilter
+                ? 'No chapter matches this.'
+                : 'This VOD has no chapters yet.'}
+          </p>
+        ) : (
+          <>
+            {visibleChapters.map((ch) => (
+              <a
+                key={ch.id}
+                href={`${buildVodPath(vod, Boolean(vod.linkedKick))}?t=${ch.startSec}`}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onJump(ch.startSec);
+                }}
+                className={`${rowClass} hover:bg-white/60 dark:hover:bg-white/10 transition-colors`}
+              >
+                <span className={`${timeClass} text-go`}>{formatHMS(ch.startSec)}</span>
+                <span className="min-w-0 flex-1 leading-snug break-words">
+                  <span className="mr-2">
+                    <HighlightText text={ch.topic || ch.subject || 'Untitled chapter'} terms={activeHighlightTerms} />
+                  </span>
+                  {ch.subject && ch.topic && (
+                    <span className={`inline-block px-2 rounded-full text-[13px] leading-5 ${subjectColor(ch.subject)}`}>
+                      {ch.subject}
+                    </span>
+                  )}
+                </span>
+                {ch.lengthLabel && (
+                  <span className="shrink-0 text-sm tabular-nums text-zinc-500 dark:text-zinc-400">{ch.lengthLabel}</span>
+                )}
+              </a>
+            ))}
+            {incompleteLwod && !trimmedFilter && (
+              <div className={`${rowClass} text-zinc-500 dark:text-zinc-400`}>
+                <span className={timeClass}>{formatHMS(incompleteLwod.coveredUntilSec)}</span>
+                <p className="min-w-0 flex-1 leading-snug">
+                  <Clock className="inline w-4 h-4 mr-1.5 -mt-0.5" />
+                  {vod.isLive
+                    ? 'Still being written. New chapters show up every 5 minutes.'
+                    : 'The rest of this VOD has no chapters on LWOD yet.'}
+                  {vod.sheetUrl && (
+                    <a
+                      href={vod.sheetUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 ml-1.5 underline underline-offset-2 hover:text-zinc-900 dark:hover:text-white"
+                    >
+                      LWOD sheet
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </p>
+                {incompleteLwod.missingSec > 0 && (
+                  <span className="shrink-0 text-sm tabular-nums">{formatApproxDuration(incompleteLwod.missingSec)}</span>
+                )}
+              </div>
+            )}
+          </>
+        )}
       </div>
-    </div>
+    </LibraryDialog>
   );
 }
