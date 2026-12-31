@@ -6,6 +6,7 @@ import { AuthMenu } from '../components/AuthMenu';
 import { GitHubLogo, OmniVodsLogo } from '../components/BrandLogos';
 import { detectIncompleteLwod, formatApproxDuration } from '../components/chapters/ChapterPanel';
 import { resetDggAssetsCache } from '../components/chat/dggAssets';
+import { HighlightText } from '../components/library/HighlightText';
 import { VODCardThumbnail } from '../components/library/VODCardThumbnail';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
@@ -13,6 +14,8 @@ import { useTvMode } from '../context/TvModeContext';
 import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS, subjectColor } from '../lib/format';
 import { isVodWatched, withCheckpoint } from '../lib/libraryProgress';
+import { buildEffectiveQuery, extractHighlightTerms, type SearchScopeOption } from '../lib/librarySearch';
+import { getPaginationPages } from '../lib/pagination';
 import { clearCheckpoint } from '../lib/playbackCheckpoint';
 import { localStore } from '../lib/localStore';
 import {
@@ -57,139 +60,6 @@ const YEAR_PRESETS: { label: string; from: string; to: string }[] = [
 ];
 
 type SortOption = 'newest' | 'oldest' | 'longest';
-type SearchScopeOption = 'all' | 'title' | 'chapters';
-
-function quoteIfNeeded(term: string): string {
-  const clean = term.replace(/"/g, '').trim();
-  if (!clean) return '';
-  return /\s/.test(clean) ? `"${clean}"` : clean;
-}
-
-function splitFilterTerms(raw: string): string[] {
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-function extractHighlightTerms(rawQuery: string, anyOfRaw: string): string[] {
-  const terms: string[] = [];
-  const seen = new Set<string>();
-  const add = (t: string) => {
-    const clean = t.trim();
-    if (clean.length < 2) return;
-    const key = clean.toLowerCase();
-    if (seen.has(key)) return;
-    seen.add(key);
-    terms.push(clean);
-  };
-
-  for (const t of splitFilterTerms(anyOfRaw)) {
-    add(t);
-  }
-
-  // Extract positive non-operator words & quoted phrases from rawQuery
-  const re = /(-?"[^"]+"|\S+)/g;
-  let m: RegExpExecArray | null;
-  let skipNext = false;
-  while ((m = re.exec(rawQuery)) !== null) {
-    const tok = m[1];
-    if (skipNext) {
-      skipNext = false;
-      continue;
-    }
-    if (tok === 'NOT') {
-      skipNext = true;
-      continue;
-    }
-    if (tok === 'AND' || tok === 'OR' || tok === '(' || tok === ')') continue;
-    const cleaned = tok.replace(/^[()]+|[()]+$/g, '');
-    if (!cleaned || cleaned.startsWith('-')) continue;
-    if (/^[a-z]+:/i.test(cleaned)) continue;
-    add(cleaned.replace(/^"|"$/g, ''));
-  }
-
-  // Sort longest first so multi-word phrases highlight before shorter substrings
-  return terms.sort((a, b) => b.length - a.length).slice(0, 12);
-}
-
-const highlightRegexCache = new WeakMap<string[], RegExp | null>();
-
-function getHighlightRegex(terms: string[]): RegExp | null {
-  if (!terms.length) return null;
-  if (highlightRegexCache.has(terms)) {
-    return highlightRegexCache.get(terms) ?? null;
-  }
-  const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const re = new RegExp(`(${escaped.join('|')})`, 'gi');
-  highlightRegexCache.set(terms, re);
-  return re;
-}
-
-function HighlightText({ text, terms }: { text: string; terms: string[] }) {
-  const re = getHighlightRegex(terms);
-  if (!re || !text) return <>{text}</>;
-  const parts = text.split(re);
-  if (parts.length === 1) return <>{text}</>;
-  return (
-    <>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
-          <mark
-            key={i}
-            className="bg-amber-300/60 dark:bg-sky-500/30 text-inherit rounded-sm px-0.5"
-          >
-            {part}
-          </mark>
-        ) : (
-          part
-        )
-      )}
-    </>
-  );
-}
-
-function buildEffectiveQuery(
-  baseQuery: string,
-  anyOfRaw: string,
-  excludeRaw: string,
-  scope: SearchScopeOption
-): string {
-  const parts: string[] = [];
-  if (scope === 'title') parts.push('in:title');
-  else if (scope === 'chapters') parts.push('in:chapters');
-
-  const trimmed = baseQuery.trim();
-  if (trimmed) parts.push(trimmed);
-
-  const anyTerms = splitFilterTerms(anyOfRaw).map(quoteIfNeeded).filter(Boolean);
-  if (anyTerms.length === 1) {
-    parts.push(anyTerms[0]);
-  } else if (anyTerms.length > 1) {
-    parts.push(`(${anyTerms.join(' OR ')})`);
-  }
-
-  const exclTerms = splitFilterTerms(excludeRaw).map(quoteIfNeeded).filter(Boolean);
-  for (const t of exclTerms) {
-    parts.push(`-${t}`);
-  }
-
-  return parts.join(' ');
-}
-
-function getPaginationPages(current: number, totalPages: number): (number | 'ellipsis')[] {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, i) => i + 1);
-  }
-  const pages: (number | 'ellipsis')[] = [1];
-  const start = Math.max(2, current - 1);
-  const end = Math.min(totalPages - 1, current + 1);
-  if (start > 2) pages.push('ellipsis');
-  for (let p = start; p <= end; p++) pages.push(p);
-  if (end < totalPages - 1) pages.push('ellipsis');
-  pages.push(totalPages);
-  return pages;
-}
 
 export function HomePage() {
   const navigate = useNavigate();
