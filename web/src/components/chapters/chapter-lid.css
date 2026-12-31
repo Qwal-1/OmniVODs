@@ -303,7 +303,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   margin: 0 10px 10px;
-  padding: 6px;
+  /* The space at the end lets the last chapter scroll clear of the "Current chapter" button. */
+  padding: 6px 6px 48px;
   border-radius: 14px;
   background: #fff;
 }

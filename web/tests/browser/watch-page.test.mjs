@@ -40,6 +40,36 @@ test('the chapter lid opens over chat and closes again', async t => {
   await list.waitFor({ state: 'detached' });
 });
 
+test('the last chapter scrolls clear of the button to the current one', async t => {
+  const { page } = await openApp(t, '/');
+  const chapters = Array.from({ length: 26 }, (_, i) => ({
+    ...vods[0].chapters[0], id: i + 1, position: i + 1, startSec: i * 270, topic: `Chapter number ${i + 1}`,
+  }));
+  await page.route('**/api/vods/yt%3Avideo1', route => route.fulfill({ json: { ...vods[0], chapters, chapterCount: 26 } }));
+  await page.goto(new URL('/watch/youtube/video1?t=600', page.url()).href);
+  await page.getByRole('button', { name: 'Chapters (26)' }).click();
+  const rows = page.locator('.chapter-rows');
+  const current = page.getByRole('button', { name: 'Current chapter' });
+  for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(size);
+    await rows.hover();
+    const before = await rows.evaluate(el => el.scrollHeight);
+    await page.mouse.wheel(0, 9000);
+    await current.waitFor();
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.chapter-rows');
+      return el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    });
+    const last = await rows.locator('.chapter-row').last().boundingBox();
+    const button = await current.boundingBox();
+    assert.ok(last.y + last.height <= button.y, `covered by ${last.y + last.height - button.y}px at ${size.width}px`);
+    // The button comes and goes without moving the list.
+    assert.equal(await rows.evaluate(el => el.scrollHeight), before);
+    await current.click();
+    await current.waitFor({ state: 'detached' });
+  }
+});
+
 test('the whole lid opens the chapters, except its other buttons', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
   await waitForPosition(page, 600, '10:00');
