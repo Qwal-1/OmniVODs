@@ -190,3 +190,8 @@ header[data-theater]:is(:hover, :focus-within) {
     min-height: min(95dvh, 540px);
   }
 }
+
+/* Browsers show a number field's arrows only on hover. Keep them in sight. */
+.time-part::-webkit-inner-spin-button {
+  opacity: 1;
+}

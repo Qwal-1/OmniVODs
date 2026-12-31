@@ -47,33 +47,43 @@ test('a clip is made in the editor and opens as a clip', async t => {
   await page.mouse.down();
   await page.mouse.move(from.x - (bar.width * 60) / 180, from.y, { steps: 4 });
   await page.mouse.up();
-  const start = editor.getByLabel('Start', { exact: true });
-  const endField = editor.getByLabel('End', { exact: true });
-  assert.equal(await start.inputValue(), '8:29');
-  assert.equal(await endField.inputValue(), '9:20');
+  const part = (edge, unit) => editor.getByRole('spinbutton', { name: `${edge} ${unit}` });
+  const time = async edge => (await editor.getByRole('group', { name: edge, exact: true })
+    .getByRole('spinbutton').evaluateAll(inputs => inputs.map(input => input.value))).join(':');
+  assert.equal(await time('Start'), '00:08:29');
+  assert.equal(await time('End'), '00:09:20');
   await position(page, 509);
   await page.evaluate(() => window.fakePlayer.pauseVideo());
   from = await grab();
   await page.mouse.click(from.x, from.y);
   await page.waitForFunction(() => Math.abs(window.fakePlayer.position - 534.5) < 1 && window.fakePlayer.state === 1);
-  assert.equal(await start.inputValue(), '8:29');
+  assert.equal(await time('Start'), '00:08:29');
 
-  // Typed times: a start past the end takes the clip along.
-  await start.fill('1:09:29');
-  await start.press('Enter');
-  assert.equal(await endField.inputValue(), '1:10:20');
-  await start.fill('9:28');
-  await start.press('Enter');
-  await start.press('ArrowUp');
-  assert.equal(await start.inputValue(), '9:29');
-  await start.fill('nonsense');
-  await start.press('Escape');
-  assert.equal(await start.inputValue(), '9:29');
-  await endField.fill('10:20');
-  await endField.blur();
+  // Typing goes on to the next part. A start past the end takes the clip along.
+  await part('Start', 'hours').click();
+  await page.keyboard.type('010929');
+  assert.equal(await time('End'), '00:09:20', 'nothing moves while typing');
+  await page.keyboard.press('Enter');
+  assert.equal(await time('Start'), '01:09:29');
+  assert.equal(await time('End'), '01:10:20');
+  await part('Start', 'minutes').fill('5');
+  await part('Start', 'minutes').press('Escape');
+  assert.equal(await time('Start'), '01:09:29');
+
+  // The arrows change one part by one, and carry over.
+  await part('Start', 'hours').press('ArrowDown');
+  assert.equal(await time('Start'), '00:09:29');
+  assert.equal(await time('End'), '00:10:20');
+  for (let i = 0; i < 31; i++) await part('Start', 'seconds').press('ArrowUp');
+  assert.equal(await time('Start'), '00:10:00');
+  const seconds = await part('Start', 'seconds').boundingBox();
+  await page.mouse.click(seconds.x + seconds.width - 9, seconds.y + seconds.height * 0.7);
+  assert.equal(await time('Start'), '00:09:59', 'the browser’s down arrow');
+  await part('Start', 'minutes').click();
+  await page.keyboard.type('0929');
+  await part('End', 'seconds').click();
   await editor.getByText('0:51 long').waitFor();
-  await start.press('ArrowDown');
-  await start.press('ArrowUp');
+  await position(page, 569);
 
   // Playback repeats the clip.
   await page.waitForTimeout(1600);

@@ -217,6 +217,7 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
           <button type="button" className={toolClass} onClick={() => zoom(SPANS[spanIndex - 1])} disabled={spanIndex <= 0} aria-label="Zoom in" title="Zoom in">
             <ZoomIn className="w-4 h-4" />
           </button>
+          <span className="px-2 text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">{formatHMS(range.end - range.start)} long</span>
           <button type="button" className={toolClass} onClick={() => zoom(SPANS[spanIndex + 1])} disabled={spanIndex >= SPANS.length - 1} aria-label="Zoom out" title="Zoom out">
             <ZoomOut className="w-4 h-4" />
           </button>

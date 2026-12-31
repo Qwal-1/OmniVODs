@@ -1,11 +1,10 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ExternalLink, Link as LinkIcon, Play } from 'lucide-react';
 import type { VODDetail } from '../../api/client';
 import {
   clipPath, defaultClipRange, MAX_CLIP_TITLE, SEEK_SETTLE_MS, setClipEdge, type ClipRange,
 } from '../../lib/clip';
 import { copyText } from '../../lib/copyText';
-import { formatHMS } from '../../lib/format';
 import { ChatReplay, type ChatTimeGap } from '../chat/ChatReplay';
 import type { ThumbnailSources } from '../player/thumbnailSprites';
 import type { PlayerHandle } from '../player/types';
@@ -17,6 +16,8 @@ import { TimeField } from './TimeField';
 const noSync = async () => undefined;
 /** After the end moves, play this much before it, so the maker hears how the clip ends. */
 const END_PREVIEW_SEC = 3;
+/** Holding an arrow changes the time quickly. The video follows once it stops. */
+const PREVIEW_DELAY_MS = 250;
 
 export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, thumbnails, onClose }: {
   vod: VODDetail;
@@ -66,6 +67,16 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
     seek(edge === 'start' ? next.start : Math.max(next.start, next.end - END_PREVIEW_SEC));
   };
 
+  const previewTimerRef = useRef(0);
+  useEffect(() => () => window.clearTimeout(previewTimerRef.current), []);
+  const changeTime = (edge: 'start' | 'end', sec: number) => {
+    const next = setClipEdge(rangeRef.current, edge, sec, durationSec);
+    rangeRef.current = next;
+    setRange(next);
+    window.clearTimeout(previewTimerRef.current);
+    previewTimerRef.current = window.setTimeout(() => commit(rangeRef.current, edge), PREVIEW_DELAY_MS);
+  };
+
   const path = clipPath({
     vodId: vod.id,
     ...range,
@@ -78,33 +89,37 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
   const buttonClass =
     'inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-md text-[13px] cursor-pointer bg-zinc-200 hover:bg-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-100';
   const edgeControls = (edge: 'start' | 'end', label: string) => (
-    <div className="flex items-center gap-1">
+    <div className="flex max-lg:portrait:flex-col max-lg:portrait:items-start items-center gap-x-2.5 gap-y-1">
+      <div className="flex lg:flex-col max-lg:portrait:w-full items-center lg:items-start justify-between gap-x-2 text-xs">
+        <span className="text-zinc-500 dark:text-zinc-400">{label}</span>
+        <button
+          type="button"
+          onClick={() => {
+            const next = setClipEdge(range, edge, currentSec, durationSec);
+            rangeRef.current = next;
+            setRange(next);
+            loopingRef.current = true;
+          }}
+          aria-label={`Set ${label.toLowerCase()} to the current moment`}
+          title="Use the moment the video is at now"
+          className="py-1 pointer-coarse:py-2 text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-sky-100 cursor-pointer whitespace-nowrap"
+        >
+          Set here
+        </button>
+      </div>
       <TimeField
         label={label}
         sec={range[edge]}
-        onChange={(sec) => commit(setClipEdge(range, edge, sec, durationSec), edge)}
+        showHours={!durationSec || durationSec >= 3600}
+        onChange={(sec) => changeTime(edge, sec)}
       />
-      <button
-        type="button"
-        onClick={() => {
-          const next = setClipEdge(range, edge, currentSec, durationSec);
-          rangeRef.current = next;
-          setRange(next);
-          loopingRef.current = true;
-        }}
-        aria-label={`Set ${label.toLowerCase()} to the current moment`}
-        title="Use the moment the video is at now"
-        className="h-9 px-2 text-xs text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-sky-100 cursor-pointer whitespace-nowrap"
-      >
-        Set here
-      </button>
     </div>
   );
 
   return (
     <ClipDialog
       label="Create a clip"
-      barsPx={267}
+      barsPx={227}
       closeLabel="Close the clip editor"
       onClose={onClose}
       header={<h2 className="flex-1 text-[15px] font-semibold">Create a clip</h2>}
@@ -156,12 +171,11 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
           onCommit={commit}
           onPlayFrom={playFrom}
         />
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-          {edgeControls('start', 'Start')}
-          {edgeControls('end', 'End')}
-          <span className="text-[13px] font-semibold tabular-nums">{formatHMS(range.end - range.start)} long</span>
-        </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center justify-around gap-x-5 lg:mr-3 max-lg:portrait:w-full max-lg:portrait:pb-1">
+            {edgeControls('start', 'Start')}
+            {edgeControls('end', 'End')}
+          </div>
           <input
             type="text"
             value={title}
@@ -169,7 +183,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
             onChange={(e) => setTitle(e.target.value)}
             aria-label="Clip title"
             placeholder="Title (optional)"
-            className="flex-1 basis-44 max-sm:basis-full min-w-0 h-9 px-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#0b0c0e] text-sm max-lg:text-base"
+            className="flex-1 basis-44 max-lg:landscape:basis-24 max-sm:basis-full min-w-0 h-9 px-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#0b0c0e] text-sm max-lg:text-base"
           />
           <button
             type="button"
@@ -177,7 +191,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
             className={`${buttonClass} max-sm:flex-1`}
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            Play clip
+            <span className="max-lg:landscape:sr-only">Play clip</span>
           </button>
           <button
             type="button"
