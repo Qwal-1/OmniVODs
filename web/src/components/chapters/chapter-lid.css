@@ -357,6 +357,11 @@ a.chapter-row[aria-current] {
 .lid-row .chapter-tag {
   min-width: 0;
 }
+.lid-row .chapter-tag > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .chapter-unlogged .chapter-tag {
   background: var(--lid-field);
 }

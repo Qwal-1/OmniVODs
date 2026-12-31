@@ -1256,7 +1256,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   />
                 ) : (
                   <span className="player-time">
-                    <b>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))}</b> / {formatHMS(shownDuration)}
+                    <b>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))}</b><span className="player-total"> / {formatHMS(shownDuration)}</span>
                   </span>
                 )}
               </PlayerTransport>

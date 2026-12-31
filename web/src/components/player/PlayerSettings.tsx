@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Icon, type IconName } from '../Icon';
 import { HeatmapSettings, useHeatmapState } from './ChatActivity';
 import { usePlayerLayout } from './playerLayout';
@@ -11,6 +11,8 @@ export interface PlayerSetting {
   icon: IconName;
   label: string;
   value: string;
+  /** Stands on the button on the bar instead of the icon. */
+  short?: string;
   /** Marks a setting that differs from normal. */
   active?: boolean;
   options?: { key: string; label: string; selected: boolean; onSelect: () => void }[];
@@ -25,6 +27,7 @@ export function speedSetting(rate: number, options: number[], onSelect: (rate: n
     icon: 'speed',
     label: 'Playback speed',
     value: `${rate}x`,
+    short: `${rate}x`,
     active: rate !== 1,
     options: options.map((option) => ({
       key: String(option),
@@ -36,7 +39,57 @@ export function speedSetting(rate: number, options: number[], onSelect: (rate: n
 }
 
 /** Settings with a button of their own on the bar, where it is wide enough. */
-const DIRECT = ['speed', 'subtitles', 'heatmap', 'audio-only'];
+const DIRECT = ['speed', 'subtitles', 'quality', 'audio-only'];
+/** On a narrow bar only changed settings have a button, and these come first when there isn't room for all. */
+const PRIORITY = ['speed', 'audio-only', 'subtitles', 'quality'];
+
+/**
+ * Which of the `wanted` settings fit on the bar. If not even the first does, the total time makes room for it.
+ * Buttons that aren't shown are still laid out, so their width can be measured.
+ */
+function useBarRoom(rootRef: RefObject<HTMLDivElement | null>, wanted: string) {
+  const [fit, setFit] = useState({ ids: '', tight: false });
+  const totalWidthRef = useRef(0);
+
+  const measure = useCallback(() => {
+    const root = rootRef.current;
+    const transport = root?.parentElement?.querySelector('.player-transport');
+    if (!root || !transport) return;
+    const total = transport.querySelector<HTMLElement>('.player-total');
+    if (total?.offsetWidth) totalWidthRef.current = total.offsetWidth;
+    const hiddenTotal = total && !total.offsetWidth ? totalWidthRef.current : 0;
+
+    const buttons = new Map([...root.querySelectorAll<HTMLElement>('[data-setting]')].map((el) => [el.dataset.setting, el]));
+    const end = Math.max(...[...transport.children].map((el) => el.getBoundingClientRect().right));
+    let room = root.getBoundingClientRect().left - end - hiddenTotal;
+    for (const el of buttons.values()) {
+      if (getComputedStyle(el).position !== 'absolute') room += el.offsetWidth + 1;
+    }
+
+    const width = (id: string) => (buttons.get(id)?.offsetWidth ?? 0) + 1;
+    const ids = wanted ? wanted.split(' ') : [];
+    const tight = ids.length > 0 && width(ids[0]) > room && width(ids[0]) <= room + totalWidthRef.current;
+    if (tight) room += totalWidthRef.current;
+    const fitting = ids.filter((id) => {
+      if (width(id) > room) return false;
+      room -= width(id);
+      return true;
+    }).join(' ');
+    setFit((now) => (now.ids === fitting && now.tight === tight ? now : { ids: fitting, tight }));
+  }, [rootRef, wanted]);
+
+  useLayoutEffect(measure, [measure]);
+  useEffect(() => {
+    const bar = rootRef.current?.parentElement;
+    if (!bar) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    // The time gets longer after the first hour, and 1.25x is wider than 2x.
+    bar.querySelectorAll('.player-transport > *, [data-setting]').forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [rootRef, measure]);
+  return fit;
+}
 
 /**
  * The buttons for settings. `open` is 'menu', the id of a setting opened from the menu,
@@ -62,7 +115,11 @@ export function PlayerSettings({ settings, open, setOpen, menuRef }: {
   const direct = DIRECT.flatMap((id) => lines.filter((line) => line.id === id));
   const fromBar = open?.startsWith('bar:') ?? false;
   const current = lines.find((line) => line.id === open?.replace('bar:', ''));
-  const changed = settings.filter((line) => line.active);
+  // A button stays while its own menu is open, even if the setting is back to normal.
+  const wanted = PRIORITY.filter((id) => direct.some((line) => line.id === id && (line.active || open === `bar:${id}`)));
+  const room = useBarRoom(menuRef, wanted.join(' '));
+  const pinned = room.ids.split(' ');
+  const changed = settings.filter((line) => line.active && !pinned.includes(line.id));
   const onlyDirectChanged = changed.every((line) => DIRECT.includes(line.id));
 
   const use = (line: PlayerSetting, target: string) => {
@@ -127,6 +184,7 @@ export function PlayerSettings({ settings, open, setOpen, menuRef }: {
     <div
       ref={menuRef}
       className="player-settings"
+      data-tight={room.tight || undefined}
       onKeyDown={(e) => {
         if (open === null) return;
         // Typing an emote name or moving a slider must not control the player.
@@ -137,7 +195,7 @@ export function PlayerSettings({ settings, open, setOpen, menuRef }: {
       {direct.map((line) => {
         const target = `bar:${line.id}`;
         return (
-          <span key={line.id} className="player-direct">
+          <span key={line.id} className="player-direct" data-setting={line.id} data-pinned={pinned.includes(line.id) || undefined}>
             <button
               type="button"
               className="player-button"
@@ -148,7 +206,7 @@ export function PlayerSettings({ settings, open, setOpen, menuRef }: {
               data-active={line.active || undefined}
               onClick={() => use(line, target)}
             >
-              {line.id === 'speed' ? <span className="player-speed">{line.value}</span> : <Icon name={line.icon} />}
+              {line.short ? <span className="player-speed">{line.short}</span> : <Icon name={line.icon} />}
             </button>
             {open === target && menu}
           </span>

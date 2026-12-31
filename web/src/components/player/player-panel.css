@@ -182,6 +182,7 @@ html:not(.tv-mode) button:focus-visible .play-lid {
 
 .player-settings {
   display: flex;
+  align-items: center;
   gap: 1px;
 }
 .player-settings > span {
@@ -196,10 +197,15 @@ html:not(.tv-mode) button:focus-visible .play-lid {
   font-variant-numeric: tabular-nums;
 }
 .player-button[data-active] {
-  color: var(--highlight);
+  color: var(--player-changed, var(--highlight));
 }
 /* What the bar has no room for is in the menu instead. */
-.player-settings > .player-direct,
+.player-settings > .player-direct:not([data-pinned]) {
+  /* Laid out but not shown, so PlayerSettings can measure whether it would fit. */
+  position: absolute;
+  visibility: hidden;
+}
+.player-controls:has(> .player-settings[data-tight]) .player-total,
 .player-changed {
   display: none;
 }
@@ -207,8 +213,12 @@ html:not(.tv-mode) button:focus-visible .play-lid {
   display: block;
 }
 @container (min-width: 600px) {
-  .player-settings > .player-direct {
-    display: inline-flex;
+  .player-settings > .player-direct:not([data-pinned]) {
+    position: relative;
+    visibility: visible;
+  }
+  .player-controls:has(> .player-settings[data-tight]) .player-total {
+    display: inline;
   }
   .player-menu > .player-menu-direct {
     display: none;
@@ -218,6 +228,16 @@ html:not(.tv-mode) button:focus-visible .play-lid {
   .player-changed-direct {
     display: block;
   }
+  /* Menus line up with the edge of the bar, where there is room for them. */
+  .player-settings > [data-pinned],
+  .player-settings > span:last-child {
+    position: static;
+  }
+  .player-controls > .player-button,
+  .player-settings > span:last-child > .player-button {
+    min-width: 40px;
+    height: 40px;
+  }
 }
 .player-changed {
   position: absolute;
@@ -226,7 +246,7 @@ html:not(.tv-mode) button:focus-visible .play-lid {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--highlight);
+  background: var(--player-changed, var(--highlight));
 }
 .player-menu {
   position: absolute;
@@ -318,6 +338,13 @@ html:not(.tv-mode) button:focus-visible .play-lid {
   .player-button {
     padding: 0 6px;
   }
+  .player-speed {
+    font-size: 15px;
+  }
+  /* The time behind live says enough. */
+  .player-live-label:not(:last-child) {
+    display: none;
+  }
   .player-time {
     padding: 0 4px;
     font-size: 14px;
@@ -329,6 +356,9 @@ html:not(.tv-mode) button:focus-visible .play-lid {
   }
 }
 @container (max-width: 350px) {
+  .player-catch-up-button {
+    display: none !important;
+  }
   .player-eye {
     width: 44px;
     height: 32px;
@@ -351,9 +381,12 @@ html:not(.tv-mode) button:focus-visible .play-lid {
     --shown: 1;
     pointer-events: auto;
   }
-  .player-panel[data-layout]::before,
-  .player-panel .player-settings > .player-direct {
+  .player-panel[data-layout]::before {
     display: none;
+  }
+  .player-panel .player-settings > .player-direct:not([data-pinned]) {
+    position: absolute;
+    visibility: hidden;
   }
   .player-panel .player-menu > .player-menu-direct {
     display: flex;
@@ -363,6 +396,7 @@ html:not(.tv-mode) button:focus-visible .play-lid {
   }
   html:not(.dark) .player-panel {
     --player-ink: #0b2743;
+    --player-changed: var(--highlight-light);
     --player-rest: rgb(20 45 80 / 0.28);
     --player-hover: rgb(255 255 255 / 0.65);
     --color-youtube-fill: var(--highlight-light);

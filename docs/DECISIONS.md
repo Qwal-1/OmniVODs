@@ -91,3 +91,9 @@ Date: 2026-12-31 | Status: Accepted (changes the phone heatmap in D-011)
 Decision: `PlayerScreens.tsx` holds the loading screen and the audio-only screen, on the page background with the blurred thumbnail. YouTube and Kick both show the play eye over a paused video. On YouTube the loading screen ends when something plays, or at the latest 2.5 seconds after the embed is ready. On an upright phone the heatmap is 8 pixels high, 38 while the large buttons are visible and 62 while seeking. Starting a video by touch hides the large buttons at once. The colour picker has its own button in the watch page's top bar.
 Why: The owner wanted the players to look and behave the same (owner, 2026-12-31).
 Consequences: The time limit is there because the embed doesn't say when autoplay is blocked. Below 480 pixels the button for the other player is in the top bar's menu. Android TV keeps YouTube's own loading and has no pause eye, but its Kick player shows the new loading screen.
+
+## D-014: The player bar shows changed settings where there isn't room for all
+Date: 2026-12-31 | Status: Accepted (changes which settings D-012 puts on the bar)
+Decision: Speed, subtitles, quality and audio-only have a button on a wide bar. The heatmap settings are in the settings menu. On a narrow bar or an upright phone all of them are in the menu, and one that is changed also gets a button, speed first. `PlayerSettings` measures what fits. If the first one doesn't, the total time gives up its place.
+Why: The owner changes speed often on a phone and seldom changes the heatmap (owner, 2026-12-31).
+Rejected: Fixed widths per screen size, because the time and the live buttons vary in length.

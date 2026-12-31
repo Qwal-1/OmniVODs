@@ -69,7 +69,8 @@ test('the colour themes have their own button in the top bar', async t => {
   await page.waitForURL(/kick/);
 });
 
-test('on an upright phone the heatmap grows along with the large buttons', async t => {
+/** Opens the VOD with a heatmap, which the server can switch off. */
+async function openWithHeatmap(t, size) {
   const { page } = await openApp(t, '/');
   const start = Date.UTC(2024, 4, 10, 18);
   await page.route('**/api/auth/me', route => route.fulfill({ json: { user: null, providers: [], defaults: { chatActivity: true } } }));
@@ -77,8 +78,26 @@ test('on an upright phone the heatmap grows along with the large buttons', async
     intervals: Array.from({ length: 480 }, (_, i) => ({ start: start + i * 15_000, messages: 5 + i % 40, selected: 0, top: [] })),
     available: [], reactionsPending: [], pending: false, generate: false, automatic: false, covered: [start],
   } }));
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(size);
   await page.goto(new URL('/watch/youtube/video1?t=600', page.url()).href);
+  return page;
+}
+
+test('the heatmap settings are in the settings menu', async t => {
+  const page = await openWithHeatmap(t, { width: 1280, height: 800 });
+  await page.locator('.activity-plot').waitFor();
+  assert.equal(await page.getByTitle('Heatmap').count(), 0, 'the bar must not have a button for it');
+  await page.getByTitle('Player settings').click();
+  await page.getByTitle('Heatmap').click();
+  await page.locator('.activity-settings').getByRole('switch').first().click();
+  await page.locator('.activity-plot').waitFor({ state: 'detached' });
+  // Escape goes back to the menu first.
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Heatmap Off').waitFor();
+});
+
+test('on an upright phone the heatmap grows along with the large buttons', async t => {
+  const page = await openWithHeatmap(t, { width: 390, height: 844 });
   const height = expected => page.waitForFunction(
     px => document.querySelector('.activity-plot')?.getBoundingClientRect().height === px, expected, { timeout: 8000 });
   const below = () => page.locator('.chapter-lid').evaluate(el => el.getBoundingClientRect().top);

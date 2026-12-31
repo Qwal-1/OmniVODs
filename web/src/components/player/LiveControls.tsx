@@ -24,7 +24,7 @@ export function LiveControls({ atLive, behindSec, catchUpRate, onGoLive, onCatch
             atLive ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.9)]' : 'bg-zinc-500'
           }`}
         />
-        <span className="font-semibold">LIVE</span>
+        <span className="player-live-label font-semibold">LIVE</span>
         {!atLive && <span>-{formatHMS(behindSec)}</span>}
       </button>
       {(!atLive || catchUpRate > 0) && (
@@ -32,7 +32,7 @@ export function LiveControls({ atLive, behindSec, catchUpRate, onGoLive, onCatch
           type="button"
           onClick={onCatchUp}
           aria-pressed={catchUpRate > 0}
-          className={`inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold px-2.5 h-8 rounded-full transition-colors cursor-pointer ${
+          className={`player-catch-up-button inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold px-2.5 h-8 rounded-full transition-colors cursor-pointer ${
             catchUpRate > 0 ? 'bg-red-500/40' : 'bg-white/10 hover:bg-white/20'
           }`}
           title={

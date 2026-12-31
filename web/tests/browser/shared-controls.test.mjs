@@ -3,6 +3,13 @@ import test from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
+const LEVELS = `#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080,CODECS="avc1.42e01e,mp4a.40.2"
+1080.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=640x360,CODECS="avc1.42e01e,mp4a.40.2"
+360.m3u8
+`;
+
 async function openPlayer(t, player, query = '', options = { viewport: { width: 1280, height: 800 } }) {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
   t.after(() => server.close());
@@ -12,7 +19,12 @@ async function openPlayer(t, player, query = '', options = { viewport: { width: 
   const page = await browser.newPage(options);
   page.setDefaultTimeout(8000);
   // Never answered, so only the stand-in decides what the Kick player sees.
-  await page.route('**/kick-test/**', () => {});
+  // With `levels` it does learn which qualities there are.
+  await page.route('**/kick-test/**', route => {
+    if (query.includes('levels') && route.request().url().endsWith('master.m3u8')) {
+      return route.fulfill({ contentType: 'application/vnd.apple.mpegurl', body: LEVELS });
+    }
+  });
   await page.goto(`${server.resolvedUrls.local[0]}tests/browser/shared-controls.html?player=${player}${query}`);
   if (!query.includes('slow')) await page.waitForSelector('body[data-ready="true"]');
   return page;
@@ -73,6 +85,38 @@ for (const player of ['youtube', 'kick']) {
     await speed.click();
     await page.getByRole('button', { name: '1.5x', exact: true }).click();
     assert.equal((await media(page)).rate, 1.5);
+  });
+
+  test(`${player}: a changed speed has a button on a phone until it is normal again`, async t => {
+    const page = await openPlayer(t, player, '', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const button = page.locator('.player-controls [data-setting="speed"] > button');
+    const choose = async name => {
+      await page.getByRole('button', { name, exact: true }).tap();
+      await page.locator('.player-menu').waitFor({ state: 'detached' });
+    };
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate(() => { document.getElementById('player').style.width = '100%'; });
+      await button.waitFor({ state: 'hidden' });
+      await page.getByTitle('Player settings').tap();
+      await page.locator('.player-menu').getByRole('button', { name: 'Playback speed 1x' }).tap();
+      await choose('1.5x');
+      await button.waitFor();
+      assert.equal(await button.textContent(), '1.5x');
+      // Nothing sticks out or overlaps.
+      const boxes = await page.locator('.player-controls').evaluate(bar => {
+        const parts = [...bar.querySelectorAll('button, .player-time')].filter(el => el.checkVisibility({ visibilityProperty: true }));
+        return [bar, ...parts].map(el => { const { left, right } = el.getBoundingClientRect(); return { left, right }; });
+      });
+      const [bar, ...parts] = boxes;
+      parts.sort((a, b) => a.left - b.left);
+      assert.ok(parts[0].left >= bar.left - 1 && parts.at(-1).right <= bar.right + 1, JSON.stringify(boxes));
+      parts.slice(1).forEach((part, i) => assert.ok(part.left >= parts[i].right - 1, JSON.stringify(boxes)));
+
+      await button.tap();
+      await choose('1x (Normal)');
+      await button.waitFor({ state: 'hidden' });
+    }
   });
 
   test(`${player}: the choice between one pill and a thin row is remembered`, async t => {
@@ -200,3 +244,17 @@ for (const player of ['youtube', 'kick']) {
     await pause.waitFor({ state: 'detached', timeout: 1500 });
   });
 }
+
+test('kick: quality has a button on the bar and is not in the menu', async t => {
+  const page = await openPlayer(t, 'kick', '&levels');
+  const button = page.getByRole('button', { name: /^Video quality/ });
+  await button.waitFor();
+  assert.equal(await button.textContent(), 'Auto');
+  await page.getByTitle('Player settings').click();
+  assert.equal(await button.count(), 1, 'the menu must not repeat it');
+  await page.keyboard.press('Escape');
+  await button.click();
+  await page.getByRole('button', { name: '360p' }).click();
+  await page.getByLabel('Video quality 360p').waitFor();
+  assert.equal(await button.textContent(), '360p');
+});

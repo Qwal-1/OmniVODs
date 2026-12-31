@@ -830,6 +830,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           icon: 'quality',
           label: 'Video quality',
           value: currentQualityLabel,
+          short: selectedLevel === -1 ? 'Auto' : currentQualityLabel,
+          active: selectedLevel !== -1,
           options: [
             { key: 'auto', label: 'Auto', selected: selectedLevel === -1, onSelect: () => selectQuality(-1) },
             ...levels.map((level) => ({
@@ -1128,7 +1130,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               />
             ) : (
               <span className="player-time">
-                <b>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))}</b> / {formatHMS(shownDuration)}
+                <b>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))}</b><span className="player-total"> / {formatHMS(shownDuration)}</span>
               </span>
             )}
           </PlayerTransport>
