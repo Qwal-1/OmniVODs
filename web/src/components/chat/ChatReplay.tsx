@@ -1259,7 +1259,7 @@ export function ChatReplay({
             >
               <Settings className="w-3.5 h-3.5" />
               {hasPendingOffset && !showSettings && (
-                <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-sky-400" />
+                <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-go" />
               )}
             </button>
           )}
@@ -1653,15 +1653,15 @@ export function ChatReplay({
               <div className="max-h-40 overflow-y-auto dgg-scroll space-y-1 pr-0.5">
                 {syncResults.length === 0 ? (
                   syncSearchHadNick ? (
-                    <p className="chat-settings-note text-[11px] font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/35 rounded px-2 py-1.5 leading-snug">
+                    <p className="chat-settings-note text-[11px] font-medium chat-settings-hint text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/35 rounded px-2 py-1.5 leading-snug">
                       No matching message found for that user near this time. Try a shorter phrase or check the username.
                     </p>
                   ) : (
                     <div className="space-y-1.5 py-0.5 text-[11px]">
-                      <p className="font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/35 rounded px-2 py-1.5 leading-snug">
+                      <p className="chat-settings-hint font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/35 rounded px-2 py-1.5 leading-snug">
                         No matching message found in cached chat near this time.
                       </p>
-                      <p className="text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded px-2 py-1 leading-snug">
+                      <p className="chat-settings-hint text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded px-2 py-1 leading-snug">
                         Tip: Add the chatter&apos;s <span className="font-semibold">username</span> above to search Polecat logs directly (works even for uncached chats).
                       </p>
                     </div>
@@ -1706,7 +1706,7 @@ export function ChatReplay({
             <div className="flex items-center justify-between gap-2">
               <span className="text-zinc-500 dark:text-zinc-400">Sync source</span>
               <span
-                className={`px-1.5 py-0.5 rounded font-medium ${
+                className={`chat-settings-tag px-1.5 py-0.5 rounded font-medium ${
                   startTimeSource === 'kick'
                     ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                     : startTimeSource === 'sheet'

@@ -245,3 +245,35 @@ html:not(.tv-mode) .activity-settings {
     color: inherit;
   }
 }
+
+/* The emote filter in the colours of the theme. */
+html:not(.tv-mode) .activity-settings {
+  .activity-link {
+    color: var(--menu-accent);
+  }
+  .activity-chip {
+    padding: 4px 8px;
+    border-radius: 10px;
+    background: var(--lid-field);
+    color: inherit;
+  }
+  .activity-chip:hover,
+  .activity-option[aria-selected='true'] {
+    background: color-mix(in srgb, var(--menu-accent) 28%, var(--lid-field));
+  }
+  .activity-options {
+    border: 0;
+    border-radius: 12px;
+    background: var(--menu-surface);
+    color: var(--menu-ink);
+  }
+  .activity-option {
+    border-radius: 8px;
+  }
+  input:focus-visible {
+    border-color: var(--menu-accent);
+  }
+  input[type='range'] {
+    accent-color: var(--menu-accent);
+  }
+}

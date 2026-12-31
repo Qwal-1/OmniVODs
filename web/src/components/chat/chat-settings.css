@@ -28,6 +28,16 @@ html:not(.tv-mode) .chat-settings {
   .chat-settings-note {
     opacity: 0.85;
   }
+  .chat-settings-hint {
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--lid-field);
+    font-size: 14px;
+  }
+  .chat-settings-tag {
+    background: var(--lid-field);
+  }
   :is(button, input) {
     font-size: 15px;
   }

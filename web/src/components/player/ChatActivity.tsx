@@ -315,7 +315,7 @@ function Filters({ data: d }: { data: State }) {
         {d.selected.length > 0 && (
           <button
             type="button"
-            className="text-sky-600 dark:text-sky-300 hover:underline"
+            className="activity-link text-sky-600 dark:text-sky-300 hover:underline"
             onClick={() => {
               d.select([]);
               setQuery('');
@@ -333,7 +333,7 @@ function Filters({ data: d }: { data: State }) {
               type="button"
               key={name}
               aria-label={'Remove ' + name}
-              className="inline-flex max-w-full items-center gap-1 rounded bg-sky-100 dark:bg-sky-500/15 px-1.5 py-1 text-sky-800 dark:text-sky-200 hover:bg-sky-200 dark:hover:bg-sky-500/25"
+              className="activity-chip inline-flex max-w-full items-center gap-1 rounded bg-sky-100 dark:bg-sky-500/15 px-1.5 py-1 text-sky-800 dark:text-sky-200 hover:bg-sky-200 dark:hover:bg-sky-500/25"
               onClick={() => d.select(d.selected.filter((n) => n !== name))}
             >
               <span className={'emote ' + name} aria-hidden="true" />
@@ -383,7 +383,7 @@ function Filters({ data: d }: { data: State }) {
           }}
         />
         {term && (
-          <div className="absolute z-10 bottom-full mb-1 inset-x-0 rounded-md border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-menu">
+          <div className="activity-options absolute z-10 bottom-full mb-1 inset-x-0 rounded-md border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-menu">
             {options.length ? (
               <div id={listId} role="listbox" aria-label="Emote suggestions">
                 {options.map((name, i) => (
@@ -397,7 +397,7 @@ function Filters({ data: d }: { data: State }) {
                     onPointerMove={() => setIndex(i)}
                     onClick={() => choose(name)}
                     className={
-                      'flex h-7 cursor-pointer items-center gap-2 rounded px-2 ' +
+                      'activity-option flex h-7 cursor-pointer items-center gap-2 rounded px-2 ' +
                       (i === active ? 'bg-sky-100 dark:bg-sky-500/20' : '')
                     }
                   >
@@ -841,14 +841,14 @@ export function HeatmapSettings() {
             </div>
             {d.generate && (
               <button
-                className="text-sky-600 dark:text-sky-300 hover:underline"
+                className="activity-link text-sky-600 dark:text-sky-300 hover:underline"
                 onClick={d.generate}
               >
                 Generate missing activity
               </button>
             )}
             {d.retry && (
-              <button className="text-sky-600 dark:text-sky-300 hover:underline" onClick={d.retry}>
+              <button className="activity-link text-sky-600 dark:text-sky-300 hover:underline" onClick={d.retry}>
                 Retry
               </button>
             )}
