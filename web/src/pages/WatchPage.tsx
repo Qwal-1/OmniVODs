@@ -1,7 +1,7 @@
 import { ActivityProvider } from '../components/player/ChatActivity';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Clock, ExternalLink, FastForward, ListVideo, Loader2, MessageSquare, RectangleHorizontal, PanelsTopLeft, Rewind, RotateCcw, Settings, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, ExternalLink, ListVideo, Loader2, MessageSquare, RectangleHorizontal, PanelsTopLeft, Settings } from 'lucide-react';
 import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
 import { ActiveChapterBar, ChapterList, detectIncompleteLwod, findActiveChapterIndex } from '../components/chapters/ChapterPanel';
 import { ChatReplay, type ChatTimeGap } from '../components/chat/ChatReplay';
@@ -21,6 +21,7 @@ import {
 } from '../components/tv/TvWatchOverlay';
 import { WatchSkeleton } from '../components/watch/WatchSkeleton';
 import { WatchTopBar } from '../components/watch/WatchTopBar';
+import { SeekUndoNotice } from '../components/watch/SeekUndoNotice';
 import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
 import { MAX_CHAT_WIDTH, MIN_CHAT_WIDTH, useChatResize } from '../hooks/useChatResize';
@@ -43,16 +44,6 @@ const KickHlsPlayer = lazy(() =>
 );
 
 const EMPTY_CHAPTERS: Chapter[] = [];
-
-function formatJumpDelta(deltaSec: number): string {
-  const sign = deltaSec >= 0 ? '+' : '-';
-  const abs = Math.abs(Math.round(deltaSec));
-  const h = Math.floor(abs / 3600);
-  const m = Math.floor((abs % 3600) / 60);
-  if (h > 0 && m > 0) return `${sign}${h}h ${m}m`;
-  if (h > 0) return `${sign}${h}h`;
-  return `${sign}${Math.max(1, m)}m`;
-}
 
 function resolvePrefChatWidth(val?: number): number | null {
   if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return null;
@@ -1179,45 +1170,7 @@ export function WatchPage() {
             )}
 
             {seekUndo && !isTvMode && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="pointer-events-auto absolute top-3 right-3 max-lg:top-2.5 max-lg:right-2.5 z-30 flex items-center gap-2.5 max-lg:gap-3 rounded-lg bg-zinc-900/70 border border-sky-400/45 text-zinc-100 shadow-xl shadow-black/50 backdrop-blur-md pl-3 pr-2 py-1.5 max-lg:pl-3.5 max-lg:pr-2.5 max-lg:py-2 text-xs max-lg:text-[13px] max-w-[calc(100%-1.5rem)]"
-              >
-                <span
-                  className="inline-flex items-center gap-1.5 text-zinc-100 truncate"
-                  title={`${formatHMS(seekUndo.fromSec)} → ${formatHMS(seekUndo.toSec)}`}
-                >
-                  {seekUndo.toSec >= seekUndo.fromSec ? (
-                    <FastForward className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                  ) : (
-                    <Rewind className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                  )}
-                  <span className="truncate">
-                    Jumped{' '}
-                    <span className="tabular-nums font-semibold text-white">
-                      {formatJumpDelta(seekUndo.toSec - seekUndo.fromSec)}
-                    </span>
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={handleUndoSeek}
-                  className="inline-flex items-center gap-1 rounded-md bg-sky-500/85 hover:bg-sky-400 active:bg-sky-300 text-zinc-950 px-2.5 py-1 max-lg:px-3 max-lg:py-1.5 font-semibold cursor-pointer transition-colors shrink-0"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Accident? Undo
-                </button>
-                <button
-                  type="button"
-                  onClick={clearSeekUndo}
-                  className="p-0.5 max-lg:p-1 text-zinc-400 hover:text-white cursor-pointer transition-colors shrink-0"
-                  title="Dismiss"
-                  aria-label="Dismiss"
-                >
-                  <X className="w-3.5 h-3.5 max-lg:w-4 max-lg:h-4" />
-                </button>
-              </div>
+              <SeekUndoNotice seekUndo={seekUndo} handleUndoSeek={handleUndoSeek} clearSeekUndo={clearSeekUndo} />
             )}
           </div>
 
