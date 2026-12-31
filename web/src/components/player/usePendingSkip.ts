@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+/** How far the skip buttons and the J and L keys jump. */
+export const SEEK_STEP_SEC = 10;
 const SKIP_COMMIT_DEBOUNCE_MS = 550;
 
 export function formatSkipDelta(sec: number): string {
