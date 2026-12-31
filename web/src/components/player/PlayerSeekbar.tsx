@@ -92,6 +92,10 @@ export function PlayerSeekbar({
     if (idx < 0) return null;
     return { chapter: chapters[idx], endSec: chapters[idx + 1]?.startSec ?? duration };
   }, [hoverTimeSec, chapters, duration]);
+  const lit = hoverChapter && {
+    start: (hoverChapter.chapter.startSec / duration) * 100,
+    width: Math.max(0, (Math.min(hoverChapter.endSec, duration) - hoverChapter.chapter.startSec) / duration) * 100,
+  };
 
   // Cut out of the line instead of drawn on it, so the video shows through the gaps.
   const chapterGaps = useMemo(() => {
@@ -122,15 +126,6 @@ export function PlayerSeekbar({
         </SeekbarTooltip>
       )}
 
-      {hoverChapter && (
-        <div
-          className="timeline-chapter"
-          style={{
-            left: `${(hoverChapter.chapter.startSec / duration) * 100}%`,
-            right: `${Math.max(0, 1 - hoverChapter.endSec / duration) * 100}%`,
-          }}
-        />
-      )}
       <ActivityControl hover={hover} visible={activityVisible} />
       {/* Interactive Chapter-Segmented Seekbar */}
       <div
@@ -154,9 +149,22 @@ export function PlayerSeekbar({
       >
         <div className="player-line">
           <div style={{ width: `${bufferedPct}%` }} className="player-buffered" />
-          {hoverPct !== null && <div style={{ width: `${hoverPct * 100}%` }} className="player-buffered" />}
+          {hoverPct !== null && !lit && <div style={{ width: `${hoverPct * 100}%` }} className="player-buffered" />}
           <div className={ACCENT[accent].fill} style={{ width: `${playedPct}%` }} />
         </div>
+        {/* The chapter under the pointer. A new one grows out of the line again. */}
+        {lit && (
+          <div
+            key={lit.start}
+            className="player-chapter"
+            style={{ left: `${lit.start + lit.width / 2}%`, width: `calc(${lit.width}% - 2px)` }}
+          >
+            <div
+              className={ACCENT[accent].fill}
+              style={{ width: `${lit.width > 0 ? Math.min(100, Math.max(0, ((playedPct - lit.start) / lit.width) * 100)) : 0}%` }}
+            />
+          </div>
+        )}
         <div style={{ left: `${playedPct}%` }} className="player-knob" />
       </div>
     </div>

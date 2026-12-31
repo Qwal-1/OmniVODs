@@ -156,7 +156,7 @@ html:not(.tv-mode) button:focus-visible .play-lid {
   mask-image: var(--chapter-gaps);
   transition: height 120ms, margin 120ms;
 }
-.player-track:hover .player-line {
+.player-track:hover .player-line:not(:has(+ .player-chapter)) {
   height: 6px;
   margin: -1px 0;
 }
@@ -178,13 +178,32 @@ html:not(.tv-mode) button:focus-visible .play-lid {
   box-shadow: 0 1px 5px rgb(0 0 0 / 0.5);
   pointer-events: none;
 }
-/* Lights up the chapter under the mouse. */
-.timeline-chapter {
+/* The chapter under the pointer, thicker and in the highlight, over the line at its usual height. */
+.player-chapter {
   position: absolute;
-  inset-block: 0 10px;
-  border-radius: 6px;
-  background: rgb(255 255 255 / 0.16);
+  top: 50%;
+  height: 8px;
+  min-width: 10px;
+  overflow: hidden;
+  translate: -50% -50%;
+  border-radius: 4px;
+  /* Solid, or the line below would show as a stripe. */
+  background: color-mix(in srgb, var(--player-lit, var(--highlight)) 62%, var(--player-unlit, #1b2540));
   pointer-events: none;
+}
+.player-chapter > div {
+  height: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .player-chapter {
+    animation: player-chapter 140ms ease-out;
+  }
+}
+@keyframes player-chapter {
+  from {
+    height: 4px;
+    opacity: 0.4;
+  }
 }
 
 .player-settings {
@@ -406,6 +425,8 @@ html:not(.tv-mode) button:focus-visible .play-lid {
     --player-changed: var(--highlight-light);
     --player-rest: rgb(20 45 80 / 0.28);
     --player-hover: rgb(255 255 255 / 0.65);
+    --player-lit: var(--highlight-light);
+    --player-unlit: #fff;
     --color-youtube-fill: var(--highlight-light);
     --color-kick-fill: var(--highlight-light);
   }
