@@ -74,10 +74,10 @@
 .lid-name {
   flex: 1;
   min-width: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   /* Even heights for the text, icon and eye, so that all of them are centred on whole pixels. */
-  line-height: 22px;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 .lid-count {
@@ -430,7 +430,7 @@ a.chapter-row[aria-current] {
     padding-block: 6px 3px;
   }
   .lid-name {
-    font-size: 17px;
+    font-size: 15px;
   }
   .chapter-chips {
     flex-wrap: nowrap;
@@ -449,7 +449,7 @@ a.chapter-row[aria-current] {
     display: none;
   }
   .lid-name {
-    font-size: 15px;
+    font-size: 14px;
     line-height: 18px;
   }
   .lid-eye {
