@@ -1,6 +1,6 @@
 import { usePlayerControls } from './usePlayerControls';
 import { usePlayerMenu } from './usePlayerMenu';
-import { ActivitySettings, useTimelineHover } from './ChatActivity';
+import { useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Hls, { type HlsConfig } from 'hls.js';
 import {
@@ -13,8 +13,6 @@ import {
   Settings,
   Subtitles,
   Video,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { useTvMode } from '../../context/TvModeContext';
@@ -23,6 +21,7 @@ import { KICK_LIVE_HOLD_SEC, LIVE_TOLERANCE_SEC, LiveEdgeTracker, timelinePositi
 import { LiveControls } from './LiveControls';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { PlayerSeekbar } from './PlayerSeekbar';
+import { PlayerTransport } from './PlayerTransport';
 import type { StoryboardSegment } from './SeekbarTooltip';
 import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
 import type { PlayerHandle, PlayerProps } from './types';
@@ -740,6 +739,16 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     setOpenMenu(null);
   };
 
+  const changeVolume = (val: number) => {
+    setVolume(val);
+    const m = getActiveMedia();
+    if (m) {
+      m.volume = val;
+      m.muted = val === 0;
+      setMuted(val === 0);
+    }
+  };
+
   const selectSpeed = (nextRate: number) => {
     chooseSpeed(nextRate);
     setOpenMenu(null);
@@ -1208,62 +1217,18 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
         {/* Bottom Controls Row */}
         <div className="player-controls flex items-center justify-between text-xs text-zinc-200">
-          <div className="flex items-center gap-3">
-            <ActivitySettings />
-            <button onClick={togglePlay} className="transport-button cursor-pointer" title="Play/Pause (Space)">
-              {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => queueSkip(-SEEK_STEP_SEC)}
-              className="hidden lg:inline-flex items-center justify-center transport-button cursor-pointer"
-              title={`Back ${SEEK_STEP_SEC}s (J)`}
-              aria-label={`Back ${SEEK_STEP_SEC} seconds`}
-            >
-              <SeekBack10Icon className="w-[18px] h-[18px]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => queueSkip(SEEK_STEP_SEC)}
-              className="hidden lg:inline-flex items-center justify-center transport-button cursor-pointer"
-              title={`Forward ${SEEK_STEP_SEC}s (L)`}
-              aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
-            >
-              <SeekForward10Icon className="w-[18px] h-[18px]" />
-            </button>
-
-            {pendingSkipSec !== 0 && (
-              <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white/15 text-white text-[11px] font-semibold tabular-nums">
-                {formatSkipDelta(pendingSkipSec)}
-              </span>
-            )}
-
-            <div className="flex items-center gap-1.5 group/vol">
-              <button onClick={toggleMute} className="transport-button cursor-pointer" title="Mute (M)">
-                {muted || volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </button>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={muted ? 0 : volume}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  setVolume(val);
-                  const m = getActiveMedia();
-                  if (m) {
-                    m.volume = val;
-                    m.muted = val === 0;
-                    setMuted(val === 0);
-                  }
-                }}
-                className="w-16 accent-[#73D958] h-1 cursor-pointer hidden sm:block"
-              />
-            </div>
-
+          <PlayerTransport
+            accent="kick"
+            playing={playing}
+            pendingSkipSec={pendingSkipSec}
+            muted={muted}
+            volume={volume}
+            maxVolume={1}
+            onTogglePlay={togglePlay}
+            onSkip={queueSkip}
+            onToggleMute={toggleMute}
+            onVolumeChange={changeVolume}
+          >
             {isLive ? (
               <LiveControls
                 atLive={isAtLive}
@@ -1277,7 +1242,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 <span>{formatHMS(currentTime)} /</span> <span>{formatHMS(duration)}</span>
               </span>
             )}
-          </div>
+          </PlayerTransport>
 
           <div className="flex items-center gap-1.5 sm:gap-2 relative">
             {/* Audio-only Mode Toggle (enables background / lock-screen playback on mobile) */}
