@@ -1124,6 +1124,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             layer="z-10"
             visible={touchOverlayVisible}
             playing={playing}
+            ended={!isLive && duration > 0 && currentTime >= duration - 1}
             pendingSkipSec={pendingSkipSec}
             lastPointerTypeRef={lastPointerTypeRef}
             onTogglePlay={togglePlay}

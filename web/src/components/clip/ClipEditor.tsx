@@ -11,6 +11,7 @@ import type { PlayerHandle } from '../player/types';
 import { ClipDialog, ClipStage } from './ClipDialog';
 import { clipButton, clipSoftButton } from './clipStyles';
 import { ClipPlayer } from './ClipPlayer';
+import { ClipShutter } from './ClipShutter';
 import { ClipTrimBar } from './ClipTrimBar';
 import { TimeField } from './TimeField';
 
@@ -36,6 +37,8 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
   const [playing, setPlaying] = useState(false);
   const [title, setTitle] = useState('');
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  // Every copy blinks the picture once, like the shutter of a camera.
+  const [shots, setShots] = useState(0);
   const playerRef = useRef<PlayerHandle | null>(null);
   const rangeRef = useRef(range);
   rangeRef.current = range;
@@ -124,7 +127,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
       header={<h2 className="flex-1 text-xl max-lg:text-lg font-bold">Create a clip</h2>}
     >
       <ClipStage
-        player={
+        player={<>
           <ClipPlayer
             ref={playerRef}
             vod={vod}
@@ -133,7 +136,8 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
             hideTimeline
             onTimeUpdate={handleTimeUpdate}
           />
-        }
+          {shots > 0 && <ClipShutter key={shots} />}
+        </>}
         chat={
           <ChatReplay
             vodId={vod.id}
@@ -194,7 +198,10 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
           </button>
           <button
             type="button"
-            onClick={() => void copyText(window.location.origin + path).then(() => setCopiedPath(path))}
+            onClick={() => void copyText(window.location.origin + path).then(() => {
+              setCopiedPath(path);
+              setShots((n) => n + 1);
+            })}
             aria-label={copied ? 'Link copied' : 'Copy clip link'}
             className={`${clipButton} max-sm:flex-1`}
           >

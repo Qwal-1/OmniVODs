@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { formatDay, formatHMS } from '../../lib/format';
 import { AuthMenu } from '../AuthMenu';
 import { KickMark, YouTubeMark } from '../BrandLogos';
-import { Brand } from '../Eye';
+import { Brand } from '../Brand';
 import { Icon } from '../Icon';
 import { LiveBadge } from '../LiveBadge';
 import { ThemeToggle } from '../ThemeToggle';

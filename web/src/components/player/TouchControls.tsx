@@ -10,6 +10,8 @@ interface TouchControlsProps {
   /** True after a tap. Otherwise the buttons only show while paused on small screens. */
   visible: boolean;
   playing: boolean;
+  /** The video has played to its end. */
+  ended: boolean;
   pendingSkipSec: number;
   lastPointerTypeRef: RefObject<string>;
   onTogglePlay: () => void;
@@ -20,7 +22,7 @@ interface TouchControlsProps {
 
 /** The large skip and play buttons over the video on touch screens, and the play eye over a paused video elsewhere. */
 export function TouchControls({
-  layer, visible, playing, pendingSkipSec, lastPointerTypeRef, onTogglePlay, onSkip, onShow, onHide,
+  layer, visible, playing, ended, pendingSkipSec, lastPointerTypeRef, onTogglePlay, onSkip, onShow, onHide,
 }: TouchControlsProps) {
   return (
     <div
@@ -106,7 +108,7 @@ export function TouchControls({
           aria-label="Play video"
           className="hidden lg:block pointer-events-auto w-28 h-20 transition-transform hover:scale-105 cursor-pointer drop-shadow-lg"
         >
-          <DozingPlayEye />
+          <DozingPlayEye ended={ended} />
         </button>
       )}
     </div>

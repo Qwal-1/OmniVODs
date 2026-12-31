@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import { ALMOND, PLAY_SIGN } from '../Eye';
+import { ALMOND, LOW_LID, PLAY_SIGN, TEARS } from '../Eye';
 import { animateDozingEye } from './dozingEye';
 import './dozing-eye.css';
 
@@ -7,11 +7,16 @@ import './dozing-eye.css';
  * The play eye over a paused video. Its lid lands, and then it dozes off while nobody moves the mouse.
  * It has to be inside a button, and is only there while the video is paused, so playing never waits for it.
  */
-export function DozingPlayEye() {
+export function DozingPlayEye({ ended }: {
+  /** The video is over, so the eye blinks happily first. */
+  ended: boolean;
+}) {
   const clipId = `eye-${useId().replace(/:/g, '')}`;
   const ref = useRef<HTMLSpanElement | null>(null);
 
-  useEffect(() => (ref.current ? animateDozingEye(ref.current) : undefined), []);
+  const endedRef = useRef(ended);
+  endedRef.current = ended;
+  useEffect(() => (ref.current ? animateDozingEye(ref.current, endedRef.current) : undefined), []);
 
   return (
     <span ref={ref} className="dozing-eye" aria-hidden="true">
@@ -33,6 +38,8 @@ export function DozingPlayEye() {
             <circle cx="70" cy="51" r="36" className="fill-eye-iris" />
             <path d={PLAY_SIGN} className="fill-eye-line stroke-eye-line" strokeWidth="8" strokeLinejoin="round" />
           </g>
+          <path d={TEARS} className="dozing-pool fill-eye-tear" fillOpacity="0.85" />
+          <path d={LOW_LID} className="dozing-low fill-eye-lid stroke-eye-line" strokeWidth="6" />
           <path d="M-5-70H145V24Q70 44-5 24Z" className="dozing-lid fill-eye-lid stroke-eye-line" strokeWidth="6" />
         </g>
         <path d={ALMOND} className="stroke-eye-line" strokeWidth="6" strokeLinejoin="round" />

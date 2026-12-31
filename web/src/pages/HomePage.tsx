@@ -41,6 +41,8 @@ const SearchSyntaxModal = lazy(() =>
 );
 
 const PAGE_SIZE = 30;
+/** How often an open page looks for a stream that went live. */
+const LIVE_CHECK_MS = 60_000;
 
 
 export function HomePage() {
@@ -71,6 +73,10 @@ export function HomePage() {
     return () => window.clearTimeout(t);
   }, [isTvMode, items.length, focusCurrentScope]);
   const [previewVod, setPreviewVod] = useState<VODListItem | null>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  /** The stream that went live while the page was open. */
+  const [wokenId, setWokenId] = useState<string | null>(null);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
   const [anyOfText, setAnyOfText] = useState(() => searchParams.get('any') ?? '');
@@ -108,6 +114,8 @@ export function HomePage() {
     return Number.isFinite(raw) && raw >= 1 ? raw : 1;
   });
   const [loading, setLoading] = useState(true);
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
   const [showBusy, setShowBusy] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
   const requestIdRef = useRef(0);
@@ -200,9 +208,11 @@ export function HomePage() {
   };
 
   // Two quick clicks reach the server in the order they were made.
+  const watchedChangesRef = useRef(0);
   const watchedSaveRef = useRef<Promise<unknown>>(Promise.resolve());
   const handleToggleWatched = (vod: VODListItem) => {
     const nextWatched = !isVodWatched(vod);
+    watchedChangesRef.current++;
     setItems((prev) =>
       prev.map((it) =>
         it.id === vod.id
@@ -224,6 +234,7 @@ export function HomePage() {
 
   const loadVODs = async (q = query, targetPage = page, signal?: AbortSignal, background = false) => {
     const reqId = ++requestIdRef.current;
+    const watchedChanges = watchedChangesRef.current;
     const offset = (targetPage - 1) * PAGE_SIZE;
     const effectiveQ = buildEffectiveQuery(q, anyOfText, excludeText, searchScope);
     const isGuest = !authLoadingRef.current && !userRef.current;
@@ -287,6 +298,13 @@ export function HomePage() {
           )
         : await api.listVODs(listParams, { signal });
       if (reqId !== requestIdRef.current || signal?.aborted) return;
+      // Someone marked a VOD as watched in the meantime, and this list may not know it yet.
+      if (background && watchedChanges !== watchedChangesRef.current) return;
+      // A stream can change its id while it is live, so only the first one wakes up.
+      if (background && !itemsRef.current.some((it) => it.isLive)) {
+        const live = res.items.find((it) => it.isLive);
+        if (live) setWokenId(live.id);
+      }
       const nextItems =
         !useGuestQuery && !authLoadingRef.current && !userRef.current
           ? localStore.applyGuestProgressToList(res.items)
@@ -362,11 +380,19 @@ export function HomePage() {
       if (document.visibilityState === 'visible') void loadVODs(query, page, controller.signal, true);
     };
     document.addEventListener('visibilitychange', refresh);
+    const liveTimer = window.setInterval(() => {
+      const check = () => {
+        if (!controller.signal.aborted && !loadingRef.current) refresh();
+      };
+      // After a change that is still being saved, or the list would undo it on the page.
+      watchedSaveRef.current.then(check, check);
+    }, LIVE_CHECK_MS);
     const load = () => void loadVODs(query, page, controller.signal);
     const timer = textChanged ? window.setTimeout(load, 200) : undefined;
     if (!textChanged) load();
     return () => {
       document.removeEventListener('visibilitychange', refresh);
+      window.clearInterval(liveTimer);
       window.clearTimeout(timer);
       controller.abort();
       requestIdRef.current++;
@@ -632,6 +658,7 @@ export function HomePage() {
                 vod={vod}
                 idx={idx}
                 user={user}
+                wakes={vod.id === wokenId}
                 highlightTerms={highlightTerms}
                 setPreviewVod={setPreviewVod}
                 handleToggleWatched={handleToggleWatched}

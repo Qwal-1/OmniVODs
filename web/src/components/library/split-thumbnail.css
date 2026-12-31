@@ -16,14 +16,17 @@
   initial-value: 70;
 }
 
-.split-thumb {
-  --split-time: 430ms;
+.split-thumb,
+.card-wake {
   --split-cover: var(--color-zinc-100);
   --split-ink: var(--color-zinc-500);
+}
+.split-thumb {
+  --split-time: 430ms;
   /* Leaving the card doesn't blink. The line slides back instead. */
   transition: --split-seam 320ms cubic-bezier(0.3, 0.8, 0.3, 1);
 }
-.dark .split-thumb {
+.dark :is(.split-thumb, .card-wake) {
   --split-cover: var(--color-raised);
   --split-ink: var(--color-zinc-400);
 }
@@ -129,7 +132,46 @@
   }
 }
 
+/* A stream that goes live while the page is open: its card is shut, opens a little and then for good. */
+.card-wake {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  pointer-events: none;
+  animation: card-wake 2.2s both;
+}
+@keyframes card-wake {
+  0%,
+  34% {
+    --split-upper: 7;
+    --split-lower: 7;
+    animation-timing-function: ease-in-out;
+  }
+  46%,
+  48% {
+    --split-upper: -4;
+    --split-lower: 17;
+    animation-timing-function: ease-in-out;
+  }
+  55%,
+  64% {
+    --split-upper: 7;
+    --split-lower: 7;
+    animation-timing-function: ease-in-out;
+  }
+  92%,
+  100% {
+    --split-upper: -73;
+    --split-lower: 77;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .card-wake {
+    display: none;
+  }
   .split-thumb,
   .split-youtube-logo,
   .split-kick-logo {

@@ -5,6 +5,7 @@ import { buildVodPath } from '../../lib/customVodUrl';
 import { formatDay, formatDuration, formatHMS, subjectColor } from '../../lib/format';
 import { isVodWatched } from '../../lib/libraryProgress';
 import { getVodIncompleteLwod } from './chapterPreview';
+import { CardLids } from './CardLids';
 import { HighlightText } from './HighlightText';
 import { VODCardThumbnail } from './VODCardThumbnail';
 import { WatchedEye } from './WatchedEye';
@@ -14,6 +15,7 @@ export function VODCard({
   vod,
   idx,
   user,
+  wakes = false,
   highlightTerms,
   setPreviewVod,
   handleToggleWatched,
@@ -21,6 +23,8 @@ export function VODCard({
   vod: VODListItem;
   idx: number;
   user: AuthUser | null;
+  /** The stream has just gone live, so its picture opens like an eye. */
+  wakes?: boolean;
   highlightTerms: string[];
   setPreviewVod: (value: VODListItem) => void;
   handleToggleWatched: (vod: VODListItem) => void;
@@ -28,8 +32,9 @@ export function VODCard({
   const watched = isVodWatched(vod);
   return (
     <div className="vod-card group flex flex-col">
-      <div className="isolate">
+      <div className="isolate relative">
         <VODCardThumbnail vod={vod} index={idx} watched={watched} />
+        {wakes && <div className="card-wake" aria-hidden="true"><CardLids /></div>}
       </div>
 
       <div className="pt-3 flex-1 flex items-start gap-2.5">

@@ -1,4 +1,5 @@
 /** How the eye over a paused video lands, dozes off, looks at the chat and wakes up. */
+import { stepper, type Step as StepOf } from '../../lib/animateSteps';
 
 interface Look {
   /** How far the lid is from where it hangs while paused: -60 is open and 66 is shut. */
@@ -10,19 +11,18 @@ interface Look {
   squash: number;
   /** From 0 to 1, how far the lashes of the shut eye have grown. */
   lash: number;
+  /** The lower lid: 45 is out of sight, and less is further up. */
+  low: number;
+  /** From 0 to 1, how full of tears the eye is. */
+  pool: number;
 }
 
-interface Step {
-  ms: number;
-  /** Left out where the eye only waits. */
-  to?: Partial<Look>;
-  ease?: 'in' | 'out';
-}
+type Step = StepOf<Look>;
 
-type Doing = 'land' | 'awake' | 'doze' | 'sleep' | 'glance' | 'wake' | 'open' | 'close';
+type Doing = 'end' | 'land' | 'awake' | 'doze' | 'sleep' | 'glance' | 'wake' | 'open' | 'close';
 
 const NEXT: Record<Doing, Doing> = {
-  land: 'awake', awake: 'doze', doze: 'sleep', sleep: 'glance', glance: 'sleep', wake: 'awake', open: 'doze', close: 'awake',
+  end: 'awake', land: 'awake', awake: 'doze', doze: 'sleep', sleep: 'glance', glance: 'sleep', wake: 'awake', open: 'doze', close: 'awake',
 };
 
 const SHUT = 66;
@@ -30,6 +30,12 @@ const AWAKE_MS = 4000;
 
 function stepsOf(doing: Doing, chat: { x: number; y: number } | null): Step[] {
   switch (doing) {
+    // The video is over: one slow, happy blink.
+    case 'end':
+      return [
+        { ms: 700 }, { ms: 700, to: { lid: 28, low: -18, pool: 0.3 } }, { ms: 700 },
+        { ms: 800, to: { lid: -10, low: 28, pool: 0 } }, { ms: 500 }, { ms: 500, to: { lid: 0, low: 45 } },
+      ];
     case 'land':
       return [
         { ms: 190, to: { lid: 20, squash: 1 }, ease: 'in' },
@@ -68,7 +74,7 @@ function stepsOf(doing: Doing, chat: { x: number; y: number } | null): Step[] {
       ];
     // Under the mouse.
     case 'open':
-      return [{ ms: 200, to: { lid: -60, x: 0, y: 0, lash: 0 }, ease: 'out' }, { ms: AWAKE_MS }];
+      return [{ ms: 200, to: { lid: -60, x: 0, y: 0, lash: 0, low: 45, pool: 0 }, ease: 'out' }, { ms: AWAKE_MS }];
     case 'close':
       return [{ ms: 200, to: { lid: 0 } }];
   }
@@ -90,17 +96,20 @@ const inside = (e: PointerEvent, el: Element) => {
   return e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom;
 };
 
-/** Moves the eye until the returned function is called. `root` is the element of `DozingPlayEye`. */
-export function animateDozingEye(root: HTMLElement): () => void {
+/** Moves the eye until the returned function is called. `root` is the element of `DozingPlayEye`. `ended` is for a video that is over. */
+export function animateDozingEye(root: HTMLElement, ended: boolean): () => void {
   const button = root.closest('button');
   const video = button?.parentElement;
   const find = (name: string) => root.querySelector<SVGElement>(name);
-  const [svg, lid, iris, lashes] = [find('svg'), find('.dozing-lid'), find('.dozing-iris'), find('.dozing-lashes')];
-  if (!button || !video || !svg || !lid || !iris || !lashes) return () => {};
+  const [svg, lid, iris, lashes, low, pool] =
+    [find('svg'), find('.dozing-lid'), find('.dozing-iris'), find('.dozing-lashes'), find('.dozing-low'), find('.dozing-pool')];
+  if (!button || !video || !svg || !lid || !iris || !lashes || !low || !pool) return () => {};
 
-  const look: Look = { lid: -60, x: 0, y: 0, squash: 0, lash: 0 };
+  const look: Look = { lid: -60, x: 0, y: 0, squash: 0, lash: 0, low: 45, pool: 0 };
   const draw = () => {
     lid.style.translate = `0 ${look.lid}px`;
+    low.style.translate = `0 ${look.low}px`;
+    pool.style.translate = `${Math.sin(look.pool * 14) * 9}px ${look.pool * -26}px`;
     iris.style.translate = `${look.x}px ${look.y}px`;
     lashes.style.opacity = look.lash > 0 ? '1' : '0';
     lashes.style.strokeDashoffset = `${1 - look.lash}`;
@@ -108,42 +117,12 @@ export function animateDozingEye(root: HTMLElement): () => void {
   };
 
   let doing: Doing = 'land';
-  let steps: Step[] = [];
-  let frame = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
+  const steps = stepper(look, draw);
+  const next = () => start(NEXT[doing]);
   const start = (what: Doing) => {
-    cancelAnimationFrame(frame);
-    clearTimeout(timer);
     doing = what;
     root.dataset.doing = what;
-    steps = stepsOf(what, what === 'glance' ? towardsChat(root) : null);
-    next();
-  };
-  const next = () => {
-    const step = steps.shift();
-    if (!step) {
-      start(NEXT[doing]);
-      return;
-    }
-    const { to, ms, ease } = step;
-    // Nothing has to be drawn during the long waits.
-    if (!to) {
-      timer = setTimeout(next, ms);
-      return;
-    }
-    const from = { ...look };
-    let began: number | undefined;
-    const move = (now: number) => {
-      began ??= now;
-      const t = Math.min(1, (now - began) / ms);
-      const eased = ease === 'in' ? t * t : ease === 'out' ? 1 - (1 - t) ** 2 : t * t * (3 - 2 * t);
-      for (const key of Object.keys(to) as (keyof Look)[]) look[key] = from[key] + ((to[key] ?? 0) - from[key]) * eased;
-      draw();
-      if (t < 1) frame = requestAnimationFrame(move);
-      else next();
-    };
-    frame = requestAnimationFrame(move);
+    steps.run(stepsOf(what, what === 'glance' ? towardsChat(root) : null), next);
   };
 
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -165,13 +144,10 @@ export function animateDozingEye(root: HTMLElement): () => void {
 
   // Only a mouse that moves counts: the click that paused the video can leave the pointer on the eye.
   const onMove = (e: PointerEvent) => {
-    if (doing === 'land' || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
+    if (doing === 'land' || doing === 'end' || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
     if (inside(e, button)) {
       if (doing !== 'open') start('open');
-      else if (steps.length === 0) {
-        clearTimeout(timer);
-        timer = setTimeout(next, AWAKE_MS);
-      }
+      else if (look.lid === -60) steps.run([{ ms: AWAKE_MS }], next);
     } else if (doing === 'open') start('close');
     else if (!inside(e, video)) return;
     else if (doing === 'awake') start('awake');
@@ -186,11 +162,11 @@ export function animateDozingEye(root: HTMLElement): () => void {
   window.addEventListener('pointermove', onMove, { passive: true });
   button.addEventListener('focus', onFocus);
   button.addEventListener('blur', onBlur);
+  if (ended) Object.assign(look, { lid: -2, low: 20, pool: 0.75 });
   draw();
-  start('land');
+  start(ended ? 'end' : 'land');
   return () => {
-    cancelAnimationFrame(frame);
-    clearTimeout(timer);
+    steps.stop();
     window.removeEventListener('pointermove', onMove);
     button.removeEventListener('focus', onFocus);
     button.removeEventListener('blur', onBlur);

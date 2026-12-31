@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode, type RefObject } from 'react';
 import { HelpCircle, Search, X } from 'lucide-react';
+import { readAlongBrandEye } from '../brandEye';
 import { Eye } from '../Eye';
 import { CATEGORY_CHIPS, SCOPE_LABELS, SORT_LABELS, WATCH_LABELS, type LibraryFilters } from './libraryFilters';
 
@@ -83,7 +84,10 @@ export function FilterPanel({
                 ref={searchInputRef}
                 type="text"
                 value={f.query}
-                onChange={(e) => change(() => f.setQuery(e.target.value))}
+                onChange={(e) => {
+                  change(() => f.setQuery(e.target.value));
+                  readAlongBrandEye(e.target);
+                }}
                 placeholder="Search VOD titles, topics, guests"
                 aria-label="Search"
                 className={`${fieldClass} pl-10 pr-20`}

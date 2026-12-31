@@ -94,6 +94,8 @@ test('a clip is made in the editor and opens as a clip', async t => {
   await editor.getByRole('button', { name: 'Copy clip link' }).click();
   const link = await editor.getByRole('link', { name: 'Open clip' }).getAttribute('href');
   assert.equal(link, '/clip/youtube/video1?t=569-620&title=Budget+%26+chaos');
+  // The picture blinks once, and lets the mouse through.
+  assert.equal(await editor.locator('.clip-shutter').evaluate(el => getComputedStyle(el).pointerEvents), 'none');
 
   await page.keyboard.press('Escape');
   await editor.waitFor({ state: 'detached' });

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Menu, Search } from 'lucide-react';
 import type { BackfillStatus, SyncTarget } from '../../api/client';
 import { AuthMenu } from '../AuthMenu';
-import { Brand } from '../Eye';
+import { Brand } from '../Brand';
 import { ThemeToggle } from '../ThemeToggle';
 import { LibraryToolItem, type LibraryTool } from './LibraryTools';
 

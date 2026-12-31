@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Loader2, Tv } from 'lucide-react';
 import { api } from '../api/client';
 import { DggLogo, DiscordLogo, GoogleLogo } from '../components/BrandLogos';
-import { Brand, Eye, SearchingEye } from '../components/Eye';
+import { Brand } from '../components/Brand';
+import { Eye, SearchingEye } from '../components/Eye';
 import { dialogButton, dialogField, dialogTitle } from '../components/library/dialogStyles';
 import { useAuth } from '../context/AuthContext';
 

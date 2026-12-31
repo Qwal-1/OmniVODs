@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarClock } from 'lucide-react';
 import { AuthMenu } from '../components/AuthMenu';
-import { Brand } from '../components/Eye';
+import { Brand } from '../components/Brand';
 import { Icon } from '../components/Icon';
 import { ChatNotice } from '../components/chat/ChatNotice';
 import { ChatOnlyBar, SPEED_OPTIONS, type ChatAlign } from '../components/chat/ChatOnlyBar';

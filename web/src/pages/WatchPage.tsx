@@ -1,3 +1,4 @@
+import { cryBrandEye } from '../components/brandEye';
 import { ActivityProvider } from '../components/player/ChatActivity';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -934,6 +935,10 @@ export function WatchPage() {
     [vodChapters, wholeTimeSec]
   );
   const effectiveDurationSec = playerDurationSec || (vod ? runtimeSec(vod) : 0) || kickThumbDurationSec || 0;
+  // The logo tears up while the last seconds play.
+  const secLeft = effectiveDurationSec - currentTimeSec;
+  const isEnding = isPlaying && !vod?.isLive && effectiveDurationSec > 60 && secLeft > 0 && secLeft <= 10;
+  useEffect(() => (isEnding ? cryBrandEye() : undefined), [isEnding]);
   const incompleteLwod = useMemo(
     () =>
       !isCustomVod && vod

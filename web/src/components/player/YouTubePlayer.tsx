@@ -1157,6 +1157,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             layer="z-15"
             visible={touchOverlayVisible}
             playing={playing}
+            ended={!isLive && duration > 0 && currentTime >= duration - 1}
             pendingSkipSec={pendingSkipSec}
             lastPointerTypeRef={lastPointerTypeRef}
             onTogglePlay={() => {

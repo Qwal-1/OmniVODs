@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useDismiss } from '../hooks/useDismiss';
+import { squintBrandEye } from './brandEye';
 import { Icon } from './Icon';
 import { PaletteSwatches } from './PaletteSwatches';
 import './watch/watch.css';
@@ -14,6 +15,10 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, close, rootRef, buttonRef);
+  const choose = (mode: typeof theme) => {
+    if (mode === 'light' && theme !== 'light') squintBrandEye();
+    setTheme(mode);
+  };
   const iconSize = compact ? 'w-[21px] h-[21px]' : 'w-5 h-5';
 
   return (
@@ -33,7 +38,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         <div className="watch-menu theme-menu" role="group" aria-label="Theme and colours">
           <div className="theme-modes">
             {(['dark', 'light'] as const).map((mode) => (
-              <button key={mode} type="button" aria-pressed={theme === mode} onClick={() => setTheme(mode)}>
+              <button key={mode} type="button" aria-pressed={theme === mode} onClick={() => choose(mode)}>
                 {mode === 'dark' ? <Moon /> : <Sun />}
                 {mode === 'dark' ? 'Dark' : 'Light'}
               </button>
