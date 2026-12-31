@@ -75,6 +75,19 @@
 .player-eye:hover {
   scale: 1.06;
 }
+/* The lid of the play eye hangs a little while paused, and opens under the mouse. */
+.play-lid {
+  transition: translate 200ms;
+}
+.play-lid[data-open='true'],
+html:not(.tv-mode) button:focus-visible .play-lid {
+  translate: 0 -60px;
+}
+@media (hover: hover) {
+  html:not(.tv-mode) button:hover .play-lid {
+    translate: 0 -60px;
+  }
+}
 .player-button {
   position: relative;
   display: inline-flex;
@@ -377,6 +390,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .player-eye,
+  .play-lid,
   .player-line,
   .player-volume input {
     transition: none;

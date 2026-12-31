@@ -64,7 +64,7 @@ export function Eye({ state = 'open', follow = false, className }: {
   );
 }
 
-/** Play and pause: the sign sits in the iris, and the lid drops while paused. */
+/** Play and pause: the sign sits in the iris, and the lid drops while paused. It opens under the mouse. */
 export function PlayEye({ playing, className }: { playing: boolean; className: string }) {
   const clipId = `eye-${useId().replace(/:/g, '')}`;
   return (
@@ -82,7 +82,8 @@ export function PlayEye({ playing, className }: { playing: boolean; className: s
         )}
         <path
           d="M-5-70H145V24Q70 44-5 24Z"
-          className={`fill-eye-lid stroke-eye-line transition-transform duration-200 motion-reduce:transition-none ${playing ? '-translate-y-[60px]' : ''}`}
+          className="play-lid fill-eye-lid stroke-eye-line"
+          data-open={playing}
           strokeWidth="6"
         />
       </g>

@@ -49,7 +49,7 @@ export function LibraryDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1c1238]/45 dark:bg-[#0a0618]/70 flex items-center justify-center p-4 max-sm:p-3"
+      className="fixed inset-0 z-50 bg-(--backdrop) flex items-center justify-center p-4 max-sm:p-3"
       onClick={onClose}
     >
       <div

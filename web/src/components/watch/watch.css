@@ -81,6 +81,10 @@
   padding: 12px 14px 14px;
 }
 .theme-menu > .palette-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: 12px;
   padding: 0;
 }
 .theme-modes {
@@ -138,10 +142,15 @@
   color: var(--menu-ink);
 }
 .dark .watch-framed .watch-side {
-  --watch-pane: rgb(4 12 30 / 0.5);
+  --watch-pane: var(--chat-shade);
 }
 .watch-framed .watch-side .chat-surface {
   background: none;
+}
+/* Until the viewer picks a width, chat leaves the video as wide as it needs to be as tall as chat.
+   68px is the top bar and the edge below, 38px the edges beside video and chat with the grip between them. */
+.watch-side {
+  --chat-width: clamp(300px, 100vw - 38px - (100dvh - 68px) * 16 / 9, 560px);
 }
 @media (width >= 64rem) {
   .watch-framed .watch-side {
@@ -155,6 +164,7 @@
   .watch-framed .watch-stage {
     container-type: size;
     align-items: center;
+    justify-content: center;
     margin: 0 0 12px 12px;
   }
   .watch-framed .watch-stage[data-side='left'] {

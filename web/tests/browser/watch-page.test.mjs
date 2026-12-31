@@ -182,9 +182,19 @@ test('failed saves are not repeated several times a second while paused', async 
   assert.ok(saves >= 1 && saves <= 2, `expected one or two saves, got ${saves}`);
 });
 
-test('the video starts at the same height as the chat', async t => {
+test('chat leaves the video as wide as it needs to be as tall as chat', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await page.setViewportSize({ width: 1920, height: 950 });
   await waitForPosition(page, 600, '10:00');
-  const top = selector => page.locator(selector).evaluate(el => el.getBoundingClientRect().top);
-  assert.equal(await top('.watch-video'), await top('.watch-side'));
+  const box = selector => page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
+  const [video, chat] = [await box('.watch-video'), await box('.watch-side')];
+  assert.ok(Math.abs(video.top - chat.top) <= 1 && Math.abs(video.height - chat.height) <= 1, `${video.height} and ${chat.height}`);
+
+  // A width the viewer drags wins.
+  const grip = await page.getByRole('separator', { name: 'Resize chat panel' }).boundingBox();
+  await page.mouse.move(grip.x + 3, grip.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(grip.x - 97, grip.y + 200, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForFunction(width => Math.abs(document.querySelector('aside').getBoundingClientRect().width - width) <= 5, chat.width + 100);
 });

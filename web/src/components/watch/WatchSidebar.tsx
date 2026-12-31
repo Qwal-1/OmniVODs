@@ -120,8 +120,8 @@ export function WatchSidebar({
                 tvChatEditing ? 'ring-4 ring-sky-400 ring-inset' : ''
               }`
           : `w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] ${
-              chatWidth !== null ? 'lg:w-[var(--chat-width)] lg:max-w-[calc(100%-160px)]' : 'lg:w-[370px] xl:w-[400px]'
-            }`
+              chatWidth !== null ? 'lg:max-w-[calc(100%-160px)]' : ''
+            } lg:w-(--chat-width)`
       } h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink ${
         theaterMode ? 'hidden' : 'flex'
       } watch-side flex-col min-h-0 bg-white dark:bg-pane`}

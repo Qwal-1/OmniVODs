@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Chapter } from '../../api/client';
 import { formatHMS, formatDuration } from '../../lib/format';
 import { Icon } from '../Icon';
@@ -8,14 +8,10 @@ import './chapter-lid.css';
 
 /** A shut eye that looks up sleepily under the mouse and opens with the list. */
 function LidEye() {
-  const clipId = `lid-${useId().replace(/:/g, '')}`;
   return (
     <svg viewBox="0 0 34 24" fill="none" className="lid-eye" aria-hidden="true">
-      <clipPath id={clipId}>
-        <path className="lid-upper" d="M3 12Q17 -4 31 12V200H3Z" />
-      </clipPath>
       <path className="lid-crease" d="M6.5 7.5Q17 -1.5 27.5 7.5" />
-      <g clipPath={`url(#${clipId})`}>
+      <g className="lid-inner">
         <circle className="lid-iris" cx="17" cy="12" r="5.6" />
         <circle className="lid-pupil" cx="17" cy="12" r="2.2" />
       </g>

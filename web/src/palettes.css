@@ -94,8 +94,8 @@ html[data-palette='lilac']:not(.tv-mode) {
   --highlight: #c7adff;
   --highlight-hover: #d9c8ff;
   --on-highlight: #1c0a45;
-  --highlight-light: #5a2fc2;
-  --highlight-light-hover: #6f45d6;
+  --highlight-light: #4f25ae;
+  --highlight-light-hover: #6438c6;
   --fade: linear-gradient(172deg, #b9e2f9 0%, #c5d0fa 35%, #cdbff6 68%, #caa8ef 100%);
   --fade-top: #bbddf9;
   --dialog-fade: linear-gradient(172deg, #e0f1fd 0%, #e6e6fd 45%, #ebdffa 100%);
@@ -174,4 +174,117 @@ html.dark[data-palette='rose']:not(.tv-mode) {
   --lid-hover: #554072;
   --lid-field: #574571;
   --menu-surface: #3c2e55;
+}
+
+/* Midnight */
+html[data-palette='midnight']:not(.tv-mode) {
+  --highlight: #aebcff;
+  --highlight-hover: #c8d2ff;
+  --on-highlight: #0c1546;
+  --highlight-light: #3f4fc0;
+  --highlight-light-hover: #5463d2;
+  --fade: linear-gradient(172deg, #eef2f8 0%, #e6ebf4 50%, #dfe5f0 100%);
+  --fade-top: #edf1f7;
+  --dialog-fade: linear-gradient(172deg, #fbfcfe 0%, #f5f8fc 45%, #eff3f9 100%);
+  --lid-surface: #f8fafd;
+  --lid-hover: #fff;
+  --lid-field: #e2e8f3;
+  --menu-surface: #fff;
+  --color-page: #050b16;
+  --color-menu: #111a31;
+  --color-pane: #04070f;
+}
+html.dark[data-palette='midnight']:not(.tv-mode) {
+  --fade: linear-gradient(172deg, #050b16 0%, #080e1e 45%, #0d0f22 100%);
+  --fade-top: #060b17;
+  --dialog-fade: linear-gradient(172deg, #16203c 0%, #121a32 45%, #11152c 100%);
+  --lid-surface: #141d36;
+  --lid-hover: #1c2747;
+  --lid-field: #202b4a;
+  --menu-surface: #111a31;
+}
+
+/* Black */
+html[data-palette='black']:not(.tv-mode) {
+  --highlight: #b9c3ff;
+  --highlight-hover: #d0d7ff;
+  --on-highlight: #0c1024;
+  --highlight-light: #3f4fc0;
+  --highlight-light-hover: #5463d2;
+  --fade: linear-gradient(172deg, #fafafa 0%, #f4f4f6 45%, #ececf0 100%);
+  --fade-top: #f9f9fa;
+  --dialog-fade: linear-gradient(172deg, #ffffff 0%, #fbfbfc 45%, #f5f5f7 100%);
+  --lid-surface: #fff;
+  --lid-hover: #fff;
+  --lid-field: #ececf0;
+  --menu-surface: #fff;
+  --color-page: #000;
+  --color-menu: #1a1a1e;
+  --color-pane: #0c0c0e;
+}
+html.dark[data-palette='black']:not(.tv-mode) {
+  --fade: linear-gradient(172deg, #000 0%, #000 60%, #0a0a0c 100%);
+  --fade-top: #000;
+  --dialog-fade: linear-gradient(172deg, #1d1d21 0%, #19191d 45%, #151518 100%);
+  --lid-surface: #1c1c20;
+  --lid-hover: #28282e;
+  --lid-field: #2c2c32;
+  --menu-surface: #1a1a1e;
+}
+
+/* The two darkest themes also replace the blue greys of theme.css, which would glow on them. */
+html.dark[data-palette='midnight']:not(.tv-mode),
+html[data-palette='midnight']:not(.tv-mode) :is(.night, .dark) {
+  --color-field: #0a1122;
+  --color-bar: #0b1326;
+  --color-raised: #141d36;
+  --color-zinc-600: #55648d;
+  --color-zinc-700: #2c3a61;
+  --color-zinc-800: #1a2442;
+  --color-zinc-900: #0d1428;
+  --color-zinc-950: #070c18;
+}
+html[data-palette='midnight']:not(.dark):not(.tv-mode) {
+  --color-zinc-50: #eef2f8;
+  --color-zinc-100: #f6f8fc;
+  --color-zinc-200: #d6deec;
+  --color-zinc-300: #b9c5da;
+}
+html.dark[data-palette='black']:not(.tv-mode),
+html[data-palette='black']:not(.tv-mode) :is(.night, .dark) {
+  --menu-ink: #f4f4f5;
+  --backdrop: rgb(0 0 0 / 0.75);
+  --chat-shade: #0c0c0e;
+  --row-shade: rgb(0 0 0 / 0.4);
+  --tag-shade: #101014;
+  --color-ink: #f4f4f5;
+  --color-field: #111113;
+  --color-bar: #0c0c0e;
+  --color-raised: #1c1c20;
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d4d4d8;
+  --color-zinc-400: #a9a9b2;
+  --color-zinc-500: #8b8b95;
+  --color-zinc-600: #5d5d66;
+  --color-zinc-700: #3f3f46;
+  --color-zinc-800: #27272a;
+  --color-zinc-900: #18181b;
+  --color-zinc-950: #09090b;
+}
+html[data-palette='black']:not(.dark):not(.tv-mode) {
+  --menu-ink: #18181b;
+  --backdrop: rgb(20 20 24 / 0.5);
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e0e0e5;
+  --color-zinc-300: #c9c9d0;
+  --color-zinc-400: #6b6b75;
+  --color-zinc-500: #5a5a63;
+  --color-zinc-600: #46464e;
+  --color-zinc-700: #35353b;
+  --color-zinc-800: #27272a;
+  --color-zinc-900: #18181b;
+  --color-zinc-950: #09090b;
 }

@@ -36,6 +36,7 @@
 }
 
 html {
+  --backdrop: rgb(10 6 24 / 0.7);
   --youtube-glow: 0 0 8px rgba(232, 91, 96, 0.5);
   --kick-glow: 0 0 8px rgba(115, 217, 88, 0.5);
 }
@@ -43,6 +44,7 @@ html {
 html:not(.tv-mode) {
   --on-highlight-light: #fff;
   --menu-ink: #0b2743;
+  --backdrop: rgb(28 18 56 / 0.45);
   --menu-accent: var(--highlight-light);
   --menu-on-accent: var(--on-highlight-light);
   --youtube-glow: 0 0 0 2px #0b2743;
@@ -92,6 +94,11 @@ html:not(.dark):not(.tv-mode) {
 
 html.dark:not(.tv-mode) {
   --menu-ink: #f7fbff;
+  --backdrop: rgb(10 6 24 / 0.7);
+  /* Behind chat, behind the chapter rows, and what their tags are mixed with. */
+  --chat-shade: rgb(4 12 30 / 0.5);
+  --row-shade: rgb(5 13 34 / 0.45);
+  --tag-shade: #0a1730;
   --menu-accent: var(--highlight);
   --menu-on-accent: var(--on-highlight);
 }

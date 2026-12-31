@@ -36,7 +36,7 @@ export function WatchSkeleton({
         {!theaterMode && <div className="watch-divider hidden lg:flex" />}
         <div
           data-side={chatSide}
-          className={`${theaterMode ? 'hidden' : 'flex'} watch-side w-full max-lg:portrait:flex-1 max-lg:landscape:w-[250px] lg:w-[370px] xl:w-[400px] shrink-0 flex-col overflow-hidden`}
+          className={`${theaterMode ? 'hidden' : 'flex'} watch-side w-full max-lg:portrait:flex-1 max-lg:landscape:w-[250px] lg:w-(--chat-width) shrink-0 flex-col overflow-hidden`}
         >
           <div className="h-20 shrink-0 px-4 flex items-center justify-between">
             <div className="h-4 w-24 rounded skeleton-shimmer" />
