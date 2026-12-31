@@ -64,7 +64,7 @@ curl -fsS http://localhost:8080/api/health
 
 Once the services are healthy, open [localhost:8080](http://localhost:8080). The app initializes the PostgreSQL schema and starts a background sync. The library can take time to populate. Check `docker compose logs --tail=100 omnivods` for progress. For older recordings, open the admin account menu and select **Full Archive Backfill → Backfill All (OmniBased + LWOD)**. Separate actions import just uploads or chapters. Check free disk space first. **Site Stats** in the same menu shows usage, popular VODs and database storage by table.
 
-The supplied [Compose file](docker-compose.yml) uses PostgreSQL 17 and the named volume `pgdata`. Keep the same project and volume across upgrades. To use a published image, replace `build: .` with `image: ghcr.io/qwal-1/omnivods:latest` or pin a version such as `ghcr.io/qwal-1/omnivods:0.5.10`. Run `docker compose pull omnivods` followed by `docker compose up -d`. Images support AMD64 and ARM64.
+The supplied [Compose file](docker-compose.yml) uses PostgreSQL 17 and the named volume `pgdata`. Keep the same project and volume across upgrades. Each container keeps at most 30 MB of logs. To use a published image, replace `build: .` with `image: ghcr.io/qwal-1/omnivods:latest` or pin a version such as `ghcr.io/qwal-1/omnivods:0.5.10`. Run `docker compose pull omnivods` followed by `docker compose up -d`. Images support AMD64 and ARM64.
 
 ## Environment variables
 
@@ -134,7 +134,7 @@ Leave forwarded-header trust disabled unless the app receives requests through a
 
 ## Development and verification
 
-Use Go 1.27 or later and a recent Node.js 22 release (22.18+ for native TypeScript stripping) or newer. The Vite dev server proxies `/api` to the local backend on port 8080. Start the Compose stack first.
+Use Go 1.27 or later and Node.js 26, the version the tests and the Docker build use. The Vite dev server proxies `/api` to the local backend on port 8080. Start the Compose stack first.
 
 ```sh
 go test ./...

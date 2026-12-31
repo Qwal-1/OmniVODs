@@ -1,3 +1,10 @@
+# Docker keeps container logs forever by default. This caps each container at 30 MB.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -13,6 +20,7 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+    logging: *logging
 
   omnivods:
     build: .
@@ -50,6 +58,7 @@ services:
       ADMIN_IDENTITIES: "${ADMIN_IDENTITIES:-}"
       ADMIN_SECRET: "${ADMIN_SECRET:-}"
     restart: unless-stopped
+    logging: *logging
 
 volumes:
   pgdata:
