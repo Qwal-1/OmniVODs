@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Bug, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, ExternalLink, Eye, HelpCircle, ListVideo, Menu, MessageSquare, Play, RefreshCw, RotateCcw, Search, SlidersHorizontal, Tv, X } from 'lucide-react';
+import { Bug, CheckCircle2, ChevronDown, Clock, ExternalLink, Eye, HelpCircle, ListVideo, Menu, MessageSquare, Play, RefreshCw, RotateCcw, Search, SlidersHorizontal, Tv, X } from 'lucide-react';
 import { api, type BackfillStatus, type SyncTarget, type VODListItem, type WatchStatusFilter } from '../api/client';
 import { AuthMenu } from '../components/AuthMenu';
 import { GitHubLogo, OmniVodsLogo } from '../components/BrandLogos';
@@ -8,6 +8,7 @@ import { resetDggAssetsCache } from '../components/chat/dggAssets';
 import { chapterPreviewCache, getVodIncompleteLwod } from '../components/library/chapterPreview';
 import { ChapterPreviewModal } from '../components/library/ChapterPreviewModal';
 import { HighlightText } from '../components/library/HighlightText';
+import { LibraryPagination } from '../components/library/LibraryPagination';
 import { VODCardThumbnail } from '../components/library/VODCardThumbnail';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
@@ -16,7 +17,6 @@ import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS, subjectColor } from '../lib/format';
 import { isVodWatched, withCheckpoint } from '../lib/libraryProgress';
 import { buildEffectiveQuery, extractHighlightTerms, type SearchScopeOption } from '../lib/librarySearch';
-import { getPaginationPages } from '../lib/pagination';
 import { clearCheckpoint } from '../lib/playbackCheckpoint';
 import { localStore } from '../lib/localStore';
 import {
@@ -444,53 +444,6 @@ export function HomePage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
-
-  const renderPagination = (className: string) =>
-    totalPages > 1 ? (
-      <nav aria-label="VOD pagination" className={className}>
-        <button
-          type="button"
-          onClick={() => goToPage(page - 1)}
-          disabled={page <= 1}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200 font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-        >
-          <ChevronLeft className="w-3.5 h-3.5" />
-          Prev
-        </button>
-
-        {getPaginationPages(page, totalPages).map((entry, idx) =>
-          entry === 'ellipsis' ? (
-            <span key={`e-${idx}`} className="px-2 py-1.5 text-zinc-400 dark:text-zinc-500 select-none">
-              …
-            </span>
-          ) : (
-            <button
-              key={entry}
-              type="button"
-              onClick={() => goToPage(entry)}
-              aria-current={entry === page ? 'page' : undefined}
-              className={`min-w-8 px-2.5 py-1.5 rounded-lg border font-medium cursor-pointer ${
-                entry === page
-                  ? 'bg-sky-600 border-sky-600 text-white'
-                  : 'bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border-zinc-300 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200'
-              }`}
-            >
-              {entry}
-            </button>
-          )
-        )}
-
-        <button
-          type="button"
-          onClick={() => goToPage(page + 1)}
-          disabled={page >= totalPages}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200 font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-        >
-          Next
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
-      </nav>
-    ) : null;
 
   // Check if a background backfill is already running when an admin visits, and poll while active.
   useEffect(() => {
@@ -1178,7 +1131,7 @@ export function HomePage() {
             )}
             {syncToast && <span className="text-emerald-600 dark:text-emerald-400 font-medium">{syncToast}</span>}
           </div>
-          {renderPagination('flex flex-wrap items-center gap-1.5 text-xs')}
+          <LibraryPagination className="flex flex-wrap items-center gap-1.5 text-xs" page={page} totalPages={totalPages} goToPage={goToPage} />
         </div>
 
         {(loading && items.length === 0) || showBusy ? (
@@ -1377,7 +1330,7 @@ export function HomePage() {
           </div>
         )}
 
-        {renderPagination('mt-6 flex flex-wrap items-center justify-center gap-1.5 text-xs')}
+        <LibraryPagination className="mt-6 flex flex-wrap items-center justify-center gap-1.5 text-xs" page={page} totalPages={totalPages} goToPage={goToPage} />
       </main>
 
       <footer className="max-w-7xl w-full mx-auto px-4 py-4 border-t border-zinc-200 dark:border-zinc-800/60 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-500">
