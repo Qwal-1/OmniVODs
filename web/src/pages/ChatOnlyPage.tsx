@@ -17,6 +17,7 @@ const ISSUES_URL = `${(import.meta.env.VITE_APP_REPO_URL || 'https://github.com/
 const MIN_CHAT_WIDTH = 240;
 const MAX_CHAT_WIDTH = 1600;
 const LS_CHAT_ONLY_ALIGN = 'omnivods:chat-only-align';
+const LS_CHAT_ONLY_BARE = 'omnivods:chat-only-bare';
 const LS_CHAT_ONLY_WIDTH = 'omnivods:chat-only-width';
 
 function readStoredAlign(): ChatAlign {
@@ -27,6 +28,14 @@ function readStoredAlign(): ChatAlign {
     // ignore
   }
   return 'center';
+}
+
+function readStoredBare(): boolean {
+  try {
+    return window.localStorage.getItem(LS_CHAT_ONLY_BARE) === '1';
+  } catch {
+    return false;
+  }
 }
 
 function readStoredWidth(): number | null {
@@ -111,6 +120,16 @@ export function ChatOnlyPage() {
       resizeCleanupRef.current?.();
     };
   }, []);
+
+  const [bare, setBare] = useState(readStoredBare);
+  const handleToggleTop = useCallback(() => {
+    setBare(!bare);
+    try {
+      window.localStorage.setItem(LS_CHAT_ONLY_BARE, bare ? '0' : '1');
+    } catch {
+      // ignore
+    }
+  }, [bare]);
 
   const handleSetAlign = useCallback((next: ChatAlign) => {
     setAlign(next);
@@ -291,6 +310,9 @@ export function ChatOnlyPage() {
 
   const handleNoopSync = useCallback(async () => {}, []);
 
+  // The button that brings the top bar back is on the bar of the replay.
+  const topHidden = bare && currentPlayheadMs !== null;
+
   const grip = (edge: 'left' | 'right') => (
     <div
       role="separator"
@@ -306,7 +328,7 @@ export function ChatOnlyPage() {
 
   return (
     <div className="watch-framed h-dvh flex flex-col overflow-hidden text-(--menu-ink)">
-      <header className="watch-bar">
+      <header className="watch-bar chat-only-top" data-hidden={topHidden || undefined}>
         <div className="flex items-center gap-4 max-sm:gap-2.5 min-w-0">
           <Link to="/" className="flex shrink-0" title="Back to OmniVODs library">
             <Brand compact />
@@ -342,7 +364,7 @@ export function ChatOnlyPage() {
         </div>
       </header>
 
-      <div className="chat-only-stage">
+      <div className="chat-only-stage" data-bare={topHidden || undefined}>
         <div
           ref={containerRef}
           className={`flex-1 min-w-0 flex ${
@@ -361,6 +383,7 @@ export function ChatOnlyPage() {
                 playing={isPlaying}
                 playbackRate={playbackRate}
                 align={align}
+                topHidden={topHidden}
                 settingsOpen={settingsOpen}
                 settingsBtnRef={settingsBtnRef}
                 onTogglePlay={() => setIsPlaying((p) => !p)}
@@ -369,6 +392,7 @@ export function ChatOnlyPage() {
                 onPickTime={() => setShowTimeModal(true)}
                 onSpeed={handleSpeedChange}
                 onAlign={handleSetAlign}
+                onToggleTop={handleToggleTop}
                 onToggleSettings={() => setSettingsOpen((open) => !open)}
               />
             )}

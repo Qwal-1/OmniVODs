@@ -96,6 +96,52 @@ test('buttons on the bar place chat left, right, in the middle or over the whole
   assert.equal(await page.getByRole('button', { name: 'Align chat right' }).getAttribute('aria-pressed'), 'true');
 });
 
+test('the top bar of the chat-only page can be hidden and brought back', async t => {
+  const { page } = await openChat(t);
+  const pane = page.locator('main');
+  const header = page.locator('header');
+  // The bar slides, so wait until it has come to rest.
+  const box = () => pane.evaluate(async el => {
+    await Promise.all(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {})));
+    const { top, height } = el.getBoundingClientRect();
+    return { top, height };
+  });
+  const before = await box();
+  const bar = await header.boundingBox();
+  await page.getByRole('button', { name: 'Hide top bar' }).click();
+  await header.waitFor({ state: 'hidden' });
+  const after = await box();
+  assert.equal(after.top, 4);
+  assert.ok(after.height >= before.height + bar.height - 4, JSON.stringify({ before, after, bar }));
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Show top bar' }).waitFor();
+  assert.equal(await header.isVisible(), false);
+  // The bar is less tall on a phone and on a phone held sideways.
+  for (const size of [{ width: 300, height: 600 }, { width: 700, height: 800 }, { width: 740, height: 360 }]) {
+    await page.setViewportSize(size);
+    assert.deepEqual(await box(), { top: 0, height: size.height });
+  }
+  await page.setViewportSize({ width: 300, height: 600 });
+  await page.getByRole('button', { name: 'Show top bar' }).click();
+  await header.waitFor();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  assert.deepEqual(await box(), before);
+
+  // Without a time there is no bar with the button, so the top bar stays.
+  await page.getByRole('button', { name: 'Hide top bar' }).click();
+  await page.goto(new URL('/chat', page.url()).href);
+  await page.getByRole('dialog', { name: 'Chat only' }).waitFor();
+  assert.equal(await header.isVisible(), true);
+});
+
+test('hiding the top bar works without browser storage', async t => {
+  const { page } = await openChat(t);
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('blocked'); }; });
+  await page.getByRole('button', { name: 'Hide top bar' }).click();
+  await page.locator('header').waitFor({ state: 'hidden' });
+});
+
 test('every control of the chat-only page fits in a narrow window or panel', async t => {
   const { page } = await openChat(t);
   const problems = [];

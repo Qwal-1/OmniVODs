@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight } from 'lucide-react';
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, PanelTopClose, PanelTopOpen } from 'lucide-react';
 import { useDismiss } from '../../hooks/useDismiss';
 import { formatClock, formatClockUTC } from '../../lib/format';
 import { PlayEye } from '../Eye';
@@ -35,12 +35,13 @@ function dayAround(ms: number) {
 }
 
 export function ChatOnlyBar({
-  playheadMs, playing, playbackRate, align, settingsOpen, settingsBtnRef, onTogglePlay, onSkip, onSeek, onPickTime, onSpeed, onAlign, onToggleSettings,
+  playheadMs, playing, playbackRate, align, topHidden, settingsOpen, settingsBtnRef, onTogglePlay, onSkip, onSeek, onPickTime, onSpeed, onAlign, onToggleTop, onToggleSettings,
 }: {
   playheadMs: number;
   playing: boolean;
   playbackRate: number;
   align: ChatAlign;
+  topHidden: boolean;
   settingsOpen: boolean;
   settingsBtnRef: RefObject<HTMLButtonElement | null>;
   onTogglePlay: () => void;
@@ -49,6 +50,7 @@ export function ChatOnlyBar({
   onPickTime: () => void;
   onSpeed: (rate: number) => void;
   onAlign: (align: ChatAlign) => void;
+  onToggleTop: () => void;
   onToggleSettings: () => void;
 }) {
   const [speedOpen, setSpeedOpen] = useState(false);
@@ -70,6 +72,7 @@ export function ChatOnlyBar({
   };
   const date = new Date(shownMs).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 
+  const TopIcon = topHidden ? PanelTopOpen : PanelTopClose;
   const jumpButton = ({ sec, icon, label, keys }: (typeof JUMPS)[number]) => (
     <button key={sec} type="button" className="player-button" onClick={() => onSkip(sec)} title={`${label} (${keys})`} aria-label={label}>
       <Icon name={icon} className="w-7 h-7" />
@@ -144,6 +147,15 @@ export function ChatOnlyBar({
             <Icon name="chatSettings" />
           </button>
         </div>
+        <button
+          type="button"
+          className="player-button chat-only-hide"
+          onClick={onToggleTop}
+          title={topHidden ? 'Show top bar' : 'Hide top bar'}
+          aria-label={topHidden ? 'Show top bar' : 'Hide top bar'}
+        >
+          <TopIcon className="w-[21px] h-[21px]" />
+        </button>
         <button type="button" className="chat-only-time" onClick={onPickTime} title="Jump to another date and time">
           <b>{formatClock(shownMs)}<span> {formatLocalShortTz(shownMs)}</span></b>
           <small>{date}<span> · {formatClockUTC(shownMs)} UTC</span></small>

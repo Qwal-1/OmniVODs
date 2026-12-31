@@ -34,6 +34,41 @@
     border-radius: 18px 18px 0 0;
   }
 }
+/* The top bar slides out of the page, and chat grows into its place. */
+.chat-only-top[data-hidden] {
+  margin-top: -56px;
+  opacity: 0;
+  visibility: hidden;
+}
+.chat-only-stage[data-bare] {
+  padding-block: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-only-top {
+    transition: margin-top 0.18s ease-out, opacity 0.18s ease-out, visibility 0.18s;
+  }
+  .chat-only-stage {
+    transition: padding 0.18s ease-out;
+  }
+}
+@media (max-width: 767px) {
+  .chat-only-stage[data-bare] {
+    padding-block: 0;
+  }
+  .chat-only-stage[data-bare] .chat-only-pane {
+    border-radius: 0;
+  }
+}
+@media (max-width: 639px) {
+  .chat-only-top[data-hidden] {
+    margin-top: -50px;
+  }
+}
+@media (max-width: 1023px) and (orientation: landscape) {
+  .chat-only-top[data-hidden] {
+    margin-top: -40px;
+  }
+}
 /* The settings open right below their button. */
 .chat-only-pane .chat-settings {
   right: 8px;
@@ -67,7 +102,7 @@
 .chat-only-play {
   margin-right: auto;
 }
-.chat-only-group .player-button {
+.chat-only-rows :is(.chat-only-group .player-button, .chat-only-hide) {
   min-width: 40px;
   height: 40px;
   padding: 0 4px;
@@ -94,6 +129,9 @@
 }
 .chat-only-time {
   order: 3;
+}
+.chat-only-hide {
+  order: 4;
 }
 .chat-only-align {
   order: 5;
@@ -145,10 +183,12 @@
     order: 2;
     margin: 0 6px 0 0;
   }
-  .chat-only-tools {
+  .chat-only-tools,
+  .chat-only-hide {
     order: 3;
   }
   .chat-only-rows .chat-only-line {
+    order: 4;
     flex-basis: 100%;
   }
 }
@@ -158,7 +198,7 @@
     height: 32px;
     margin-right: 0;
   }
-  .chat-only-group .player-button {
+  .chat-only-rows :is(.chat-only-group .player-button, .chat-only-hide) {
     min-width: 36px;
     padding: 0 2px;
   }
@@ -166,7 +206,7 @@
 
 .chat-only-line {
   display: block;
-  order: 4;
+  order: 3;
   flex: 1 1 90px;
   min-width: 0;
   height: 24px;
