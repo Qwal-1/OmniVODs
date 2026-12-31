@@ -112,8 +112,10 @@ html.tv-mode .tv-chat-overlay {
   transform: translateZ(0);
 }
 
-/* Polls keep their colours, because their bars are nothing else. */
+/* Only the overlay itself has a background, set by the viewer. Every surface of chat inside it is clear.
+   Polls keep their colours, because their bars are nothing else. */
 html.tv-mode .tv-chat-overlay > div,
+html.tv-mode .tv-chat-overlay .chat-surface,
 html.tv-mode .tv-chat-overlay [class*="bg-zinc-"]:not(.poll-widget, .poll-widget *),
 html.tv-mode .tv-chat-overlay [class*="bg-[#"]:not(.poll-widget, .poll-widget *) {
   background-color: transparent !important;
