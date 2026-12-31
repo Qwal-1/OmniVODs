@@ -3,6 +3,7 @@ import { ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, FastForw
 import { api, ApiError, type ChatMessage, type DggPoll } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useTvMode } from '../../context/TvModeContext';
+import { useFollowNewest } from '../../hooks/useFollowNewest';
 import { formatClock, formatClockUTC } from '../../lib/format';
 import {
   ChatComboRow,
@@ -340,11 +341,11 @@ export function ChatReplay({
   const [problems, setProblems] = useState<Record<number, ChatProblem>>({});
   const [polls, setPolls] = useState<DggPoll[]>([]);
   const [dismissedPollId, setDismissedPollId] = useState<string | null>(null);
-  const [autoScroll, setAutoScroll] = useState(true);
+  const {
+    following: autoScroll, setFollowing: setAutoScroll, scrollRef, contentRef, toNewest, handleItems, handleScroll,
+  } = useFollowNewest(isTvMode);
   const [bufferVersion, setBufferVersion] = useState(0);
 
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const lastScrollTopRef = useRef(0);
   const prevTimeSecRef = useRef(currentTimeSec);
   const settingsMenuRef = useRef<HTMLDivElement | null>(null);
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -381,7 +382,7 @@ export function ChatReplay({
     setSyncSearchError(null);
     setProblems({});
     setBufferVersion((v) => v + 1);
-  }, [vodId]);
+  }, [vodId, setAutoScroll]);
 
   useEffect(() => {
     loadDggAssets().then(setAssets);
@@ -1025,29 +1026,9 @@ export function ChatReplay({
     if (delta > 2.5) {
       setAutoScroll(true);
     }
-  }, [currentTimeSec]);
+  }, [currentTimeSec, setAutoScroll]);
 
-  // Keep scrolled to bottom before paint when autoScroll is enabled
-  useLayoutEffect(() => {
-    if (!autoScroll || !scrollRef.current) return;
-    const el = scrollRef.current;
-    el.scrollTop = el.scrollHeight;
-    // handleScroll compares against this, so our own jump never looks like the user scrolling up.
-    lastScrollTopRef.current = el.scrollTop;
-  }, [visibleItems, autoScroll]);
-
-  const handleScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-    if (nearBottom) {
-      setAutoScroll(true);
-    } else if (el.scrollTop < lastScrollTopRef.current - 4) {
-      // Only pause auto-scroll when the user actively scrolls upward
-      setAutoScroll(false);
-    }
-    lastScrollTopRef.current = el.scrollTop;
-  };
+  useLayoutEffect(handleItems, [visibleItems, handleItems]);
 
   const showSavedToast = useCallback(() => {
     setSavedToast(true);
@@ -1849,7 +1830,7 @@ export function ChatReplay({
             </div>
           )
         ) : (
-          <div className="mt-auto space-y-1">
+          <div ref={contentRef} className="mt-auto space-y-1">
             {(() => {
               const rendered: ReactNode[] = [];
               const shownGaps = new Set<number>();
@@ -1952,9 +1933,7 @@ export function ChatReplay({
           type="button"
           onClick={() => {
             setAutoScroll(true);
-            if (scrollRef.current) {
-              scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-            }
+            toNewest();
           }}
           className="mx-3 mb-2 py-1 rounded bg-go/90 hover:bg-go-hover text-on-go text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
         >
