@@ -151,12 +151,18 @@ test('the player fits its frame exactly, so nothing of the video is cut off', as
   }
 });
 
-test('the chapter lid is flatter on a phone and can be straight', async t => {
+test('the chapter lid is a calm curve at every size and can be straight', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
   const edge = page.locator('.lid-edge');
   await edge.waitFor({ state: 'attached' });
   const depth = () => edge.evaluate(el => el.getBoundingClientRect().height);
-  assert.ok(await depth() > 15);
+  const chat = page.locator('.watch-side');
+  for (const width of [300, 400, 560]) {
+    await chat.evaluate((el, px) => el.style.setProperty('--chat-width', px), `${width}px`);
+    assert.ok(await depth() >= 7 && await depth() <= 8, `${await depth()} at a chat of ${width}`);
+  }
+  await chat.evaluate(el => el.style.setProperty('--chat-width', '240px'));
+  assert.equal(await depth(), 5, 'flatter on a very narrow chat');
   for (const width of [360, 430]) {
     await page.setViewportSize({ width, height: 800 });
     assert.ok(await depth() >= 6 && await depth() <= 8, `${await depth()} at ${width}`);

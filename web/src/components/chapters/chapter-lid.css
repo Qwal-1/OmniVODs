@@ -1,7 +1,7 @@
 /* How far the lid hangs over the chat. 0 makes its edge a straight line.
-   The curve gets steep on a narrow chat, so it is flatter there, and on a phone much flatter. */
+   It is a calm curve at every size. On a narrow chat it would look steeper, so it gets flatter there. */
 .watch-side {
-  --lid-depth: clamp(5px, (var(--chat-width) - 204px) * 0.17, 16px);
+  --lid-depth: clamp(5px, (var(--chat-width) - 204px) * 0.073, 8px);
 }
 @media (max-width: 1023px) and (orientation: portrait) {
   .watch-side {
