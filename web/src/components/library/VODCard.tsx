@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
-import { BarChart3, Clock, ExternalLink, RotateCcw } from 'lucide-react';
+import { BarChart3, Clock, ExternalLink } from 'lucide-react';
 import type { AuthUser, VODListItem } from '../../api/client';
 import { buildVodPath } from '../../lib/customVodUrl';
 import { formatDay, formatDuration, formatHMS, subjectColor } from '../../lib/format';
 import { isVodWatched } from '../../lib/libraryProgress';
-import { Eye } from '../Eye';
 import { getVodIncompleteLwod } from './chapterPreview';
 import { HighlightText } from './HighlightText';
 import { VODCardThumbnail } from './VODCardThumbnail';
+import { WatchedEye } from './WatchedEye';
 
 export function VODCard({
   vod,
@@ -27,29 +27,15 @@ export function VODCard({
   handleToggleWatched: (vod: VODListItem) => void;
 }) {
   const watched = isVodWatched(vod);
-  const inProgress = !watched && vod.watchedSec > 0;
   return (
     <div className="vod-card group flex flex-col">
-      <VODCardThumbnail vod={vod} index={idx} watched={watched} />
+      <div className="isolate">
+        <VODCardThumbnail vod={vod} index={idx} watched={watched} />
+      </div>
 
       <div className="pt-3 flex-1 flex items-start gap-2.5">
         {!vod.isLive && (
-          <button
-            type="button"
-            onClick={() => handleToggleWatched(vod)}
-            title={
-              watched
-                ? 'Watched. Click to mark as unwatched (clears progress)'
-                : inProgress
-                  ? 'Started. Click to mark as watched'
-                  : 'Not watched yet. Click to mark as watched'
-            }
-            aria-label={watched ? 'Mark as unwatched (clears progress)' : 'Mark as watched'}
-            aria-pressed={watched}
-            className="shrink-0 -m-1.5 p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <Eye state={watched ? 'shut' : inProgress ? 'half' : 'open'} className="w-[42px] h-[30px]" />
-          </button>
+          <WatchedEye vod={vod} onToggleWatched={handleToggleWatched} onClearProgress={handleClearProgress} />
         )}
         <div className="flex-1 min-w-0">
           <Link
@@ -89,25 +75,11 @@ export function VODCard({
               );
             })()}
             {!vod.isLive && vod.durationSec > 0 && <span>{formatDuration(vod.durationSec)}</span>}
-            {watched && <span>Watched</span>}
-            <div className="ml-auto flex items-center gap-1.5">
-              {user?.isAdmin && vod.viewCount !== undefined && (
-                <span className="inline-flex items-center gap-1 font-mono text-zinc-500 dark:text-zinc-400 mr-0.5" title="All-time VOD views (admin only)">
-                  <BarChart3 className="w-3 h-3" /> {vod.viewCount.toLocaleString()}
-                </span>
-              )}
-              {inProgress && (
-                <button
-                  type="button"
-                  onClick={() => handleClearProgress(vod)}
-                  title={`Clear watch progress (${formatHMS(vod.watchedSec)})`}
-                  aria-label="Clear watch progress"
-                  className="p-1 rounded text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+            {user?.isAdmin && vod.viewCount !== undefined && (
+              <span className="ml-auto inline-flex items-center gap-1 font-mono" title="All-time VOD views (admin only)">
+                <BarChart3 className="w-3 h-3" /> {vod.viewCount.toLocaleString()}
+              </span>
+            )}
           </div>
 
           {vod.isLive && (

@@ -2,11 +2,11 @@ import { useState } from 'react';
 import './library-fade.css';
 
 const FADES = [
-  { id: 'dusk', name: 'Dusk' },
-  { id: 'candy', name: 'Candy' },
-  { id: 'mint', name: 'Mint' },
+  { id: 'soft-dusk', name: 'Soft dusk' },
+  { id: 'lilac-dusk', name: 'Lilac dusk' },
+  { id: 'lilac-candy', name: 'Lilac candy' },
+  { id: 'soft-candy', name: 'Soft candy' },
   { id: 'lilac', name: 'Lilac' },
-  { id: '', name: 'Plain' },
 ];
 const KEY = 'omnivods:fade-preview';
 
@@ -46,7 +46,7 @@ export function FadePicker({ fade, pickFade }: ReturnType<typeof useLibraryFade>
           type="button"
           aria-pressed={fade === id}
           onClick={() => pickFade(id)}
-          className={`h-9 cursor-pointer rounded-full px-3.5 ${fade === id ? 'bg-go font-semibold text-on-go' : 'hover:bg-white/10'}`}
+          className={`h-9 cursor-pointer whitespace-nowrap rounded-full px-3.5 max-sm:px-2 ${fade === id ? 'bg-go font-semibold text-on-go' : 'hover:bg-white/10'}`}
         >
           {name}
         </button>

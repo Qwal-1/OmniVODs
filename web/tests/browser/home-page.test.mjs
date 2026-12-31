@@ -68,3 +68,29 @@ test('each half of a split picture opens its own player and shows its own pictur
   await page.mouse.click(...kickSide);
   await page.waitForURL('**/watch/kick/kick5');
 });
+
+test('the eye of a started VOD can clear its progress or mark it as watched', async t => {
+  const { page } = await openApp(t, '/');
+  const title = page.getByRole('link', { name: 'Chess with viewers' }).last();
+  await title.waitFor();
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('omnivods:progress:v1') ?? '{}')['yt:video2']);
+  const start = async () => {
+    await page.evaluate(() => localStorage.setItem('omnivods:progress:v1',
+      JSON.stringify({ 'yt:video2': { watchedSec: 600, updatedAtMs: Date.now() } })));
+    await page.reload();
+    await page.getByRole('button', { name: 'Change watch progress' }).click();
+  };
+
+  await start();
+  await page.getByRole('menuitem', { name: 'Clear progress' }).click();
+  await page.getByRole('button', { name: 'Change watch progress' }).waitFor({ state: 'detached' });
+  assert.equal(await saved(), undefined);
+
+  await start();
+  await page.keyboard.press('Escape');
+  await page.getByRole('menu').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Change watch progress' }).click();
+  await page.getByRole('menuitem', { name: 'Mark as watched' }).click();
+  await page.getByRole('button', { name: 'Watched, mark as not watched' }).waitFor();
+  assert.equal((await saved()).completed, true);
+});
