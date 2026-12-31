@@ -74,7 +74,7 @@ export function SearchSyntaxModal({ onClose, onUseExample }: SearchSyntaxModalPr
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl max-h-[88vh] flex flex-col rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
+        className="w-full max-w-xl max-h-[88vh] flex flex-col rounded-xl bg-white dark:bg-raised border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
@@ -101,7 +101,7 @@ export function SearchSyntaxModal({ onClose, onUseExample }: SearchSyntaxModalPr
             {SYNTAX_ROWS.map((row) => (
               <div
                 key={row.syntax}
-                className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white dark:bg-[#14161b]"
+                className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white dark:bg-raised"
               >
                 <div className="space-y-0.5 min-w-0">
                   <code className="text-[11px] font-mono font-semibold text-sky-600 dark:text-sky-400">

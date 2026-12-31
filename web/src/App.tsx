@@ -31,7 +31,7 @@ function LiveRoute() {
 
 function RouteFallback() {
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-[#0b0c0e] flex items-center justify-center">
+    <div className="min-h-screen bg-zinc-50 dark:bg-page flex items-center justify-center">
       <div className="w-6 h-6 rounded-full border-2 border-zinc-300 dark:border-zinc-700 border-t-sky-500 animate-spin" />
     </div>
   );

@@ -72,7 +72,7 @@ export function CustomVODModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
+        className="w-full max-w-lg rounded-xl bg-white dark:bg-raised border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
@@ -102,7 +102,7 @@ export function CustomVODModal({
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://youtu.be/... or twitch.tv/videos/... or rumble.com/..."
-              className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500"
+              className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500"
             />
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
               Chat syncs automatically for YouTube livestream VODs, Kick, and Twitch. For Rumble, use Sync by chat message or set Stream Start below.
@@ -144,7 +144,7 @@ export function CustomVODModal({
             <button
               type="submit"
               disabled={submitting}
-              className="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium cursor-pointer disabled:opacity-60"
+              className="px-3.5 py-1.5 rounded-lg bg-go hover:bg-go-hover text-on-go font-medium cursor-pointer disabled:opacity-60"
             >
               {submitting ? 'Loading...' : 'Open Player'}
             </button>

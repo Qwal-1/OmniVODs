@@ -31,8 +31,8 @@ export function SpeedMenu({ accent, rate, options, open, menuRef, onToggle, onSe
       </button>
 
       {open && (
-        <div className="absolute right-0 bottom-9 z-40 w-32 rounded-lg bg-[#14161b]/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
-          <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-500 font-semibold border-b border-zinc-800">
+        <div className="absolute right-0 bottom-9 z-40 w-32 rounded-lg night bg-raised/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
+          <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider night text-zinc-500 font-semibold border-b border-zinc-800">
             Speed
           </div>
           {options.map((opt) => (

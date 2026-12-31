@@ -241,7 +241,7 @@ function useActivity({ live, currentTime, player, id, origin, duration, gaps = e
     setEmoteCount: (heatmapEmoteCount: number) => updatePreferences({ heatmapEmoteCount }),
     dotCount,
     setDotCount: (heatmapDotCount: number) => updatePreferences({ heatmapDotCount }),
-    color: player === 'kick' ? '#73D958' : '#E85B60',
+    color: player === 'kick' ? 'var(--color-kick-fill)' : 'var(--color-youtube-fill)',
     hasCoverage: covered > 0,
     visible,
     setVisible: (heatmapVisible: boolean) => updatePreferences({ heatmapVisible }),
@@ -383,7 +383,7 @@ function Filters({ data: d }: { data: State }) {
           }}
         />
         {term && (
-          <div className="absolute z-10 bottom-full mb-1 inset-x-0 rounded-md border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-[#20242e]">
+          <div className="absolute z-10 bottom-full mb-1 inset-x-0 rounded-md border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-menu">
             {options.length ? (
               <div id={listId} role="listbox" aria-label="Emote suggestions">
                 {options.map((name, i) => (
@@ -439,7 +439,7 @@ function HeatmapSwitch({
         onClick={() => change(!checked)}
         className={
           'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ' +
-          (checked ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700')
+          (checked ? 'bg-go' : 'bg-zinc-300 dark:bg-zinc-700')
         }
       >
         <span
@@ -835,7 +835,7 @@ export function ActivitySettings() {
       </button>
       {open && (
         <section
-          className="activity-menu dgg-scroll rounded-lg bg-white dark:bg-[#171a21] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs text-zinc-700 dark:text-zinc-200"
+          className="activity-menu dgg-scroll rounded-lg bg-white dark:bg-menu border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs text-zinc-700 dark:text-zinc-200"
           aria-label="Heatmap settings"
         >
           <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">

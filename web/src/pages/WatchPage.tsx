@@ -977,7 +977,7 @@ export function WatchPage() {
 
   if (error || !vod) {
     return (
-      <div className="h-dvh bg-zinc-50 dark:bg-[#0b0c0e] text-zinc-700 dark:text-zinc-300 flex flex-col items-center justify-center gap-3">
+      <div className="h-dvh bg-zinc-50 dark:bg-page text-zinc-700 dark:text-zinc-300 flex flex-col items-center justify-center gap-3">
         <p className="text-red-600 dark:text-red-400">{error || 'VOD not found'}</p>
         <Link to="/" className="text-sky-600 dark:text-sky-400 hover:underline text-sm">
           Back to library
@@ -1038,7 +1038,7 @@ export function WatchPage() {
   );
 
   return (
-    <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] overflow-hidden">
+    <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden">
       {/* Compact Top Bar */}
       <WatchTopBar
         vod={vod}
@@ -1205,7 +1205,7 @@ export function WatchPage() {
           title="Drag to resize chat (double-click to reset)"
           onPointerDown={handleChatResizeStart}
           onDoubleClick={handleChatResizeReset}
-          className={`hidden ${theaterMode ? '' : 'lg:flex'} w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-50 dark:bg-[#0e0f12] ${
+          className={`hidden ${theaterMode ? '' : 'lg:flex'} w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-50 dark:bg-pane ${
             isResizingChat ? 'bg-sky-500/15' : ''
           }`}
         >

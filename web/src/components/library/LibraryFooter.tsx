@@ -13,7 +13,7 @@ export function LibraryFooter({
   safeContactUrl: string;
 }) {
   return (
-    <footer className="max-w-7xl w-full mx-auto px-4 py-4 border-t border-zinc-200 dark:border-zinc-800/60 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-500">
+    <footer className="max-w-7xl w-full mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-2 text-sm text-zinc-500">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <a
           href={repoUrl}

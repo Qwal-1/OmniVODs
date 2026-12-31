@@ -1,0 +1,118 @@
+/* The look of the site. The base values below are the ones Android TV mode keeps;
+   the blocks further down replace them for everyone else. */
+@theme {
+  --color-page: #0b0c0e;
+  --color-field: #0b0c0e;
+  --color-pane: #0e0f12;
+  --color-bar: #13151a;
+  --color-raised: #14161b;
+  --color-menu: #171a21;
+  --color-ink: #e4e6eb;
+  /* The one loud colour: main buttons, switches, the current page, watch progress. */
+  --color-go: var(--color-sky-600);
+  --color-go-hover: var(--color-sky-500);
+  --color-on-go: #fff;
+  --color-eye-line: #0b2743;
+  --color-eye-iris: #1d8fe0;
+  --color-eye-lid: #1c4a77;
+  --color-progress: #ffd54a;
+  --color-youtube-fill: #e85b60;
+  --color-kick-fill: #73d958;
+}
+
+@font-face {
+  font-family: Gabarito;
+  src: url('/fonts/gabarito-latin-ext.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: Gabarito;
+  src: url('/fonts/gabarito-latin.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+html {
+  --youtube-glow: 0 0 8px rgba(232, 91, 96, 0.5);
+  --kick-glow: 0 0 8px rgba(115, 217, 88, 0.5);
+}
+
+html:not(.tv-mode) {
+  --youtube-glow: 0 0 0 2px #0b2743;
+  --kick-glow: 0 0 0 2px #0b2743;
+  --default-font-family: Gabarito, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 18px;
+  --radius-2xl: 22px;
+  /* Only `dark:` classes and the menus over the video use these, so both themes share them. */
+  --color-page: #103457;
+  --color-field: #0b2743;
+  --color-pane: #0b2743;
+  --color-bar: #103457;
+  --color-raised: #143d64;
+  --color-menu: #17446f;
+  --color-ink: #f7fbff;
+  --color-youtube-fill: var(--color-progress);
+  --color-kick-fill: var(--color-progress);
+}
+
+html:not(.tv-mode) body {
+  font-family: var(--default-font-family);
+}
+
+html:not(.dark):not(.tv-mode) {
+  --color-zinc-50: #b9e2f9;
+  --color-zinc-100: #d3edfc;
+  --color-zinc-200: #97d2f3;
+  --color-zinc-300: #7dbfe6;
+  --color-zinc-400: #386a8f;
+  --color-zinc-500: #2f5877;
+  --color-zinc-600: #244b69;
+  --color-zinc-700: #1a3c58;
+  --color-zinc-800: #12304b;
+  --color-zinc-900: #0b2743;
+  --color-zinc-950: #061a2e;
+  --color-sky-500: #0f76c2;
+  --color-sky-600: #0a5c99;
+  --color-sky-700: #084b7d;
+  --color-go: #0b2743;
+  --color-go-hover: #1a4a76;
+  --color-on-go: #fff;
+  --color-eye-iris: #0f76c2;
+  --color-eye-lid: #5fb2e2;
+}
+
+/* `.night` marks parts that stay dark in the light theme, such as the video controls. */
+html.dark:not(.tv-mode),
+html:not(.tv-mode) .night,
+html:not(.tv-mode) .dark {
+  --color-zinc-50: #f7fbff;
+  --color-zinc-100: #eef6fd;
+  --color-zinc-200: #d9e9f7;
+  --color-zinc-300: #c3d9ee;
+  --color-zinc-400: #a9c8e4;
+  --color-zinc-500: #8fb4d6;
+  --color-zinc-600: #5c87b0;
+  --color-zinc-700: #2b6194;
+  --color-zinc-800: #1f5080;
+  --color-zinc-900: #0d2c4d;
+  --color-zinc-950: #0b2743;
+  --color-sky-300: #a9dcff;
+  --color-sky-400: #7cc8ff;
+  --color-sky-500: #3aa9f2;
+  --color-go: #ffd54a;
+  --color-go-hover: #ffe07a;
+  --color-on-go: #2d2200;
+  --color-eye-iris: #1d8fe0;
+  --color-eye-lid: #3d7fb8;
+}
+
+.eye-pupil {
+  transition: transform 120ms linear;
+}

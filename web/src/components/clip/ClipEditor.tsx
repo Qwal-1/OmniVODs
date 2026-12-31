@@ -122,7 +122,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
       barsPx={227}
       closeLabel="Close the clip editor"
       onClose={onClose}
-      header={<h2 className="flex-1 text-[15px] font-semibold">Create a clip</h2>}
+      header={<h2 className="flex-1 text-lg font-bold">Create a clip</h2>}
     >
       <ClipStage
         player={
@@ -157,7 +157,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
         onKeyDown={(e) => {
           if (e.key !== 'Escape') e.stopPropagation();
         }}
-        className="shrink-0 px-4 max-lg:px-2 pt-3 pb-3 max-lg:landscape:py-1.5 flex flex-col gap-2 max-lg:landscape:gap-1 border-t border-zinc-200 dark:border-zinc-800"
+        className="shrink-0 px-4 max-lg:px-2 pt-3 pb-3 max-lg:landscape:py-1.5 flex flex-col gap-2 max-lg:landscape:gap-1"
       >
         <ClipTrimBar
           range={range}
@@ -183,7 +183,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
             onChange={(e) => setTitle(e.target.value)}
             aria-label="Clip title"
             placeholder="Title (optional)"
-            className="flex-1 basis-44 max-lg:landscape:basis-24 max-sm:basis-full min-w-0 h-9 px-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#0b0c0e] text-sm max-lg:text-base"
+            className="flex-1 basis-44 max-lg:landscape:basis-24 max-sm:basis-full min-w-0 h-9 px-2.5 rounded-md bg-white dark:bg-zinc-800 text-sm max-lg:text-base"
           />
           <button
             type="button"
@@ -196,7 +196,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
           <button
             type="button"
             onClick={() => void copyText(window.location.origin + path).then(() => setCopiedPath(path))}
-            className="max-sm:flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-md text-[13px] font-semibold cursor-pointer bg-sky-400 hover:bg-sky-300 text-sky-950"
+            className="max-sm:flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-md text-[13px] font-semibold cursor-pointer bg-go hover:bg-go-hover text-on-go"
           >
             {copied ? <Check className="w-4 h-4" /> : <LinkIcon className="w-4 h-4" />}
             {copied ? 'Link copied' : 'Copy clip link'}

@@ -49,3 +49,19 @@ export function parseHMS(text: string): number | null {
   if (!/^\d+(:\d{1,2}){0,2}$/.test(trimmed)) return null;
   return trimmed.split(':').reduce((sec, part) => sec * 60 + Number(part), 0);
 }
+
+/** "2026-12-31" as "Thu 31 Dec 2026". Anything else comes back unchanged. */
+export function formatDay(isoDate: string): string {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(isoDate) ? new Date(`${isoDate}T00:00:00Z`) : null;
+  if (!day || Number.isNaN(day.getTime())) return isoDate;
+  const part = (options: Intl.DateTimeFormatOptions) => day.toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
+  return `${part({ weekday: 'short' })} ${part({ day: 'numeric' })} ${part({ month: 'short' })} ${part({ year: 'numeric' })}`;
+}
+
+/** Rounded to minutes, such as "2 h 28 min". */
+export function formatDuration(totalSeconds: number): string {
+  const minutes = Math.max(1, Math.round(totalSeconds / 60));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours > 0 && `${hours} h`, rest > 0 && `${rest} min`].filter(Boolean).join(' ');
+}

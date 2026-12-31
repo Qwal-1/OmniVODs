@@ -2,9 +2,10 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Bug, Check, ExternalLink, FileSpreadsheet, Share2 } from 'lucide-react';
 import type { VODDetail } from '../../api/client';
-import { formatHMS } from '../../lib/format';
+import { formatDay, formatHMS } from '../../lib/format';
 import { AuthMenu } from '../AuthMenu';
-import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../BrandLogos';
+import { KickLogo, YouTubeLogo } from '../BrandLogos';
+import { Brand } from '../Eye';
 import { ThemeToggle } from '../ThemeToggle';
 
 export function WatchTopBar({
@@ -38,20 +39,16 @@ export function WatchTopBar({
     <header
       data-tv-hide
       data-theater={theaterMode || undefined}
-      className="h-11 max-lg:landscape:h-9 shrink-0 bg-white dark:bg-[#111216] border-b border-zinc-200 dark:border-zinc-800/90 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-3"
+      className="h-12 max-lg:landscape:h-9 shrink-0 bg-zinc-50 dark:bg-bar px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-3"
     >
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-4 min-w-0">
         <Link
           to="/"
           className="inline-flex items-center gap-2 text-xs text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white shrink-0 group"
           title="Back to OmniVODs library"
         >
-          <OmniVodsLogo className="w-6 h-6 shrink-0 transition-transform duration-200 group-hover:scale-105" />
-          <span className="hidden sm:inline font-semibold tracking-tight">
-            Omni<span className="text-sky-600 dark:text-sky-400">VODs</span>
-          </span>
+          <Brand compact />
         </Link>
-        <span className="text-zinc-300 dark:text-zinc-700">/</span>
         {vod.isLive && (
           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600 text-[10px] font-bold tracking-wide text-white shrink-0">
             <span className="relative flex h-1.5 w-1.5">
@@ -61,8 +58,8 @@ export function WatchTopBar({
             LIVE
           </span>
         )}
-        <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{vod.title}</h1>
-        {vod.date && <span className="text-xs text-zinc-500 shrink-0 hidden md:inline">{vod.date}</span>}
+        <h1 className="text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">{vod.title}</h1>
+        {vod.date && <span className="text-sm text-zinc-500 shrink-0 hidden md:inline">{formatDay(vod.date)}</span>}
         {vod.isLive && (
           <div className="hidden lg:flex items-center gap-1.5 shrink-0 text-[11px] ml-1">
             <span className="text-zinc-400 dark:text-zinc-600">·</span>
@@ -107,10 +104,10 @@ export function WatchTopBar({
         <button
           type="button"
           onClick={handleShareAtTimestamp}
-          className={`inline-flex items-center gap-1.5 h-7 px-2 sm:px-2.5 rounded border text-xs cursor-pointer transition-colors ${
+          className={`inline-flex items-center gap-1.5 h-8 px-2 sm:px-2.5 rounded text-sm cursor-pointer transition-colors ${
             copiedAtSec !== null
-              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-              : 'bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200'
+              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+              : 'hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100'
           }`}
           title={`Copy link at current timestamp (${formatHMS(Math.floor(currentTimeSec))})`}
           aria-label="Copy link at current timestamp"
@@ -119,17 +116,17 @@ export function WatchTopBar({
             <>
               <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span className="hidden sm:inline">Copied @</span>
-              <span className="hidden sm:inline font-mono tabular-nums">
+              <span className="hidden sm:inline tabular-nums">
                 {formatHMS(copiedAtSec)}
               </span>
             </>
           ) : (
             <>
-              <Share2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">
-                Share <span className="text-zinc-400 dark:text-zinc-500">@</span>
+                Share <span className="text-zinc-400 dark:text-zinc-400">@</span>
               </span>
-              <span className="hidden sm:inline font-mono tabular-nums text-[11px] text-zinc-500 dark:text-zinc-400">
+              <span className="hidden sm:inline tabular-nums text-zinc-500 dark:text-zinc-400">
                 {formatHMS(Math.floor(currentTimeSec))}
               </span>
             </>
@@ -140,7 +137,7 @@ export function WatchTopBar({
             href={vod.sheetUrl || 'https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK'}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+            className="inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100 text-sm"
             title={vod.sheetUrl ? 'Open this VOD section in the LWOD Google Sheet' : 'Open the LWOD Google Drive archive'}
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -152,7 +149,7 @@ export function WatchTopBar({
             href={`https://www.twitch.tv/videos/${encodeURIComponent(vod.externalId)}?t=${Math.floor(currentTimeSec)}s`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+            className="inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100 text-sm"
             title="Open this VOD on Twitch"
           >
             <ExternalLink className="w-3.5 h-3.5 text-purple-500" />
@@ -163,7 +160,7 @@ export function WatchTopBar({
             href={`https://rumble.com/${encodeURIComponent(vod.externalId)}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+            className="inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100 text-sm"
             title="Open this video on Rumble"
           >
             <ExternalLink className="w-3.5 h-3.5 text-emerald-500" />
@@ -174,7 +171,7 @@ export function WatchTopBar({
             href={`https://kick.com/${encodeURIComponent(vod.linkedKick?.slug || 'destiny')}/videos/${encodeURIComponent(kickUUID)}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+            className="inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100 text-sm"
             title="Open this VOD on Kick.com"
           >
             <ExternalLink className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
@@ -187,7 +184,7 @@ export function WatchTopBar({
               href={`https://youtu.be/${encodeURIComponent(vod.externalId)}?t=${Math.floor(currentTimeSec)}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs"
+              className="inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100 text-sm"
               title="Open this video on YouTube at the current timestamp"
             >
               <ExternalLink className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
@@ -198,7 +195,7 @@ export function WatchTopBar({
         {vod.source === 'youtube' && vod.linkedKick && (
           <button
             onClick={() => switchPlayer(!preferKick)}
-            className="inline-flex items-center gap-1 sm:gap-1.5 h-7 px-2 sm:px-2.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200 text-xs cursor-pointer"
+            className="inline-flex items-center gap-1 sm:gap-1.5 h-8 px-2 sm:px-2.5 rounded hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100 text-sm cursor-pointer"
             title="Toggle between OmniBased YouTube and matched Kick VOD"
           >
             {preferKick ? (
@@ -216,7 +213,7 @@ export function WatchTopBar({
           href={`${(import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '')}/issues/new/choose`}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center justify-center h-7 w-7 rounded border transition-colors bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200"
+          className="inline-flex items-center justify-center h-8 w-8 rounded transition-colors hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100"
           title="Report a bug or send feedback"
           aria-label="Report a bug or send feedback"
         >

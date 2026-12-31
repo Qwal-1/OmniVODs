@@ -37,7 +37,7 @@ export function SeekbarTooltip({
       }}
       className="seek-preview pointer-events-none absolute bottom-7 -translate-x-1/2 z-30 flex flex-col items-center"
     >
-      <div className="seek-card w-[220px] rounded-lg bg-[#111318]/95 border border-zinc-700/90 p-1.5 shadow-2xl text-center backdrop-blur flex flex-col items-center">
+      <div className="seek-card w-[220px] rounded-lg night bg-field/95 border border-zinc-700/90 p-1.5 shadow-2xl text-center backdrop-blur flex flex-col items-center">
         {sprite && (
           <div
             style={spriteStyle(sprite)}

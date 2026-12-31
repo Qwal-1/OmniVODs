@@ -135,7 +135,7 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
   const toolClass =
     'inline-flex items-center justify-center w-8 h-8 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 disabled:opacity-35 disabled:pointer-events-none dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 cursor-pointer';
   const handleClass =
-    'absolute inset-y-0 z-10 w-4 max-lg:w-6 bg-sky-400 rounded cursor-ew-resize touch-none flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:focus-visible:outline-white';
+    'absolute inset-y-0 z-10 w-4 max-lg:w-6 bg-progress rounded cursor-ew-resize touch-none flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:focus-visible:outline-white';
 
   return (
     <div>
@@ -161,7 +161,7 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
               viewBox={`0 0 ${WAVE_WIDTH} 100`}
               preserveAspectRatio="none"
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-3/5 fill-amber-400/60"
+              className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-3/5 fill-white/60"
             >
               <path d={activityPath} />
             </svg>
@@ -188,17 +188,17 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
             }}
             onPointerUp={endMove}
             onPointerCancel={endMove}
-            className={`absolute inset-y-0 border-y-3 border-sky-400 touch-none ${moving ? 'cursor-grabbing' : 'cursor-grab'}`}
+            className={`absolute inset-y-0 border-y-3 border-progress touch-none ${moving ? 'cursor-grabbing' : 'cursor-grab'}`}
             style={{ left: pct(range.start), right: `calc(100% - ${pct(range.end)})` }}
           />
           {range.start >= view.start && range.start <= view.end && (
             <button type="button" role="slider" aria-label="Clip start" {...handle('start')} className={`${handleClass} -translate-x-full`} style={{ left: pct(range.start) }}>
-              <span className="w-0.5 h-5 bg-sky-950" />
+              <span className="w-0.5 h-5 bg-eye-line" />
             </button>
           )}
           {range.end >= view.start && range.end <= view.end && (
             <button type="button" role="slider" aria-label="Clip end" {...handle('end')} className={handleClass} style={{ left: pct(range.end) }}>
-              <span className="w-0.5 h-5 bg-sky-950" />
+              <span className="w-0.5 h-5 bg-eye-line" />
             </button>
           )}
           {currentSec >= view.start && currentSec <= view.end && (

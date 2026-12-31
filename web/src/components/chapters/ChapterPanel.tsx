@@ -138,10 +138,10 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
   if (tvMode) {
     const displayIdx = activeIdx >= 0 ? activeIdx + 1 : 1;
     return (
-      <div className="bg-[#12151b] border-b border-zinc-800/90 px-3.5 py-2.5 text-xs space-y-1.5 shrink-0">
+      <div className="bg-bar border-b border-zinc-800/90 px-3.5 py-2.5 text-xs space-y-1.5 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-mono text-[11px] text-sky-400 font-semibold shrink-0">
+            <span className="tabular-nums text-xs text-sky-400 font-semibold shrink-0">
               {displayIdx}/{chapters.length}
             </span>
             {current.subject && (
@@ -153,12 +153,12 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
                 {current.subject}
               </span>
             )}
-            <span className="font-mono text-[11px] text-zinc-400 shrink-0">
+            <span className="tabular-nums text-xs text-zinc-400 shrink-0">
               {formatHMS(current.startSec)}
             </span>
           </div>
           {remainingSec !== null && (
-            <span className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0">
+            <span className="tabular-nums text-xs text-zinc-400 tabular-nums shrink-0">
               {formatHMS(remainingSec)} left
             </span>
           )}
@@ -177,10 +177,10 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
 
   if (compact) {
     return (
-      <div className="bg-white dark:bg-[#13151a] border-b border-zinc-200 dark:border-zinc-800/90 px-2.5 py-2 max-lg:portrait:py-1 max-lg:landscape:px-2 max-lg:landscape:py-1 text-xs space-y-1 max-lg:portrait:space-y-0.5 max-lg:landscape:space-y-0 shrink-0">
+      <div className="bg-white dark:bg-pane px-3 pt-3 pb-1.5 max-lg:portrait:py-1 max-lg:landscape:px-2 max-lg:landscape:py-1 text-xs space-y-1 max-lg:portrait:space-y-0.5 max-lg:landscape:space-y-0 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0 max-lg:landscape:hidden">
+            <span className="tabular-nums text-xs text-zinc-500 dark:text-zinc-400 shrink-0 max-lg:landscape:hidden">
               {formatHMS(current.startSec)}
             </span>
             {current.subject && (
@@ -197,7 +197,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
             )}
             {remainingSec !== null && (
               <span
-                className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0 max-lg:landscape:hidden"
+                className="tabular-nums text-xs text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0 max-lg:landscape:hidden"
                 title="Time remaining in current chapter"
               >
                 · {formatHMS(remainingSec)} left
@@ -228,7 +228,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
               type="button"
               disabled={!prev}
               onClick={() => prev && onSeek(prev.startSec)}
-              className="inline-flex items-center justify-center px-2.5 py-2 max-lg:portrait:px-2 max-lg:portrait:py-1 sm:px-2 sm:py-1.5 max-lg:landscape:px-2 max-lg:landscape:py-1 rounded-md bg-zinc-100 hover:bg-zinc-200 active:bg-zinc-300 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:active:bg-zinc-600 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center px-2.5 py-2 max-lg:portrait:px-2 max-lg:portrait:py-1 sm:px-2 sm:py-1.5 max-lg:landscape:px-2 max-lg:landscape:py-1 rounded-md hover:bg-zinc-200 active:bg-zinc-300 dark:hover:bg-zinc-800 dark:active:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer transition-colors"
               title={prev ? `Previous: ${prev.topic}` : 'No previous chapter'}
               aria-label="Previous chapter"
             >
@@ -238,7 +238,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
               type="button"
               disabled={!next}
               onClick={() => next && onSeek(next.startSec)}
-              className="inline-flex items-center justify-center px-2.5 py-2 max-lg:portrait:px-2 max-lg:portrait:py-1 sm:px-2 sm:py-1.5 max-lg:landscape:px-2 max-lg:landscape:py-1 rounded-md bg-zinc-100 hover:bg-zinc-200 active:bg-zinc-300 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:active:bg-zinc-600 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center px-2.5 py-2 max-lg:portrait:px-2 max-lg:portrait:py-1 sm:px-2 sm:py-1.5 max-lg:landscape:px-2 max-lg:landscape:py-1 rounded-md hover:bg-zinc-200 active:bg-zinc-300 dark:hover:bg-zinc-800 dark:active:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer transition-colors"
               title={next ? `Next: ${next.topic}` : 'No next chapter'}
               aria-label="Next chapter"
             >
@@ -248,7 +248,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
               <button
                 type="button"
                 onClick={onTogglePosition}
-                className="hidden lg:inline-flex items-center justify-center p-1.5 rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/60 dark:hover:bg-zinc-700 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer transition-colors"
+                className="hidden lg:inline-flex items-center justify-center p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer transition-colors"
                 title="Move chapter bar below video (more chat space)"
               >
                 <PanelBottom className="w-4 h-4" />
@@ -256,7 +256,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
             )}
           </div>
         </div>
-        <p className="text-xs text-zinc-900 dark:text-zinc-100 font-medium leading-snug line-clamp-2 max-lg:landscape:hidden" title={current.topic}>
+        <p className="text-lg text-zinc-900 dark:text-white font-bold leading-snug line-clamp-2 max-lg:portrait:text-sm max-lg:landscape:hidden" title={current.topic}>
           {current.topic}
         </p>
       </div>
@@ -264,10 +264,10 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
   }
 
   return (
-    <div className="bg-white dark:bg-[#13151a] border-t border-zinc-200 dark:border-zinc-800/90 px-2.5 sm:px-3 py-2 max-lg:portrait:py-1 text-xs shrink-0">
+    <div className="bg-zinc-50 dark:bg-bar px-2.5 sm:px-3 py-2 max-lg:portrait:py-1 text-xs shrink-0">
       <div className="flex items-center justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <span className="font-mono text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
+          <span className="tabular-nums text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
             {formatHMS(current.startSec)}
           </span>
           {current.subject && (
@@ -279,7 +279,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
               {current.subject}
             </span>
           )}
-          <span className="hidden sm:inline text-zinc-900 dark:text-zinc-100 truncate font-medium" title={current.topic}>
+          <span className="hidden sm:inline text-base text-zinc-900 dark:text-white truncate font-bold" title={current.topic}>
             {current.topic}
           </span>
           {current.lengthLabel && (
@@ -287,7 +287,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
           )}
           {remainingSec !== null && (
             <span
-              className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0"
+              className="tabular-nums text-xs text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0"
               title="Time remaining in current chapter"
             >
               · {formatHMS(remainingSec)} left
@@ -313,7 +313,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
             type="button"
             disabled={!prev}
             onClick={() => prev && onSeek(prev.startSec)}
-            className="inline-flex items-center justify-center gap-1 px-2.5 py-2 max-lg:portrait:px-2 max-lg:portrait:py-1 sm:px-2.5 sm:py-1.5 rounded-md bg-zinc-100 hover:bg-zinc-200 active:bg-zinc-300 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:active:bg-zinc-600 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer transition-colors"
+            className="inline-flex items-center justify-center gap-1 px-2.5 py-2 max-lg:portrait:px-2 max-lg:portrait:py-1 sm:px-2.5 sm:py-1.5 rounded-md hover:bg-zinc-200 active:bg-zinc-300 dark:hover:bg-zinc-800 dark:active:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer transition-colors"
             title={prev ? `Previous: ${prev.topic}` : 'No previous chapter'}
             aria-label="Previous chapter"
           >
@@ -324,7 +324,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
             type="button"
             disabled={!next}
             onClick={() => next && onSeek(next.startSec)}
-            className="inline-flex items-center justify-center gap-1 px-2.5 py-2 max-lg:portrait:px-2 max-lg:portrait:py-1 sm:px-2.5 sm:py-1.5 rounded-md bg-zinc-100 hover:bg-zinc-200 active:bg-zinc-300 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:active:bg-zinc-600 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer transition-colors"
+            className="inline-flex items-center justify-center gap-1 px-2.5 py-2 max-lg:portrait:px-2 max-lg:portrait:py-1 sm:px-2.5 sm:py-1.5 rounded-md hover:bg-zinc-200 active:bg-zinc-300 dark:hover:bg-zinc-800 dark:active:bg-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed text-zinc-700 dark:text-zinc-200 cursor-pointer transition-colors"
             title={next ? `Next: ${next.topic}` : 'No next chapter'}
             aria-label="Next chapter"
           >
@@ -335,7 +335,7 @@ export const ActiveChapterBar = memo(function ActiveChapterBar({
             <button
               type="button"
               onClick={onTogglePosition}
-              className="hidden lg:inline-flex items-center justify-center p-1.5 rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/60 dark:hover:bg-zinc-700 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer ml-0.5 transition-colors"
+              className="hidden lg:inline-flex items-center justify-center p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer ml-0.5 transition-colors"
               title="Move chapter bar above chat (more video space)"
             >
               <PanelRight className="w-4 h-4" />
@@ -423,8 +423,8 @@ export const ChapterList = memo(function ChapterList({
   }
 
   return (
-    <div className="flex flex-col h-full bg-zinc-50 dark:bg-[#111214]">
-      <div className="p-2.5 max-lg:p-1.5 border-b border-zinc-200 dark:border-zinc-800/90 space-y-2 max-lg:space-y-1.5 max-lg:landscape:space-y-1 shrink-0">
+    <div className="flex flex-col h-full bg-white dark:bg-pane">
+      <div className="p-2.5 max-lg:p-1.5 space-y-2 max-lg:space-y-1.5 max-lg:landscape:space-y-1 shrink-0">
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1 min-w-0">
             <Search className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -433,7 +433,7 @@ export const ChapterList = memo(function ChapterList({
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter chapters..."
-              className="w-full bg-white dark:bg-[#1a1c22] border border-zinc-300 dark:border-zinc-800 rounded px-2.5 pl-8 py-1.5 max-lg:landscape:py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+              className="w-full bg-white dark:bg-field border border-zinc-300 dark:border-zinc-800 rounded px-2.5 pl-8 py-1.5 max-lg:landscape:py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
             />
           </div>
           <PlaybackFollow
@@ -477,7 +477,7 @@ export const ChapterList = memo(function ChapterList({
         )}
       </div>
 
-      <div {...scrollHandlers} className="flex-1 min-h-0 overflow-y-auto overscroll-contain dgg-scroll divide-y divide-zinc-200 dark:divide-zinc-800/50">
+      <div {...scrollHandlers} className="flex-1 min-h-0 overflow-y-auto overscroll-contain dgg-scroll">
         {filtered.map(({ c, idx }) => {
           const isActive = idx === activeIdx;
           const params = new URLSearchParams(location.search);
@@ -496,10 +496,10 @@ export const ChapterList = memo(function ChapterList({
                 onSeek(c.startSec);
               }}
               className={`w-full text-left px-3 py-2.5 max-lg:landscape:px-2 max-lg:landscape:py-1.5 transition-colors flex items-start gap-2.5 max-lg:landscape:gap-2 cursor-pointer no-underline ${
-                isActive ? 'bg-sky-500/15 border-l-2 border-l-sky-500 dark:border-l-sky-400' : 'hover:bg-zinc-100 dark:hover:bg-zinc-800/50'
+                isActive ? 'bg-sky-500/15 ' : 'hover:bg-zinc-100 dark:hover:bg-zinc-800/50'
               }`}
             >
-              <span className="font-mono text-[11px] text-sky-600 dark:text-sky-400 shrink-0 mt-0.5">
+              <span className="tabular-nums text-xs text-sky-600 dark:text-sky-400 shrink-0 mt-0.5">
                 {formatHMS(c.startSec)}
               </span>
               <div className="min-w-0 flex-1">
@@ -517,7 +517,7 @@ export const ChapterList = memo(function ChapterList({
                     <span className="text-[10px] text-zinc-500">{c.lengthLabel}</span>
                   )}
                 </div>
-                <p className={`text-xs leading-snug ${isActive ? 'text-zinc-950 dark:text-white font-medium' : 'text-zinc-700 dark:text-zinc-300'}`}>
+                <p className={`text-sm leading-snug ${isActive ? 'text-zinc-950 dark:text-white font-medium' : 'text-zinc-700 dark:text-zinc-300'}`}>
                   {c.topic}
                 </p>
               </div>
@@ -527,7 +527,7 @@ export const ChapterList = memo(function ChapterList({
 
         {incompleteLwod && !filter.trim() && selectedSubject === 'ALL' && (
           <div className="px-3 py-2.5 max-lg:landscape:px-2 max-lg:landscape:py-1.5 flex items-start gap-2.5 max-lg:landscape:gap-2 bg-zinc-100/60 dark:bg-zinc-900/40 text-zinc-500 dark:text-zinc-400">
-            <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500 shrink-0 mt-0.5">
+            <span className="tabular-nums text-xs text-zinc-400 dark:text-zinc-500 shrink-0 mt-0.5">
               {formatHMS(incompleteLwod.coveredUntilSec)}
             </span>
             <div className="min-w-0 flex-1">

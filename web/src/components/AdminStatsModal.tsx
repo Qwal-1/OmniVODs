@@ -121,7 +121,7 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
+        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-xl bg-white dark:bg-raised border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -448,7 +448,7 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
                         onClick={() => setTopTab('alltime')}
                         className={`px-2 py-0.5 cursor-pointer ${
                           topTab === 'alltime'
-                            ? 'bg-sky-600 text-white font-semibold'
+                            ? 'bg-go text-on-go font-semibold'
                             : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
                         }`}
                       >
@@ -459,7 +459,7 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
                         onClick={() => setTopTab('7d')}
                         className={`px-2 py-0.5 cursor-pointer ${
                           topTab === '7d'
-                            ? 'bg-sky-600 text-white font-semibold'
+                            ? 'bg-go text-on-go font-semibold'
                             : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
                         }`}
                       >
@@ -807,7 +807,7 @@ function UsageGraph({
               onClick={() => onMetricChange(m.key)}
               className={`px-2 py-0.5 cursor-pointer transition-colors ${
                 metric === m.key
-                  ? 'bg-sky-600 text-white font-semibold'
+                  ? 'bg-go text-on-go font-semibold'
                   : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >

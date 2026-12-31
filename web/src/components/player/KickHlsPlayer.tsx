@@ -1028,15 +1028,15 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               </div>
 
               <div className="flex flex-col items-center gap-2 min-w-0">
-                <div className="w-12 h-12 rounded-full bg-[#73D958]/15 border border-[#73D958]/50 text-[#73D958] flex items-center justify-center shadow-lg">
+                <div className="w-12 h-12 rounded-full bg-kick-fill/15 border border-kick-fill/50 text-kick-fill flex items-center justify-center shadow-lg">
                   <Headphones className="w-6 h-6" />
                 </div>
                 <div className="space-y-0.5">
                   <p className="text-sm font-semibold text-white">Audio-only mode</p>
-                  <p className="text-[11px] text-zinc-400 lg:hidden">
+                  <p className="text-[11px] night text-zinc-400 lg:hidden">
                     Continues playing when locked or switching apps
                   </p>
-                  <p className="hidden lg:block text-[11px] text-zinc-400">
+                  <p className="hidden lg:block text-[11px] night text-zinc-400">
                     Listening to audio only
                   </p>
                 </div>
@@ -1098,7 +1098,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                   togglePlay();
                 }}
                 aria-label="Play video"
-                className="hidden lg:flex pointer-events-auto w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 border border-[#73D958]/60 text-[#73D958] items-center justify-center shadow-2xl backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer"
+                className="hidden lg:flex pointer-events-auto w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 border border-kick-fill/60 text-kick-fill items-center justify-center shadow-2xl backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer"
               >
                 <Play className="w-6 h-6 ml-0.5 fill-current" />
               </button>
@@ -1107,7 +1107,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         )}
 
         {!hasFirstFrame && !hlsError && !audioOnly && (
-          <div className="pointer-events-none absolute inset-0 z-15 flex flex-col items-center justify-center bg-[#0b0c0e] overflow-hidden">
+          <div className="pointer-events-none absolute inset-0 z-15 flex flex-col items-center justify-center bg-page overflow-hidden">
             {posterUrl && (
               <img
                 src={posterUrl}
@@ -1118,9 +1118,9 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/70" />
             <div className="relative z-10 flex flex-col items-center gap-4">
               <div className="relative w-16 h-16 flex items-center justify-center">
-                <div className="absolute inset-0 rounded-full border-2 border-zinc-700/80 border-t-[#73D958] animate-spin" />
+                <div className="absolute inset-0 rounded-full border-2 border-zinc-700/80 border-t-kick-fill animate-spin" />
                 <div className="w-11 h-11 rounded-full bg-black/70 border border-white/10 flex items-center justify-center shadow-xl">
-                  <span className="font-black text-lg text-[#73D958] tracking-tighter">K</span>
+                  <span className="font-black text-lg text-kick-fill tracking-tighter">K</span>
                 </div>
               </div>
               <span className="text-sm font-medium text-zinc-200 tracking-wide">
@@ -1201,7 +1201,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               onClick={toggleAudioOnly}
               className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors relative ${
                 audioOnly
-                  ? 'bg-[#73D958]/20 text-[#73D958]'
+                  ? 'bg-kick-fill/20 text-kick-fill'
                   : 'bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white'
               }`}
               title={
@@ -1223,19 +1223,19 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                   className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors relative ${
                     openMenu === 'subtitles' || selectedSubtitle >= 0
                       ? 'bg-white/20 text-white'
-                      : 'bg-white/10 hover:bg-white/20 text-zinc-400 hover:text-zinc-200'
+                      : 'bg-white/10 hover:bg-white/20 night text-zinc-400 hover:text-zinc-200'
                   }`}
                   title={selectedSubtitle >= 0 ? 'Subtitles on (C to toggle)' : 'Subtitles off (C to toggle)'}
                 >
                   <Subtitles className="w-4 h-4" />
                   {selectedSubtitle >= 0 && (
-                    <span className="absolute bottom-0.5 inset-x-1.5 h-[2px] rounded-full bg-[#73D958]" />
+                    <span className="absolute bottom-0.5 inset-x-1.5 h-[2px] rounded-full bg-kick-fill" />
                   )}
                 </button>
 
                 {openMenu === 'subtitles' && (
-                  <div className="absolute right-0 bottom-9 z-40 w-36 rounded-lg bg-[#14161b]/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
-                    <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-500 font-semibold border-b border-zinc-800">
+                  <div className="absolute right-0 bottom-9 z-40 w-36 rounded-lg night bg-raised/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
+                    <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider night text-zinc-500 font-semibold border-b border-zinc-800">
                       Subtitles
                     </div>
                     <button
@@ -1243,7 +1243,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                       className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                     >
                       <span>Off</span>
-                      {selectedSubtitle === -1 && <Check className="w-3.5 h-3.5 text-[#73D958]" />}
+                      {selectedSubtitle === -1 && <Check className="w-3.5 h-3.5 text-kick-fill" />}
                     </button>
                     {subtitleTracks.map((tr) => (
                       <button
@@ -1252,7 +1252,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                         className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                       >
                         <span>{tr.label}</span>
-                        {selectedSubtitle === tr.index && <Check className="w-3.5 h-3.5 text-[#73D958]" />}
+                        {selectedSubtitle === tr.index && <Check className="w-3.5 h-3.5 text-kick-fill" />}
                       </button>
                     ))}
                   </div>
@@ -1286,8 +1286,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 </button>
 
                 {openMenu === 'quality' && (
-                  <div className="absolute right-0 bottom-9 z-40 w-36 rounded-lg bg-[#14161b]/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
-                    <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-500 font-semibold border-b border-zinc-800">
+                  <div className="absolute right-0 bottom-9 z-40 w-36 rounded-lg night bg-raised/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
+                    <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider night text-zinc-500 font-semibold border-b border-zinc-800">
                       Quality
                     </div>
                     <button
@@ -1295,7 +1295,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                       className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                     >
                       <span>Auto</span>
-                      {selectedLevel === -1 && <Check className="w-3.5 h-3.5 text-[#73D958]" />}
+                      {selectedLevel === -1 && <Check className="w-3.5 h-3.5 text-kick-fill" />}
                     </button>
                     {levels.map((lvl) => (
                       <button
@@ -1304,7 +1304,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                         className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
                       >
                         <span>{lvl.label}</span>
-                        {selectedLevel === lvl.index && <Check className="w-3.5 h-3.5 text-[#73D958]" />}
+                        {selectedLevel === lvl.index && <Check className="w-3.5 h-3.5 text-kick-fill" />}
                       </button>
                     ))}
                   </div>
@@ -1318,7 +1318,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 type="button"
                 onClick={togglePip}
                 className={`p-1 rounded cursor-pointer transition-colors ${
-                  inPip ? 'text-[#73D958]' : 'hover:text-white'
+                  inPip ? 'text-kick-fill' : 'hover:text-white'
                 }`}
                 title={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
                 aria-label={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}

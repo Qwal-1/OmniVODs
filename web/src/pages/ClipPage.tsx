@@ -15,7 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
 import { MIN_CLIP_SEC, parseClip, SEEK_SETTLE_MS, type Clip } from '../lib/clip';
 import { buildVodPath } from '../lib/customVodUrl';
-import { formatHMS } from '../lib/format';
+import { formatDay, formatHMS } from '../lib/format';
 import { findChatTimeGaps, kickPartOffsetSec, resolvePlaybackSource } from '../lib/playbackSource';
 
 const noop = () => undefined;
@@ -48,7 +48,7 @@ export function ClipPage() {
   if (clip && !current) return <WatchSkeleton theaterMode={false} chatSide={preferences.chatSide === 'left' ? 'left' : 'right'} />;
   if (!clip || !current?.vod) {
     return (
-      <div className="h-dvh bg-zinc-50 dark:bg-[#0b0c0e] text-zinc-700 dark:text-zinc-300 flex flex-col items-center justify-center gap-3 px-4 text-center">
+      <div className="h-dvh bg-zinc-50 dark:bg-page text-zinc-700 dark:text-zinc-300 flex flex-col items-center justify-center gap-3 px-4 text-center">
         <p className="text-red-600 dark:text-red-400">{clip ? current?.error : 'This clip link is incomplete or damaged'}</p>
         <Link to="/" className="text-sky-600 dark:text-sky-400 hover:underline text-sm">
           Back to library
@@ -228,7 +228,7 @@ function ClipViewer({ vod, clip }: { vod: VODDetail; clip: Clip }) {
     'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md text-[13px] font-semibold cursor-pointer';
 
   return (
-    <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] overflow-hidden">
+    <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden">
       <WatchPageBehind vod={vod} atSec={start} useKickPlayer={useKickPlayer} />
 
       <ClipDialog
@@ -238,13 +238,13 @@ function ClipViewer({ vod, clip }: { vod: VODDetail; clip: Clip }) {
         header={
           <>
             <div className="flex-1 min-w-0">
-              <h1 className="text-[15px] font-semibold truncate">{title}</h1>
+              <h1 className="text-lg leading-tight font-bold truncate">{title}</h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
                 {clip.title && <>From “{vod.title}”, </>}
-                {vod.date} at {formatHMS(start)}
+                {formatDay(vod.date)} at {formatHMS(start)}
               </p>
             </div>
-            <Link to={vodPath} className={`${buttonClass} shrink-0 bg-sky-400 hover:bg-sky-300 text-sky-950`}>
+            <Link to={vodPath} className={`${buttonClass} shrink-0 bg-go hover:bg-go-hover text-on-go`}>
               <ExternalLink className="w-4 h-4" />
               <span className="max-sm:hidden">Watch full VOD</span>
               <span className="sm:hidden">Full VOD</span>
@@ -278,7 +278,7 @@ function ClipViewer({ vod, clip }: { vod: VODDetail; clip: Clip }) {
                     <RotateCcw className="w-4 h-4" />
                     Replay clip
                   </button>
-                  <button type="button" onClick={openVod} className={`${buttonClass} bg-sky-400 hover:bg-sky-300 text-sky-950`}>
+                  <button type="button" onClick={openVod} className={`${buttonClass} bg-go hover:bg-go-hover text-on-go`}>
                     Keep watching from here
                   </button>
                 </div>

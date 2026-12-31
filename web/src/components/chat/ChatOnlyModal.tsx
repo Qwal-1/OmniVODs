@@ -58,7 +58,7 @@ export function ChatOnlyModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
+        className="w-full max-w-lg rounded-xl bg-white dark:bg-raised border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
@@ -107,7 +107,7 @@ export function ChatOnlyModal({
             </button>
             <button
               type="submit"
-              className="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg bg-go hover:bg-go-hover text-on-go font-medium cursor-pointer"
             >
               {submitLabel}
             </button>

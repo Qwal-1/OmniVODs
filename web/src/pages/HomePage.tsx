@@ -10,6 +10,7 @@ import { FilterPanel } from '../components/library/FilterPanel';
 import type { LibraryFilters, SortOption } from '../components/library/libraryFilters';
 import { LibraryFooter } from '../components/library/LibraryFooter';
 import { LibraryHeader } from '../components/library/LibraryHeader';
+import { LibraryTools } from '../components/library/LibraryTools';
 import { LibraryPagination } from '../components/library/LibraryPagination';
 import { TvAppModal } from '../components/library/TvAppModal';
 import { VODCard } from '../components/library/VODCard';
@@ -555,7 +556,7 @@ export function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb]">
+    <div className="min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink">
       <LibraryHeader
         query={query}
         setQuery={setQuery}
@@ -578,7 +579,7 @@ export function HomePage() {
         backfill={backfill}
       />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-6">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 pt-1 pb-8">
         {showFilters && (
           <FilterPanel
             filters={filters}
@@ -610,30 +611,34 @@ export function HomePage() {
             </div>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 text-xs">
-          <div className="flex flex-wrap items-center gap-3 text-zinc-500">
+        <LibraryTools
+          setShowCustomModal={setShowCustomModal}
+          setShowChatOnlyModal={setShowChatOnlyModal}
+          openTvAppModal={openTvAppModal}
+          issuesUrl={issuesUrl}
+        >
+          <div className="flex flex-wrap items-center gap-3 text-zinc-500 dark:text-zinc-400 min-[920px]:ml-auto">
             {total > 0 ? (
               <span>
                 Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total.toLocaleString()} VODs
-                {totalPages > 1 ? ` · Page ${page} of ${totalPages}` : ''}
               </span>
             ) : (
               !loading && !searchFailed && <span>0 results</span>
             )}
             {syncToast && <span className="text-emerald-600 dark:text-emerald-400 font-medium">{syncToast}</span>}
           </div>
-          <LibraryPagination className="flex flex-wrap items-center gap-1.5 text-xs" page={page} totalPages={totalPages} goToPage={goToPage} />
-        </div>
+          <LibraryPagination className="flex flex-wrap items-center gap-0.5" page={page} totalPages={totalPages} goToPage={goToPage} />
+        </LibraryTools>
 
         {(loading && items.length === 0) || showBusy ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-busy="true" aria-label="Loading VODs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-9" aria-busy="true" aria-label="Loading VODs">
             {Array.from({ length: items.length > 0 ? Math.min(PAGE_SIZE, items.length) : 9 }).map((_, i) => (
               <div
                 key={i}
-                className="rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800/80 shadow-sm dark:shadow-none overflow-hidden flex flex-col"
+                className="flex flex-col"
               >
-                <div className="aspect-video w-full skeleton-shimmer" />
-                <div className="p-3.5 flex-1 flex flex-col gap-2">
+                <div className="aspect-video w-full rounded-xl skeleton-shimmer" />
+                <div className="pt-3 flex-1 flex flex-col gap-2">
                   <div className="h-4 w-5/6 rounded skeleton-shimmer" />
                   <div className="h-4 w-3/5 rounded skeleton-shimmer" />
                   <div className="flex items-center gap-3 mt-auto pt-2">
@@ -647,7 +652,7 @@ export function HomePage() {
         ) : searchFailed ? (
           <div className="text-center py-20" role="alert">
             <p className="mb-2">Couldn’t load the VOD library.</p>
-            <button className="text-sky-600 underline" onClick={() => void loadVODs()}>Retry search</button>
+            <button className="text-sky-600 dark:text-sky-400 underline" onClick={() => void loadVODs()}>Retry search</button>
           </div>
         ) : items.length === 0 ? (
           <div className="text-center py-20 text-zinc-500">
@@ -655,7 +660,7 @@ export function HomePage() {
             <p className="text-xs">Try clearing filters or searching for another topic.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-9">
             {items.map((vod, idx) => (
               <VODCard
                 key={vod.id}
@@ -671,7 +676,7 @@ export function HomePage() {
           </div>
         )}
 
-        <LibraryPagination className="mt-6 flex flex-wrap items-center justify-center gap-1.5 text-xs" page={page} totalPages={totalPages} goToPage={goToPage} />
+        <LibraryPagination className="mt-10 flex flex-wrap items-center justify-center gap-0.5 text-sm" page={page} totalPages={totalPages} goToPage={goToPage} />
       </main>
 
       <LibraryFooter

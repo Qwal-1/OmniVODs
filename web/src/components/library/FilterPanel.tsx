@@ -36,7 +36,7 @@ export function FilterPanel({
   } = filters;
 
   return (
-    <div className="mb-4 rounded-xl bg-white dark:bg-[#14161b] border border-zinc-200 dark:border-zinc-800/90 p-4 space-y-3 text-xs shadow-sm dark:shadow-none">
+    <div className="mb-4 rounded-xl bg-white dark:bg-raised border border-zinc-200 dark:border-zinc-800/90 p-4 space-y-3 text-xs shadow-sm dark:shadow-none">
       {/* Text Match Inputs (Any / Exclude / Search In) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <div className="space-y-1">
@@ -51,7 +51,7 @@ export function FilterPanel({
               setPage(1);
             }}
             placeholder="e.g. hasan, vaush, ben shapiro"
-            className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded-md px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-md px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
           />
         </div>
 
@@ -67,7 +67,7 @@ export function FilterPanel({
               setPage(1);
             }}
             placeholder="e.g. gaming, factorio, league"
-            className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded-md px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-md px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
           />
         </div>
 
@@ -75,7 +75,7 @@ export function FilterPanel({
           <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
             Search in
           </label>
-          <div className="grid grid-cols-3 rounded-md border border-zinc-300 dark:border-zinc-700 overflow-hidden bg-zinc-50 dark:bg-[#0b0c0e]">
+          <div className="grid grid-cols-3 rounded-md border border-zinc-300 dark:border-zinc-700 overflow-hidden bg-zinc-50 dark:bg-field">
             {(
               [
                 { key: 'all', label: 'All' },
@@ -92,7 +92,7 @@ export function FilterPanel({
                 }}
                 className={`py-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
                   searchScope === opt.key
-                    ? 'bg-sky-600 text-white'
+                    ? 'bg-go text-on-go'
                     : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
                 }`}
               >
@@ -128,7 +128,7 @@ export function FilterPanel({
                   }}
                   className={`px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
                     active
-                      ? 'bg-sky-600 border-sky-600 text-white'
+                      ? 'bg-go border-go text-on-go'
                       : 'bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-zinc-200 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-300'
                   }`}
                 >
@@ -146,7 +146,7 @@ export function FilterPanel({
                 setPage(1);
               }}
               aria-label="From date"
-              className="bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200"
+              className="bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200"
             />
             <span className="text-zinc-400">–</span>
             <input
@@ -157,7 +157,7 @@ export function FilterPanel({
                 setPage(1);
               }}
               aria-label="To date"
-              className="bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200"
+              className="bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200"
             />
           </div>
         </div>
@@ -168,7 +168,7 @@ export function FilterPanel({
             <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Watch
             </span>
-            <div className="inline-flex rounded-md border border-zinc-300 dark:border-zinc-700 overflow-hidden bg-zinc-50 dark:bg-[#0b0c0e]">
+            <div className="inline-flex rounded-md border border-zinc-300 dark:border-zinc-700 overflow-hidden bg-zinc-50 dark:bg-field">
               {(
                 [
                   { key: 'all', label: 'All' },
@@ -186,7 +186,7 @@ export function FilterPanel({
                   }}
                   className={`px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
                     watchStatus === opt.key
-                      ? 'bg-sky-600 text-white'
+                      ? 'bg-go text-on-go'
                       : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
                   }`}
                 >
@@ -230,7 +230,7 @@ export function FilterPanel({
                 setSortBy(e.target.value as SortOption);
                 setPage(1);
               }}
-              className="bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 cursor-pointer"
+              className="bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
@@ -254,7 +254,7 @@ export function FilterPanel({
               onClick={() => toggleCategory(chip.key)}
               className={`px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
                 active
-                  ? 'bg-sky-600 border-sky-600 text-white'
+                  ? 'bg-go border-go text-on-go'
                   : 'bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-zinc-200 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-300'
               }`}
             >

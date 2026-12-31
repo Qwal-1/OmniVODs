@@ -9,12 +9,12 @@ export function WatchSkeleton({
   const msgWidths = ['w-44', 'w-32', 'w-52', 'w-28', 'w-48', 'w-36', 'w-40', 'w-56', 'w-24', 'w-44'];
   return (
     <div
-      className="h-dvh bg-zinc-50 dark:bg-[#0b0c0e] flex flex-col overflow-hidden"
+      className="h-dvh bg-zinc-50 dark:bg-page flex flex-col overflow-hidden"
       aria-busy="true"
       aria-label="Loading VOD"
     >
       {/* Top bar skeleton */}
-      <div className={`${theaterMode ? 'hidden' : 'flex'} h-11 shrink-0 border-b border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111318] px-3 items-center justify-between gap-3`}>
+      <div className={`${theaterMode ? 'hidden' : 'flex'} h-12 shrink-0 px-3 items-center justify-between gap-3`}>
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="h-6 w-16 rounded-md skeleton-shimmer shrink-0" />
           <div className="h-4 w-56 max-w-full rounded skeleton-shimmer" />
@@ -29,14 +29,14 @@ export function WatchSkeleton({
       <div className={`flex-1 min-h-0 flex flex-col ${chatSide === 'left' ? 'lg:flex-row-reverse' : 'lg:flex-row'}`}>
         <div className="flex-1 min-w-0 flex flex-col bg-black/95">
           <div className="flex-1 w-full skeleton-shimmer opacity-80" />
-          <div className={`${theaterMode ? 'hidden' : 'flex'} h-10 shrink-0 bg-white dark:bg-[#111318] border-t border-zinc-200 dark:border-zinc-800/80 px-3 items-center gap-3`}>
+          <div className={`${theaterMode ? 'hidden' : 'flex'} h-10 shrink-0 bg-white dark:bg-pane border-t border-zinc-200 dark:border-zinc-800/80 px-3 items-center gap-3`}>
             <div className="h-4 w-16 rounded skeleton-shimmer" />
             <div className="h-4 w-64 max-w-[60%] rounded skeleton-shimmer" />
           </div>
         </div>
 
         <div
-          className={`${theaterMode ? 'hidden' : 'flex'} w-full h-[38dvh] lg:h-auto lg:w-[340px] shrink-0 bg-white dark:bg-[#111318] border-t lg:border-t-0 ${
+          className={`${theaterMode ? 'hidden' : 'flex'} w-full h-[38dvh] lg:h-auto lg:w-[340px] shrink-0 bg-white dark:bg-pane border-t lg:border-t-0 ${
             chatSide === 'left' ? 'lg:border-r' : 'lg:border-l'
           } border-zinc-200 dark:border-zinc-800/80 flex-col overflow-hidden`}
         >

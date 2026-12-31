@@ -31,7 +31,7 @@ export function ClipDialog({ label, header, closeLabel, barsPx = 58, onClose, ch
         onClose();
       }}
       style={{ '--clip-chat': `min(${preferences.chatWidth || 340}px, 35vw)`, '--clip-bars': `${barsPx}px` } as CSSProperties}
-      className="clip-dialog m-auto max-w-none max-h-none rounded-xl max-lg:rounded-none border max-lg:border-0 border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#15171c] text-zinc-900 dark:text-zinc-100 overflow-hidden outline-none backdrop:bg-black/35 backdrop:backdrop-blur-[3px]"
+      className="clip-dialog m-auto max-w-none max-h-none rounded-xl max-lg:rounded-none bg-zinc-50 dark:bg-page text-zinc-900 dark:text-zinc-100 overflow-hidden outline-none backdrop:bg-black/35 backdrop:backdrop-blur-[3px]"
     >
       <div className="h-full flex flex-col">
         <div className="shrink-0 flex items-center gap-2 px-4 py-2 max-lg:landscape:py-1">
@@ -60,7 +60,7 @@ export function ClipStage({ player, chat }: { player: ReactNode; chat: ReactNode
       <div className="relative flex-1 min-w-0 max-lg:portrait:flex-none bg-black">{player}</div>
       <aside
         aria-label="Chat replay"
-        className={`w-(--clip-chat) max-lg:landscape:w-[230px] max-lg:portrait:w-full max-lg:portrait:flex-1 min-h-0 shrink-0 max-lg:portrait:shrink ${left ? 'border-r' : 'border-l'} max-lg:portrait:border-x-0 border-zinc-200 dark:border-zinc-800/90 bg-zinc-50 dark:bg-[#0e0f12]`}
+        className={`w-(--clip-chat) max-lg:landscape:w-[230px] max-lg:portrait:w-full max-lg:portrait:flex-1 min-h-0 shrink-0 max-lg:portrait:shrink ${left ? 'border-r' : 'border-l'} max-lg:portrait:border-x-0 border-zinc-200 dark:border-page bg-white dark:bg-pane`}
       >
         {chat}
       </aside>

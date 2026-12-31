@@ -78,7 +78,7 @@ export function TimeField({ label, sec, showHours, onChange }: {
                 setDrafts({});
               }
             }}
-            className="time-part w-10 h-7 pl-1 pointer-coarse:w-8 pointer-coarse:h-8 pointer-coarse:pl-0 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#0b0c0e] text-center text-sm max-lg:text-base font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
+            className="time-part w-10 h-7 pl-1 pointer-coarse:w-8 pointer-coarse:h-8 pointer-coarse:pl-0 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-field text-center text-sm max-lg:text-base font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
           />
         </Fragment>
       ))}

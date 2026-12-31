@@ -16,7 +16,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { AuthMenu } from '../components/AuthMenu';
-import { OmniVodsLogo } from '../components/BrandLogos';
+import { Brand } from '../components/Eye';
 import { ChatOnlyModal, formatLocalShortTz, formatLocalTimeZoneLabel } from '../components/chat/ChatOnlyModal';
 import { ChatReplay } from '../components/chat/ChatReplay';
 import { loadDggAssets } from '../components/chat/dggAssets';
@@ -328,20 +328,16 @@ export function ChatOnlyPage() {
   const handleNoopSync = useCallback(async () => {}, []);
 
   return (
-    <div className="h-dvh flex flex-col bg-zinc-100 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] overflow-hidden">
+    <div className="h-dvh flex flex-col bg-zinc-100 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden">
       {/* Top Header */}
-      <header className="h-11 shrink-0 bg-white dark:bg-[#111216] border-b border-zinc-200 dark:border-zinc-800/90 px-3 flex items-center justify-between gap-2 z-30">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="h-12 shrink-0 bg-zinc-50 dark:bg-bar px-3 flex items-center justify-between gap-2 z-30">
+        <div className="flex items-center gap-4 min-w-0">
           <Link to="/" className="flex items-center gap-2 shrink-0 group">
-            <OmniVodsLogo className="w-6 h-6 shrink-0 transition-transform duration-200 group-hover:scale-105" />
-            <span className="font-bold text-sm tracking-tight text-zinc-900 dark:text-white hidden sm:inline">
-              Omni<span className="text-sky-600 dark:text-sky-400">VODs</span>
-            </span>
+            <Brand compact />
           </Link>
-          <span className="text-zinc-300 dark:text-zinc-700 select-none">/</span>
           <div className="flex items-center gap-1.5 min-w-0">
             <MessageSquare className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-            <span className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+            <span className="text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">
               Chat Replay
             </span>
           </div>
@@ -352,10 +348,10 @@ export function ChatOnlyPage() {
             <button
               type="button"
               onClick={handleShare}
-              className={`inline-flex items-center gap-1.5 h-7 px-2 sm:px-2.5 rounded border text-xs cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1.5 h-8 px-2 sm:px-2.5 rounded text-sm cursor-pointer transition-colors ${
                 copied
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 dark:border-transparent dark:text-zinc-200'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100'
               }`}
               title="Copy link to current chat timestamp"
               aria-label="Copy link to current chat timestamp"
@@ -378,7 +374,7 @@ export function ChatOnlyPage() {
             href={`${(import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '')}/issues/new/choose`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center justify-center h-7 w-7 rounded border transition-colors bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200"
+            className="inline-flex items-center justify-center h-8 w-8 rounded transition-colors hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100"
             title="Report a bug or send feedback"
             aria-label="Report a bug or send feedback"
           >
@@ -405,7 +401,7 @@ export function ChatOnlyPage() {
             title="Drag to resize chat · Double-click to reset"
             onPointerDown={handleResizeStart('left')}
             onDoubleClick={handleResizeReset}
-            className={`hidden md:flex w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-100 dark:bg-[#0b0c0e] ${
+            className={`hidden md:flex w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-100 dark:bg-page ${
               isResizing ? 'bg-sky-500/15' : ''
             }`}
           >
@@ -431,23 +427,23 @@ export function ChatOnlyPage() {
               : chatWidth !== null
                 ? 'md:w-[var(--chat-width)] shrink-0'
                 : 'md:w-[768px] shrink-0'
-          } bg-zinc-50 dark:bg-[#0e0f12] shadow-sm dark:shadow-none`}
+          } bg-zinc-50 dark:bg-pane shadow-sm dark:shadow-none`}
         >
         {/* Playback Controls Bar */}
         {currentPlayheadMs !== null && (
-          <div className="shrink-0 bg-white dark:bg-[#14161b] border-b border-zinc-200 dark:border-zinc-800/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="shrink-0 bg-white dark:bg-raised border-b border-zinc-200 dark:border-zinc-800/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setIsPlaying((p) => !p)}
-                className="inline-flex items-center justify-center w-8 h-7 rounded-md bg-sky-600 hover:bg-sky-500 text-white cursor-pointer transition-colors"
+                className="inline-flex items-center justify-center w-8 h-7 rounded-md bg-go hover:bg-go-hover text-on-go cursor-pointer transition-colors"
                 title={isPlaying ? 'Pause chat replay (Space)' : 'Play chat replay (Space)'}
                 aria-label={isPlaying ? 'Pause chat replay' : 'Play chat replay'}
               >
                 {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               </button>
 
-              <div className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700/80 overflow-hidden bg-zinc-50 dark:bg-[#0e1015]">
+              <div className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700/80 overflow-hidden bg-zinc-50 dark:bg-field">
                 <button
                   type="button"
                   onClick={() => skipBySeconds(-300)}
@@ -505,7 +501,7 @@ export function ChatOnlyPage() {
                 onChange={(e) => handleSpeedChange(Number(e.target.value))}
                 aria-label="Replay speed"
                 title="Replay speed"
-                className="h-7 px-1.5 rounded-md bg-zinc-50 dark:bg-[#0e1015] border border-zinc-200 dark:border-zinc-700/80 font-mono text-[11px] text-zinc-800 dark:text-zinc-200 cursor-pointer focus:outline-none focus:border-sky-500"
+                className="h-7 px-1.5 rounded-md bg-zinc-50 dark:bg-field border border-zinc-200 dark:border-zinc-700/80 font-mono text-[11px] text-zinc-800 dark:text-zinc-200 cursor-pointer focus:outline-none focus:border-sky-500"
               >
                 {SPEED_OPTIONS.map((rate) => (
                   <option key={rate} value={rate}>
@@ -516,7 +512,7 @@ export function ChatOnlyPage() {
 
               {/* Alignment controls (Left / Center / Right) */}
               <div
-                className="hidden md:inline-flex items-center h-7 rounded-md border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-[#0e1015] p-0.5"
+                className="hidden md:inline-flex items-center h-7 rounded-md border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-field p-0.5"
                 role="group"
                 aria-label="Chat alignment"
               >
@@ -578,7 +574,7 @@ export function ChatOnlyPage() {
             <button
               type="button"
               onClick={() => setShowTimeModal(true)}
-              className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1 rounded-md border border-zinc-200 hover:border-sky-500/60 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-700/80 dark:hover:border-sky-500/60 dark:bg-[#0e1015] dark:hover:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 font-mono text-[11px] cursor-pointer transition-colors shadow-2xs"
+              className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1 rounded-md border border-zinc-200 hover:border-sky-500/60 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-700/80 dark:hover:border-sky-500/60 dark:bg-field dark:hover:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 font-mono text-[11px] cursor-pointer transition-colors shadow-2xs"
               title={`Local (${localTzFull}) / UTC — Click to jump to another date & time`}
             >
               <span className="inline-flex items-center gap-1.5">
@@ -619,7 +615,7 @@ export function ChatOnlyPage() {
               <button
                 type="button"
                 onClick={() => setShowTimeModal(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-go hover:bg-go-hover text-on-go text-xs font-medium cursor-pointer"
               >
                 <CalendarClock className="w-4 h-4" />
                 Choose Date &amp; Time
@@ -638,7 +634,7 @@ export function ChatOnlyPage() {
             title="Drag to resize chat · Double-click to reset"
             onPointerDown={handleResizeStart('right')}
             onDoubleClick={handleResizeReset}
-            className={`hidden md:flex w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-100 dark:bg-[#0b0c0e] ${
+            className={`hidden md:flex w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-100 dark:bg-page ${
               isResizing ? 'bg-sky-500/15' : ''
             }`}
           >

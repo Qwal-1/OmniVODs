@@ -5,7 +5,8 @@ import type { VODListItem } from '../../api/client';
 import { buildVodPath } from '../../lib/customVodUrl';
 import { formatHMS } from '../../lib/format';
 import { progressPercent, runtimeSec } from '../../lib/libraryProgress';
-import { KickLogo, YouTubeLogo } from '../BrandLogos';
+
+const labelClass = 'inline-flex items-center gap-1 px-2 py-0.5 rounded bg-black/70 text-[13px] font-semibold text-white';
 
 export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: number; watched: boolean }) {
   const [hovered, setHovered] = useState<'youtube' | 'kick' | null>(null);
@@ -45,11 +46,11 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
   const progressBar =
     !watched && vod.watchedSec > 0 ? (
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-1 bg-zinc-800/90"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-1.5 bg-black/70"
         title={`Watched ${formatHMS(vod.watchedSec)}${runtimeSec(vod) > 0 ? ` / ${formatHMS(runtimeSec(vod))}` : ''}`}
       >
         <div
-          className="h-full bg-red-500 transition-all"
+          className="h-full bg-progress transition-all"
           style={{ width: progressPercent(vod) + '%' }}
         />
       </div>
@@ -63,25 +64,16 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
           ? `https://kick.com/destiny/videos/${encodeURIComponent(vod.externalId)}`
           : null;
 
-    const badgeClasses = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold tracking-tight backdrop-blur-md shadow-lg border transition-transform duration-200 ${
-      vod.source === 'youtube'
-        ? 'bg-black/75 border-red-500/40 text-white hover:scale-105 hover:border-red-500 hover:bg-black/90'
-        : 'bg-black/80 border-[#53FC18]/45 text-[#53FC18] hover:scale-105 hover:border-[#53FC18] hover:bg-black/95'
-    }`;
+    const badgeClasses = `${labelClass} transition-colors ${externalHref ? 'hover:bg-black' : ''}`;
 
     const badgeInner = (
       <>
-        {vod.source === 'youtube' ? (
-          <YouTubeLogo className="w-5 h-3.5 shrink-0" />
-        ) : (
-          <KickLogo className="w-4 h-4 shrink-0" />
-        )}
         {vod.source === 'youtube' ? 'YouTube' : 'Kick'}
       </>
     );
 
     return (
-      <div className="relative aspect-video bg-black overflow-hidden">
+      <div className="relative aspect-video rounded-xl bg-black overflow-hidden">
         <Link to={watchBase} className="block w-full h-full">
           {vod.thumbnailUrl ? (
             <img
@@ -99,7 +91,7 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
           )}
         </Link>
 
-        <div className="absolute top-2.5 left-2.5 z-30 flex items-center gap-1.5">
+        <div className="absolute top-2 left-2 z-30 flex items-center gap-1.5">
           {externalHref ? (
             <a
               href={externalHref}
@@ -117,7 +109,7 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
         </div>
 
         {vod.isLive ? (
-          <span className="pointer-events-none absolute bottom-2 right-2 z-20 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white shadow-lg">
+          <span className="pointer-events-none absolute bottom-2 right-2 z-20 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white ">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
@@ -126,18 +118,11 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
           </span>
         ) : (
           vod.durationSec > 0 && (
-            <span className="pointer-events-none absolute bottom-2 right-2 z-20 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-mono text-white">
+            <span className="pointer-events-none absolute bottom-2 right-2 z-20 px-1.5 py-0.5 rounded bg-black/70 text-[13px] tabular-nums text-white">
               {formatHMS(vod.durationSec)}
             </span>
           )
         )}
-        <div
-          className={`pointer-events-none absolute inset-0 z-20 rounded-t-[11px] transition-all duration-[450ms] ${
-            vod.source === 'youtube'
-              ? 'group-hover:ring-2 group-hover:ring-inset group-hover:ring-[#FF0000] group-hover:shadow-[inset_0_0_18px_rgba(255,0,0,0.4)]'
-              : 'group-hover:ring-2 group-hover:ring-inset group-hover:ring-[#53FC18] group-hover:shadow-[inset_0_0_18px_rgba(83,252,24,0.35)]'
-          }`}
-        />
         {progressBar}
       </div>
     );
@@ -183,7 +168,7 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
 
   return (
     <div
-      className="relative aspect-video bg-black overflow-hidden select-none"
+      className="relative aspect-video rounded-xl bg-black overflow-hidden select-none"
       onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
@@ -255,15 +240,10 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
         target="_blank"
         rel="noreferrer"
         title="Open VOD on YouTube"
-        className={`group/badge absolute top-2.5 left-2.5 z-30 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold tracking-tight bg-black/80 border border-red-500/50 text-white backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.65)] transition-all duration-300 hover:bg-black ${
-          hovered === 'kick'
-            ? 'opacity-0 pointer-events-none'
-            : hovered === 'youtube'
-              ? 'opacity-100 scale-110 border-red-500 shadow-[0_0_18px_rgba(255,0,0,0.45)]'
-              : 'opacity-100'
+        className={`group/badge absolute top-2 left-2 z-30 ${labelClass} transition-opacity duration-300 hover:bg-black ${
+          hovered === 'kick' ? 'opacity-0 pointer-events-none' : 'opacity-100'
         }`}
       >
-        <YouTubeLogo className="w-5 h-3.5 shrink-0" />
         YouTube
         <ExternalLink className="w-0 h-3 opacity-0 group-hover/badge:w-3 group-hover/badge:opacity-90 transition-all duration-200 shrink-0" />
       </a>
@@ -273,15 +253,10 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
         target="_blank"
         rel="noreferrer"
         title="Open VOD on Kick"
-        className={`group/badge absolute bottom-3 right-2.5 z-30 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold tracking-tight bg-black/85 border border-[#53FC18]/50 text-[#53FC18] backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.65)] transition-all duration-300 hover:bg-black ${
-          hovered === 'youtube'
-            ? 'opacity-0 pointer-events-none'
-            : hovered === 'kick'
-              ? 'opacity-100 scale-110 border-[#53FC18] shadow-[0_0_18px_rgba(83,252,24,0.4)]'
-              : 'opacity-100'
+        className={`group/badge absolute bottom-2 right-2 z-30 ${labelClass} transition-opacity duration-300 hover:bg-black ${
+          hovered === 'youtube' ? 'opacity-0 pointer-events-none' : 'opacity-100'
         }`}
       >
-        <KickLogo className="w-4 h-4 shrink-0" />
         Kick
         <ExternalLink className="w-0 h-3 opacity-0 group-hover/badge:w-3 group-hover/badge:opacity-90 transition-all duration-200 shrink-0" />
       </a>
@@ -294,12 +269,12 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
           hovered ? 'opacity-0 duration-100 delay-0' : 'opacity-100 duration-300 delay-[220ms]'
         }`}
       >
-        <line x1="100" y1="0" x2="0" y2="100" stroke="rgba(255,255,255,0.55)" strokeWidth="0.9" />
+        <line x1="100" y1="0" x2="0" y2="100" className="stroke-zinc-50 dark:stroke-page" strokeWidth="1.8" />
       </svg>
 
       {/* Live badge or duration badge in bottom-left when split so it never overlaps Kick badge */}
       {vod.isLive ? (
-        <span className="pointer-events-none absolute bottom-2.5 left-2 z-30 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white shadow-lg">
+        <span className="pointer-events-none absolute bottom-2 left-2 z-30 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white ">
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
@@ -308,33 +283,11 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
         </span>
       ) : (
         vod.durationSec > 0 && (
-          <span className="pointer-events-none absolute bottom-2.5 left-2 z-30 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-mono text-white">
+          <span className="pointer-events-none absolute bottom-2 left-2 z-30 px-1.5 py-0.5 rounded bg-black/70 text-[13px] tabular-nums text-white">
             {formatHMS(vod.durationSec)}
           </span>
         )
       )}
-
-      {/* Corner-Originating Animated Outline: Red from top-left, Neon Green from bottom-right */}
-      <div
-        aria-hidden="true"
-        style={{
-          clipPath:
-            hovered === 'youtube'
-              ? 'polygon(0% 0%, 200% 0%, 0% 200%)'
-              : 'polygon(0% 0%, 0% 0%, 0% 0%)',
-        }}
-        className="pointer-events-none absolute inset-0 z-30 rounded-t-[11px] border-2 border-[#FF0000] transition-[clip-path] duration-[450ms] ease-out"
-      />
-      <div
-        aria-hidden="true"
-        style={{
-          clipPath:
-            hovered === 'kick'
-              ? 'polygon(100% 100%, -100% 100%, 100% -100%)'
-              : 'polygon(100% 100%, 100% 100%, 100% 100%)',
-        }}
-        className="pointer-events-none absolute inset-0 z-30 rounded-t-[11px] border-2 border-[#53FC18] transition-[clip-path] duration-[450ms] ease-out"
-      />
 
       {progressBar}
     </div>

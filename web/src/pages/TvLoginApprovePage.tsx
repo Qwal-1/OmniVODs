@@ -2,7 +2,8 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Loader2, Tv } from 'lucide-react';
 import { api } from '../api/client';
-import { DggLogo, DiscordLogo, GoogleLogo, OmniVodsLogo } from '../components/BrandLogos';
+import { DggLogo, DiscordLogo, GoogleLogo } from '../components/BrandLogos';
+import { Eye } from '../components/Eye';
 import { useAuth } from '../context/AuthContext';
 
 const PROVIDER_META: Record<string, { label: string; bg: string; icon: ReactNode }> = {
@@ -53,11 +54,11 @@ export function TvLoginApprovePage() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-[#0b0c0e] text-zinc-900 dark:text-zinc-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#13161c] border border-zinc-200 dark:border-zinc-800 shadow-xl p-6 space-y-5">
+    <div className="min-h-screen bg-zinc-50 dark:bg-page text-zinc-900 dark:text-zinc-100 flex items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-raised border border-zinc-200 dark:border-zinc-800 shadow-xl p-6 space-y-5">
         <div className="flex items-center justify-between">
           <Link to="/" className="inline-flex items-center gap-2 font-semibold text-base">
-            <OmniVodsLogo className="w-6 h-6" />
+            <Eye follow className="w-12 h-9" />
             <span>OmniVODs</span>
           </Link>
           <span className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30">
@@ -136,7 +137,7 @@ export function TvLoginApprovePage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white font-medium text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-go hover:bg-go-hover disabled:opacity-60 text-on-go font-medium text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               Approve TV Sign-In

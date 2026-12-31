@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./theme.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
@@ -12,13 +13,13 @@ html.dark {
 body {
   margin: 0;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: #fafafa;
-  color: #18181b;
+  background-color: var(--color-zinc-50);
+  color: var(--color-zinc-900);
 }
 
 html.dark body {
-  background-color: #0b0c0e;
-  color: #e4e6eb;
+  background-color: var(--color-page);
+  color: var(--color-ink);
 }
 
 /* DGG chat authentic compact scrollbar */
@@ -28,28 +29,28 @@ html.dark body {
 }
 
 .dgg-scroll::-webkit-scrollbar-track {
-  background: #f4f4f5;
+  background: transparent;
 }
 
 .dgg-scroll::-webkit-scrollbar-thumb {
-  background: #d4d4d8;
+  background: var(--color-zinc-300);
   border-radius: 3px;
 }
 
 .dgg-scroll::-webkit-scrollbar-thumb:hover {
-  background: #a1a1aa;
+  background: var(--color-zinc-400);
 }
 
 html.dark .dgg-scroll::-webkit-scrollbar-track {
-  background: #111214;
+  background: transparent;
 }
 
 html.dark .dgg-scroll::-webkit-scrollbar-thumb {
-  background: #2c2f36;
+  background: var(--color-zinc-700);
 }
 
 html.dark .dgg-scroll::-webkit-scrollbar-thumb:hover {
-  background: #3f4450;
+  background: var(--color-zinc-600);
 }
 
 .emote {
@@ -112,11 +113,11 @@ html.dark .dgg-scroll::-webkit-scrollbar-thumb:hover {
 .skeleton-shimmer {
   position: relative;
   overflow: hidden;
-  background-color: #e4e4e7;
+  background-color: var(--color-zinc-200);
 }
 
 html.dark .skeleton-shimmer {
-  background-color: #1f222a;
+  background-color: var(--color-zinc-800);
 }
 
 .skeleton-shimmer::after {
@@ -147,7 +148,7 @@ html.dark .skeleton-shimmer::after {
 header[data-theater] {
   position: fixed;
   inset-inline: 0;
-  top: calc(-1 * var(--theater-header-height, 44px));
+  top: calc(-1 * var(--theater-header-height, 48px));
   z-index: 40;
   transition: top 150ms ease-out;
 }

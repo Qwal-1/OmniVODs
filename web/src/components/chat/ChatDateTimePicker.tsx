@@ -439,7 +439,7 @@ export function ChatDateTimePicker({
           value={customTz}
           onChange={(e) => handleCustomTzChange(e.target.value)}
           aria-label="Custom timezone"
-          className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500 cursor-pointer"
+          className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500 cursor-pointer"
         >
           {timezoneOptions.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -464,7 +464,7 @@ export function ChatDateTimePicker({
             setDateTimeValue(nextVal);
             notifyChange(nextVal, inputTz, customTz, 'input');
           }}
-          className={`flex-1 min-w-0 bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-sky-500 cursor-pointer ${
+          className={`flex-1 min-w-0 bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-sky-500 cursor-pointer ${
             optional && !showActiveOverride
               ? 'text-zinc-400 dark:text-zinc-500'
               : 'text-zinc-900 dark:text-zinc-100'

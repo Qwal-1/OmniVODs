@@ -1191,11 +1191,11 @@ export function ChatReplay({
   const showTopBar = hasStatusBanner || !hideInternalSettingsButton;
 
   return (
-    <div className="relative flex flex-col h-full bg-zinc-50 dark:bg-[#0e0f12] text-[13px] leading-[1.38] max-lg:landscape:text-[12px] max-lg:landscape:leading-[1.3]">
+    <div className="relative flex flex-col h-full bg-white dark:bg-pane text-[13px] leading-[1.38] max-lg:landscape:text-[12px] max-lg:landscape:leading-[1.3]">
       {/* Slim Chat Status / Settings Bar (hidden when empty & cog lives in tab bar) */}
       {showTopBar && (
         <div
-          className={`h-8 max-lg:landscape:h-6 px-2.5 max-lg:landscape:px-2 bg-white dark:bg-[#14161b] border-b border-zinc-200 dark:border-zinc-800/90 flex items-center justify-between gap-2 shrink-0 ${
+          className={`h-8 max-lg:landscape:h-6 px-2.5 max-lg:landscape:px-2 bg-white dark:bg-pane flex items-center justify-between gap-2 shrink-0 ${
             chatSide === 'left' ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse' : ''
           }`}
         >
@@ -1284,7 +1284,7 @@ export function ChatReplay({
             chatSide === 'left'
               ? 'right-2 max-lg:landscape:right-auto max-lg:landscape:left-2 lg:right-auto lg:left-2'
               : 'right-2'
-          } ${showTopBar ? 'top-9' : 'top-2'} z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto dgg-scroll rounded-lg bg-white dark:bg-[#171a21] border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs`}
+          } ${showTopBar ? 'top-9' : 'top-2'} z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto dgg-scroll rounded-lg bg-white dark:bg-menu border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs`}
         >
           <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">Chat Settings</span>
@@ -1310,7 +1310,7 @@ export function ChatReplay({
                   setPrefEditCount((c) => c + 1);
                 }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  showTimestamps ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                  showTimestamps ? 'bg-go' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
               >
                 <span
@@ -1332,7 +1332,7 @@ export function ChatReplay({
                   setPrefEditCount((c) => c + 1);
                 }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  hideDggBadges ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                  hideDggBadges ? 'bg-go' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
               >
                 <span
@@ -1354,7 +1354,7 @@ export function ChatReplay({
                   setPrefEditCount((c) => c + 1);
                 }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  highlightDestiny ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                  highlightDestiny ? 'bg-go' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
               >
                 <span
@@ -1393,7 +1393,7 @@ export function ChatReplay({
                     }}
                     className={`flex-1 py-0.5 rounded text-[11px] font-mono cursor-pointer transition-colors ${
                       maxLines === preset
-                        ? 'bg-sky-600 text-white'
+                        ? 'bg-go text-on-go'
                         : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300'
                     }`}
                   >
@@ -1470,7 +1470,7 @@ export function ChatReplay({
                   setPrefEditCount((c) => c + 1);
                 }}
                 placeholder="user1, user2, ..."
-                className="w-full bg-zinc-50 dark:bg-[#111318] border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+                className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
               />
             </div>
 
@@ -1490,7 +1490,7 @@ export function ChatReplay({
                   setPrefEditCount((c) => c + 1);
                 }}
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  harshIgnore ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                  harshIgnore ? 'bg-go' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
               >
                 <span
@@ -1521,7 +1521,7 @@ export function ChatReplay({
                   setPrefEditCount((c) => c + 1);
                 }}
                 placeholder="word1, phrase 2, ..."
-                className="w-full bg-zinc-50 dark:bg-[#111318] border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+                className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
               />
             </div>
           </div>
@@ -1552,7 +1552,7 @@ export function ChatReplay({
                     }
                   }}
                   aria-label="Chat delay offset in seconds"
-                  className="w-16 bg-zinc-50 dark:bg-[#111318] border border-zinc-300 dark:border-zinc-700/80 rounded px-1.5 py-0.5 text-right font-mono text-[11px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500"
+                  className="w-16 bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700/80 rounded px-1.5 py-0.5 text-right font-mono text-[11px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500"
                 />
                 <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">s</span>
               </div>
@@ -1617,7 +1617,7 @@ export function ChatReplay({
                   max={15}
                   value={syncDelaySec}
                   onChange={(e) => setSyncDelaySec(Number(e.target.value) || 0)}
-                  className="w-11 bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-1 py-0.5 text-[11px] font-mono text-zinc-900 dark:text-zinc-100 text-center"
+                  className="w-11 bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded px-1 py-0.5 text-[11px] font-mono text-zinc-900 dark:text-zinc-100 text-center"
                   title="Positive delay shows the selected message later in the video"
                 />
                 <span>s</span>
@@ -1631,12 +1631,12 @@ export function ChatReplay({
                   value={syncQuery}
                   onChange={(e) => setSyncQuery(e.target.value)}
                   placeholder="Message seen on screen..."
-                  className="flex-1 min-w-0 bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1 text-[11px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500"
+                  className="flex-1 min-w-0 bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1 text-[11px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500"
                 />
                 <button
                   type="submit"
                   disabled={syncSearching || syncQuery.trim().length < 2}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-[11px] cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-go hover:bg-go-hover disabled:opacity-50 text-on-go text-[11px] cursor-pointer shrink-0"
                 >
                   {syncSearching ? <Loader2 className="w-3 h-3 animate-spin" /> : <Search className="w-3 h-3" />}
                   Find
@@ -1647,7 +1647,7 @@ export function ChatReplay({
                 value={syncNick}
                 onChange={(e) => setSyncNick(e.target.value)}
                 placeholder="Username (optional — searches full logs)"
-                className="w-full bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-500"
+                className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-500"
               />
             </form>
 
@@ -1682,7 +1682,7 @@ export function ChatReplay({
                         type="button"
                         disabled={savingOffset}
                         onClick={() => handleSyncToMessage(m)}
-                        className="w-full text-left p-1.5 rounded bg-zinc-50 dark:bg-[#0e1015] hover:bg-sky-500/15 border border-zinc-200 dark:border-zinc-800 hover:border-sky-500/40 transition-colors cursor-pointer"
+                        className="w-full text-left p-1.5 rounded bg-zinc-50 dark:bg-field hover:bg-sky-500/15 border border-zinc-200 dark:border-zinc-800 hover:border-sky-500/40 transition-colors cursor-pointer"
                         title={`Click to sync chat to this message (+${syncDelaySec}s)`}
                       >
                         <div className="flex items-center justify-between gap-2 text-[10px] mb-0.5">
@@ -1762,13 +1762,13 @@ export function ChatReplay({
                   value={manualIsoInput}
                   onChange={(e) => setManualIsoInput(e.target.value)}
                   placeholder="2026-12-01T17:50:00Z"
-                  className="flex-1 bg-zinc-50 dark:bg-[#0b0c0e] border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1 text-[11px] font-mono text-zinc-900 dark:text-zinc-100"
+                  className="flex-1 bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1 text-[11px] font-mono text-zinc-900 dark:text-zinc-100"
                 />
                 <button
                   type="button"
                   onClick={handleApplyManualStart}
                   disabled={savingOffset}
-                  className="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] cursor-pointer"
+                  className="px-2 py-1 rounded bg-go hover:bg-go-hover text-on-go text-[11px] cursor-pointer"
                 >
                   Apply
                 </button>
@@ -1822,7 +1822,7 @@ export function ChatReplay({
                 setShowSettings(true);
                 setShowManualInput(true);
               }}
-              className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium cursor-pointer"
+              className="px-3 py-1.5 rounded bg-go hover:bg-go-hover text-on-go text-xs font-medium cursor-pointer"
             >
               Set UTC start time
             </button>
@@ -1849,7 +1849,7 @@ export function ChatReplay({
                 })}
               </div>
               <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/90 dark:bg-[#14161b]/90 border border-zinc-200 dark:border-zinc-700/80 shadow-sm backdrop-blur-sm text-[11px] text-zinc-600 dark:text-zinc-300">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/90 dark:bg-raised/90 border border-zinc-200 dark:border-zinc-700/80 shadow-sm backdrop-blur-sm text-[11px] text-zinc-600 dark:text-zinc-300">
                   <Loader2 className="w-3 h-3 animate-spin text-sky-500 dark:text-sky-400" />
                   <span>Loading DGG chat logs...</span>
                 </div>
@@ -1978,7 +1978,7 @@ export function ChatReplay({
               scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
             }
           }}
-          className="mx-3 mb-2 py-1 rounded bg-sky-600/90 hover:bg-sky-500 text-white text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
+          className="mx-3 mb-2 py-1 rounded bg-go/90 hover:bg-go-hover text-on-go text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
         >
           <ArrowDown className="w-3.5 h-3.5" />
           More messages below
@@ -1999,9 +1999,9 @@ export function ChatReplay({
               left: userPopupPos ? userPopupPos.left : userPopup.anchorX + 8,
               top: userPopupPos ? userPopupPos.top : userPopup.anchorY + 8,
             }}
-            className="fixed z-50 w-[340px] max-w-[calc(100vw-24px)] rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#14171d] shadow-2xl overflow-hidden text-[12px]"
+            className="fixed z-50 w-[340px] max-w-[calc(100vw-24px)] rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-raised shadow-2xl overflow-hidden text-[12px]"
           >
-            <div className="px-2.5 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#101319] flex items-center justify-between gap-2">
+            <div className="px-2.5 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-field flex items-center justify-between gap-2">
               <div className="flex items-center min-w-0 truncate">
                 {icons.map((f) => (
                   <img
@@ -2035,7 +2035,7 @@ export function ChatReplay({
                   }}
                   className={`px-1.5 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors ${
                     isPopupHighlighted
-                      ? 'bg-sky-600 text-white hover:bg-sky-500'
+                      ? 'bg-go text-on-go hover:bg-go-hover'
                       : 'bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200'
                   }`}
                   title={isPopupHighlighted ? 'Clear highlight' : `Highlight ${userPopup.nick} in chat`}

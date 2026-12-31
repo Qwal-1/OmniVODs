@@ -24,13 +24,13 @@
       content="Watch Destiny YouTube and Kick VODs with synchronized destiny.gg (DGG) chat replay, LWOD chapters, and watch progress tracking."
     />
     <meta name="twitter:image" content="/icons/icon-512.png" />
-    <meta name="theme-color" content="#111216" />
+    <meta name="theme-color" content="#103457" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="OmniVODs" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (function () {
@@ -40,12 +40,12 @@
           document.documentElement.classList.toggle('dark', !isLight);
           document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
           var m = document.querySelector('meta[name="theme-color"]');
-          if (m) m.setAttribute('content', isLight ? '#ffffff' : '#111216');
+          if (m) m.setAttribute('content', isLight ? '#b9e2f9' : '#103457');
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] antialiased">
+  <body class="bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

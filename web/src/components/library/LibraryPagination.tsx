@@ -18,10 +18,11 @@ export function LibraryPagination({
         type="button"
         onClick={() => goToPage(page - 1)}
         disabled={page <= 1}
-        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200 font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+        aria-label="Previous page"
+        title="Previous page"
+        className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
       >
-        <ChevronLeft className="w-3.5 h-3.5" />
-        Prev
+        <ChevronLeft className="w-5 h-5" />
       </button>
 
       {getPaginationPages(page, totalPages).map((entry, idx) =>
@@ -35,10 +36,10 @@ export function LibraryPagination({
             type="button"
             onClick={() => goToPage(entry)}
             aria-current={entry === page ? 'page' : undefined}
-            className={`min-w-8 px-2.5 py-1.5 rounded-lg border font-medium cursor-pointer ${
+            className={`min-w-10 h-10 px-2 rounded-lg tabular-nums cursor-pointer transition-colors ${
               entry === page
-                ? 'bg-sky-600 border-sky-600 text-white'
-                : 'bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border-zinc-300 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200'
+                ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-white font-bold'
+                : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800'
             }`}
           >
             {entry}
@@ -50,10 +51,11 @@ export function LibraryPagination({
         type="button"
         onClick={() => goToPage(page + 1)}
         disabled={page >= totalPages}
-        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-zinc-100 dark:bg-[#14161b] dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200 font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+        aria-label="Next page"
+        title="Next page"
+        className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
       >
-        Next
-        <ChevronRight className="w-3.5 h-3.5" />
+        <ChevronRight className="w-5 h-5" />
       </button>
     </nav>
   ) : null;

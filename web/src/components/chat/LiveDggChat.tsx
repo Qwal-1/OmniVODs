@@ -178,9 +178,9 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
   }, [visibleItems]);
 
   return (
-    <div className={`dark h-full w-full flex flex-col min-h-0 ${overlayMode ? 'bg-transparent' : 'bg-[#0e0f12]'}`}>
+    <div className={`dark h-full w-full flex flex-col min-h-0 ${overlayMode ? 'bg-transparent' : 'bg-pane'}`}>
       {!overlayMode && (
-        <div className="px-3 py-2 border-b border-zinc-800/90 bg-[#12151b] flex items-center justify-between text-xs shrink-0">
+        <div className="px-3 py-2 border-b border-zinc-800/90 bg-bar flex items-center justify-between text-xs shrink-0">
           <span className="font-semibold text-zinc-200">Live DGG Chat</span>
           <span className={`inline-flex items-center gap-1 ${connected ? 'text-emerald-400' : 'text-zinc-400'}`}>
             {connected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
