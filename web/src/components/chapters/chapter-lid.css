@@ -20,7 +20,7 @@
   position: relative;
   z-index: 2;
   flex: none;
-  padding: 9px 12px 7px 16px;
+  padding: 9px 12px 6px 16px;
   color: var(--menu-ink);
   background: var(--lid);
   cursor: pointer;
@@ -76,16 +76,23 @@
   min-width: 0;
   font-size: 18px;
   font-weight: 700;
-  line-height: 1.25;
+  /* Even heights for the text, icon and eye, so that all of them are centred on whole pixels. */
+  line-height: 22px;
   overflow-wrap: anywhere;
 }
 .lid-count {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   font-size: 15px;
   font-weight: 600;
   opacity: 0.8;
+}
+.lid-total {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  line-height: 20px;
 }
 .lid-incomplete {
   color: var(--menu-accent);
@@ -120,7 +127,8 @@
 .lid-eye {
   flex: none;
   width: 38px;
-  height: 27px;
+  height: 28px;
+  margin-left: -3px;
   stroke: var(--menu-accent);
   stroke-width: 2.4;
   stroke-linecap: round;
@@ -128,6 +136,13 @@
 }
 .lid-eye * {
   transition: transform 220ms, clip-path 220ms, opacity 160ms;
+}
+/* What shows of the eye stays level with the number beside it: a shut eye is only a lower lid with lashes. */
+.lid-parts {
+  transform: translateY(-5.6px);
+}
+[data-open='true'] .lid-parts {
+  transform: translateY(0.5px);
 }
 .lid-upper {
   transform: scaleY(-0.81);
@@ -163,6 +178,9 @@
 @media (hover: hover) {
   .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) {
     --lid: var(--lid-hover);
+  }
+  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-parts {
+    transform: translateY(1px);
   }
   .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-upper {
     transform: scaleY(0.12);
@@ -408,7 +426,7 @@ a.chapter-row[aria-current] {
 
 @media (max-width: 1023px) and (orientation: portrait) {
   .chapter-lid {
-    padding-block: 6px 4px;
+    padding-block: 6px 3px;
   }
   .lid-name {
     font-size: 17px;
@@ -421,7 +439,7 @@ a.chapter-row[aria-current] {
 }
 @media (max-width: 1023px) and (orientation: landscape) {
   .chapter-lid {
-    padding: 4px 8px 2px 12px;
+    padding: 4px 8px 1px 12px;
   }
   .lid-row {
     gap: 6px;
@@ -431,10 +449,11 @@ a.chapter-row[aria-current] {
   }
   .lid-name {
     font-size: 15px;
+    line-height: 18px;
   }
   .lid-eye {
     width: 30px;
-    height: 21px;
+    height: 22px;
   }
   .chapter-find {
     height: 34px;

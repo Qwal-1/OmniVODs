@@ -151,6 +151,53 @@ test('the player fits its frame exactly, so nothing of the video is cut off', as
   }
 });
 
+/** The middle of the pixels that `selector` draws, measured on a picture because boxes include empty space. */
+async function visibleMiddle(page, selector) {
+  const style = await page.addStyleTag({ content: `
+    .chapter-lid { background: #fff !important; box-shadow: 0 0 0 30px #fff; z-index: 99 !important; color: #000 !important; --menu-accent: #000; --lid: #fff !important; }
+    .chapter-lid, .chapter-lid * { transition: none !important; }
+    .chapter-lid * { visibility: hidden; }
+    .lid-count { opacity: 1; }
+    :is(${selector}), :is(${selector}) * { visibility: visible !important; }` });
+  const clip = await page.locator('.lid-title').boundingBox();
+  const picture = (await page.screenshot({ clip })).toString('base64');
+  await style.evaluate(el => el.remove());
+  return page.evaluate(async data => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    context.drawImage(image, 0, 0);
+    const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+    const rows = Array.from({ length: image.height }, (_, y) => y)
+      .filter(y => Array.from({ length: image.width }, (_, x) => pixels[(y * image.width + x) * 4]).some(value => value < 128));
+    return (rows[0] + rows.at(-1) + 1) / 2;
+  }, picture);
+}
+
+test('the chapter count has a list icon, level with the number and the eye', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  const total = page.locator('.lid-total');
+  await total.waitFor();
+  assert.equal(await total.innerText(), '2');
+  assert.equal(await total.getAttribute('title'), '2 chapters');
+  assert.equal(await total.locator('svg').getAttribute('aria-hidden'), 'true');
+  await page.getByRole('button', { name: 'Chapters (2), now: Opening the budget' }).waitFor();
+  for (const [width, height] of [[1280, 800], [390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    const number = await visibleMiddle(page, '.lid-total > span');
+    for (const part of ['.lid-total > svg', '.lid-eye']) {
+      const middle = await visibleMiddle(page, part);
+      assert.ok(Math.abs(middle - number) <= 1, `${part} at ${middle}, the number at ${number}, ${width} wide`);
+    }
+  }
+});
+
+test('a VOD without chapters shows no count', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video2');
+  await page.locator('.lid-eye').waitFor();
+  assert.equal(await page.locator('.lid-total').count(), 0);
+});
+
 test('the chapter lid is a calm curve at every size and can be straight', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
   const edge = page.locator('.lid-edge');

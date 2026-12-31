@@ -10,14 +10,16 @@ import './chapter-lid.css';
 function LidEye() {
   return (
     <svg viewBox="0 0 34 24" fill="none" className="lid-eye" aria-hidden="true">
-      <path className="lid-crease" d="M6.5 7.5Q17 -1.5 27.5 7.5" />
-      <g className="lid-inner">
-        <circle className="lid-iris" cx="17" cy="12" r="5.6" />
-        <circle className="lid-pupil" cx="17" cy="12" r="2.2" />
+      <g className="lid-parts">
+        <path className="lid-crease" d="M6.5 7.5Q17 -1.5 27.5 7.5" />
+        <g className="lid-inner">
+          <circle className="lid-iris" cx="17" cy="12" r="5.6" />
+          <circle className="lid-pupil" cx="17" cy="12" r="2.2" />
+        </g>
+        <path className="lid-lashes" d="M8.5 18 6.5 21M17 20v3.2M25.5 18l2 3" />
+        <path d="M3 12Q17 25 31 12" />
+        <path className="lid-upper" d="M3 12Q17 -4 31 12" />
       </g>
-      <path className="lid-lashes" d="M8.5 18 6.5 21M17 20v3.2M25.5 18l2 3" />
-      <path d="M3 12Q17 25 31 12" />
-      <path className="lid-upper" d="M3 12Q17 -4 31 12" />
     </svg>
   );
 }
@@ -122,7 +124,12 @@ export function ChapterLid({
                 <Icon name="clock" className="w-[18px] h-[18px]" />
               </span>
             )}
-            {chapters.length}
+            {chapters.length > 0 && (
+              <span className="lid-total" title={`${chapters.length} ${chapters.length === 1 ? 'chapter' : 'chapters'}`}>
+                <Icon name="list" className="w-5 h-5" />
+                <span>{chapters.length}</span>
+              </span>
+            )}
           </span>
           <LidEye />
         </button>
