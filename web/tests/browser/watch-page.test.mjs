@@ -97,6 +97,60 @@ test('clicking a name highlights that user in the theme colour, without a bar ab
   assert.notEqual(await edge(), before);
 });
 
+test('two users highlighted together have different colours and edges in every theme', async t => {
+  const { page } = await openApp(t, '/');
+  const start = Date.UTC(2024, 4, 10, 18);
+  await page.route(url => url.pathname === '/api/chat', route => route.fulfill({ json: { complete: true, messages: [
+    { id: 1, timestamp: start + 590_000, nick: 'Anna', flairs: '', text: 'hello' },
+    { id: 2, timestamp: start + 595_000, nick: 'Bert', flairs: '', text: '@Anna hi there' },
+  ] } }));
+  await page.goto(new URL('/watch/youtube/video1?t=600', page.url()).href);
+  await page.locator('[data-username="bert"]').getByRole('button', { name: 'Anna', exact: true }).click();
+  await page.locator('.chat-mark').nth(1).waitFor();
+  const looks = await page.evaluate(() => {
+    const root = document.documentElement;
+    const look = nick => {
+      const style = getComputedStyle(document.querySelector(`[data-username="${nick}"]`));
+      return [style.borderLeftColor, style.backgroundColor, style.borderLeftStyle];
+    };
+    return ['blue-violet', 'black', 'midnight', 'sky', 'peach', 'lilac', 'mint', 'rose'].flatMap(palette => [true, false].map(dark => {
+      root.dataset.palette = palette;
+      root.classList.toggle('dark', dark);
+      return [palette, look('anna'), look('bert')];
+    }));
+  });
+  for (const [palette, anna, bert] of looks) anna.forEach((value, i) => assert.notEqual(value, bert[i], palette));
+});
+
+test('the card of a user opens on a right-click and highlights that user', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  const name = page.locator('.chat-surface [data-username="viewer5"]').last().getByRole('button', { name: 'viewer5:' });
+  const card = page.getByRole('dialog', { name: 'Recent messages from viewer5' });
+  await name.click({ button: 'right' });
+  await card.waitFor();
+  const box = await card.boundingBox();
+  assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 1280 && box.y + box.height <= 800, JSON.stringify(box));
+  await page.keyboard.press('Escape');
+  await card.waitFor({ state: 'detached' });
+  await name.click({ button: 'right' });
+  await card.getByRole('button', { name: 'Highlight' }).click();
+  await card.waitFor({ state: 'detached' });
+  await page.locator('.chat-mark').first().waitFor();
+});
+
+test('the player reaches past its frame, so rounding leaves no black edge', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  const frame = page.locator('.player-picture iframe');
+  await frame.waitFor();
+  for (const [width, height] of [[1920, 950], [1441, 903], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    const [inner, outer] = await frame.evaluate(el => [el, el.parentElement].map(item => item.getBoundingClientRect().toJSON()));
+    for (const [side, sign] of [['left', 1], ['top', 1], ['right', -1], ['bottom', -1]]) {
+      assert.ok(Math.abs((outer[side] - inner[side]) * sign - 3) < 0.1, `${side} at ${width}`);
+    }
+  }
+});
+
 test('the chapter lid is flatter on a phone and can be straight', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
   const edge = page.locator('.lid-edge');
@@ -152,15 +206,17 @@ test('on an upright phone the heatmap grows along with the large buttons', async
   await height(38);
 });
 
-test('the menu in the top bar moves chat to the other side', async t => {
+test('a button on the chapter lid moves chat to the other side, and the menu does not repeat it', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
   await waitForPosition(page, 600, '10:00');
   const chatLeft = () => page.locator('aside').evaluate(el => el.getBoundingClientRect().left);
   assert.ok(await chatLeft() > 100);
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('link', { name: 'LWOD sheet' }).waitFor();
-  await page.locator('.watch-menu').getByRole('button', { name: 'Move chat to left side' }).click();
+  assert.equal(await page.locator('.watch-menu').getByText('Move chat').count(), 0);
+  await page.keyboard.press('Escape');
   await page.locator('.watch-menu').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Move chat to left side' }).click();
   assert.ok(await chatLeft() < 100);
 });
 

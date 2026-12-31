@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
-import { AlertTriangle, ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, FastForward, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
-import { api, type ChatMessage, type DggPoll } from '../../api/client';
+import { ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, FastForward, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
+import { api, ApiError, type ChatMessage, type DggPoll } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useTvMode } from '../../context/TvModeContext';
 import { formatClock, formatClockUTC } from '../../lib/format';
 import {
   ChatComboRow,
   ChatMessageRow,
-  MessageText,
   collapseChatItems,
-  isGreentextMessage,
   type RenderedChatItem,
 } from './ChatMessageRenderer';
 import { ChatPollWidget } from './ChatPollWidget';
-import { loadDggAssets, resolveUserFlairs, type DggAssetMaps } from './dggAssets';
+import { ChatLoadingEye, ChatNotice, ChatProblemNotice, ChatTooOld, type ChatProblem } from './ChatNotice';
+import { UserCard } from './UserCard';
+import { loadDggAssets, type DggAssetMaps } from './dggAssets';
 import './chat-settings.css';
 
 const CHUNK_MS = 5 * 60 * 1000; // Fetch 5-minute slices
@@ -336,7 +336,8 @@ export function ChatReplay({
   const [highlightedUsers, setHighlightedUsers] = useState<string[]>([]);
 
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** Why a slice is missing, by its start. */
+  const [problems, setProblems] = useState<Record<number, ChatProblem>>({});
   const [polls, setPolls] = useState<DggPoll[]>([]);
   const [dismissedPollId, setDismissedPollId] = useState<string | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
@@ -378,7 +379,7 @@ export function ChatReplay({
     setSyncNick('');
     setSyncResults(null);
     setSyncSearchError(null);
-    setError(null);
+    setProblems({});
     setBufferVersion((v) => v + 1);
   }, [vodId]);
 
@@ -519,7 +520,7 @@ export function ChatReplay({
       : chunkStartMs;
     if (!isRefresh) {
       setLoading(true);
-      setError(null);
+      setProblems(({ [chunkStartMs]: _, ...others }) => others);
     }
     try {
       let cursor: string | undefined;
@@ -602,8 +603,11 @@ export function ChatReplay({
     } catch (e) {
       if (inflight !== inflightChunksRef.current) return;
       const timedOut = e instanceof DOMException && e.name === 'TimeoutError';
-      failedUntilRef.current.set(chunkStartMs, Date.now() + (timedOut ? 0 : isRefresh ? 10_000 : 30_000));
-      if (!isRefresh) setError(!timedOut && e instanceof Error ? e.message : 'Failed to load chat logs');
+      const busy = e instanceof ApiError && e.status === 429;
+      const waitMs = timedOut ? 0 : busy ? Math.max(5, e.retryAfterSec) * 1000 : isRefresh ? 10_000 : 30_000;
+      const retryAt = Date.now() + waitMs;
+      failedUntilRef.current.set(chunkStartMs, retryAt);
+      if (!isRefresh) setProblems((others) => ({ ...others, [chunkStartMs]: { busy, retryAt } }));
     } finally {
       inflight.delete(chunkStartMs);
       if (inflight === inflightChunksRef.current && ![...inflight.values()].includes(false)) {
@@ -702,6 +706,14 @@ export function ChatReplay({
       window.clearInterval(retry);
     };
   }, [currentChunk, prefetchNext, vodId, ensureChunkLoaded]);
+
+  const problem = currentChunk === undefined ? undefined : problems[currentChunk];
+  const retryChat = () => {
+    if (currentChunk === undefined) return;
+    // Only this slice. The ones around it follow by themselves.
+    failedUntilRef.current.delete(currentChunk);
+    void ensureChunkLoaded(currentChunk);
+  };
 
   // Index of known chatters in the loaded buffer for detecting in-message username mentions
   const knownNicks = knownNicksRef.current;
@@ -1783,35 +1795,27 @@ export function ChatReplay({
         className="relative flex-1 flex flex-col overflow-y-auto dgg-scroll px-2.5 py-2 break-words"
       >
         {effectiveStartMs === undefined ? (
-          <div className="h-full flex flex-col items-center justify-center text-center text-zinc-500 p-4 gap-3">
-            {olderThanChatRetention ? (
-              <div className="max-w-xs rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-amber-800 dark:text-amber-300 text-xs space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 font-semibold">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  Chat replay unavailable
-                </div>
-                <p className="text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-200/80">
-                  DGG chat logs from Polecat are only retained for ~1 year (367 days), so chat replay isn&apos;t available for older VODs.
-                </p>
-              </div>
-            ) : (
-              <p>No stream start time is known for this VOD yet.</p>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setShowSettings(true);
-                setShowManualInput(true);
-              }}
-              className="px-3 py-1.5 rounded bg-go hover:bg-go-hover text-on-go text-xs font-medium cursor-pointer"
+          olderThanChatRetention ? <ChatTooOld /> : (
+            <ChatNotice
+              title="No start time yet"
+              action={
+                <button
+                  type="button"
+                  className="chat-notice-button"
+                  onClick={() => {
+                    setShowSettings(true);
+                    setShowManualInput(true);
+                  }}
+                >
+                  Set UTC start time
+                </button>
+              }
             >
-              Set UTC start time
-            </button>
-          </div>
-        ) : error ? (
-          <div className="p-3 rounded bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs">
-            Chat load error: {error}
-          </div>
+              Chat can only follow along once it is known when this stream started.
+            </ChatNotice>
+          )
+        ) : visibleItems.length === 0 && problem ? (
+          <ChatProblemNotice problem={problem} onRetry={retryChat} />
         ) : visibleItems.length === 0 && loading ? (
             <div className="absolute inset-0 overflow-hidden px-2.5 py-2" aria-busy="true" aria-label="Loading DGG chat logs">
               <div className="space-y-2.5">
@@ -1831,27 +1835,17 @@ export function ChatReplay({
               </div>
               <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/90 dark:bg-raised/90 border border-zinc-200 dark:border-zinc-700/80 shadow-sm backdrop-blur-sm text-[11px] text-zinc-600 dark:text-zinc-300">
-                  <Loader2 className="w-3 h-3 animate-spin text-sky-500 dark:text-sky-400" />
-                  <span>Loading DGG chat logs...</span>
+                  <ChatLoadingEye />
+                  <span>Loading chat…</span>
                 </div>
               </div>
             </div>
         ) : visibleItems.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center text-zinc-500 text-xs gap-2 p-4">
-            {olderThanChatRetention ? (
-              <div className="max-w-xs rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-amber-800 dark:text-amber-300 text-xs space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 font-semibold">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  Chat replay unavailable
-                </div>
-                <p className="text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-200/80">
-                  DGG chat logs from Polecat are only retained for ~1 year (367 days), so chat replay isn&apos;t available for older VODs.
-                </p>
-              </div>
-            ) : (
-              <span>No chat messages at this timestamp yet.</span>
-            )}
-          </div>
+          olderThanChatRetention ? <ChatTooOld /> : (
+            <div className="h-full flex items-center justify-center text-center text-zinc-500 text-[15px] p-4">
+              No chat messages at this moment yet.
+            </div>
+          )
         ) : (
           <div className="mt-auto space-y-1">
             {(() => {
@@ -1944,10 +1938,11 @@ export function ChatReplay({
         {loading && visibleItems.length > 0 && (
           <div className="sticky bottom-1 flex justify-end pointer-events-none">
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/95 dark:bg-zinc-900/90 border border-zinc-300 dark:border-zinc-700 text-[10px] text-zinc-700 dark:text-zinc-300">
-              <Loader2 className="w-3 h-3 animate-spin" /> Buffering
+              <ChatLoadingEye /> Buffering
             </span>
           </div>
         )}
+        {problem && visibleItems.length > 0 && <ChatProblemNotice slim problem={problem} onRetry={retryChat} />}
       </div>
 
       {!autoScroll && (
@@ -1966,143 +1961,34 @@ export function ChatReplay({
         </button>
       )}
 
-      {userPopup && (() => {
-        const latestMsg = userPopup.messages[userPopup.messages.length - 1];
-        const { icons, nickColor } =
-          assets && latestMsg
-            ? resolveUserFlairs(latestMsg.flairs, assets.flairs, hideDggBadges)
-            : { icons: [], nickColor: '' };
-        const isPopupHighlighted = highlightedLower.includes(userPopup.nick.toLowerCase());
-        return (
-          <div
-            ref={userPopupRef}
-            style={{
-              left: userPopupPos ? userPopupPos.left : userPopup.anchorX + 8,
-              top: userPopupPos ? userPopupPos.top : userPopup.anchorY + 8,
-            }}
-            className="fixed z-50 w-[340px] max-w-[calc(100vw-24px)] rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-raised shadow-2xl overflow-hidden text-[12px]"
-          >
-            <div className="px-2.5 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-field flex items-center justify-between gap-2">
-              <div className="flex items-center min-w-0 truncate">
-                {icons.map((f) => (
-                  <img
-                    key={f.name}
-                    src={f.image![0].url}
-                    alt={f.label}
-                    title={f.label}
-                    className="dgg-flair shrink-0"
-                  />
-                ))}
-                <span
-                  className="font-semibold truncate text-zinc-900 dark:text-zinc-100"
-                  style={nickColor ? { color: nickColor } : undefined}
-                >
-                  {userPopup.nick}
-                </span>
-                <span className="ml-1.5 text-[10px] text-zinc-500 dark:text-zinc-400 shrink-0">
-                  {userPopup.messages.length > 0
-                    ? `Last ${userPopup.messages.length}`
-                    : userPopup.loading
-                      ? 'Loading…'
-                      : 'Recent'}
-                </span>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleAuthorClick(userPopup.nick);
-                    setUserPopup(null);
-                  }}
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors ${
-                    isPopupHighlighted
-                      ? 'bg-go text-on-go hover:bg-go-hover'
-                      : 'bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200'
-                  }`}
-                  title={isPopupHighlighted ? 'Clear highlight' : `Highlight ${userPopup.nick} in chat`}
-                >
-                  {isPopupHighlighted ? 'Highlighted' : 'Highlight'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUserPopup(null)}
-                  className="p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
-                  aria-label="Close"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-            <div className="max-h-64 overflow-y-auto overflow-x-hidden dgg-scroll px-2.5 py-2 space-y-1 break-words">
-              {userPopup.messages.length === 0 ? (
-                <div className="py-4 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {userPopup.loading ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500" />
-                      <span>Loading recent messages…</span>
-                    </>
-                  ) : (
-                    <span>No recent messages found before this timestamp.</span>
-                  )}
-                </div>
-              ) : (
-                <>
-                  {userPopup.messages.map((m) => {
-                    const isMe = /^\/me(?:\s+|$)/i.test(m.text);
-                    const body = isMe ? m.text.replace(/^\/me\s*/i, '') : m.text;
-                    const isGreen = !isMe && isGreentextMessage(body);
-                    return (
-                      <div
-                        key={m.id}
-                        className="msg-chat msg-user py-0.5 rounded px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]"
-                        data-username={m.nick.toLowerCase()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleSeekTimestamp(m.timestamp);
-                            setUserPopup(null);
-                          }}
-                          className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 hover:text-sky-600 dark:hover:text-sky-400 mr-1.5 cursor-pointer"
-                          title="Jump video to this message"
-                        >
-                          {formatClock(m.timestamp)}
-                        </button>
-                        <span
-                          className={`text ${
-                            isMe
-                              ? 'italic text-zinc-700 dark:text-[#d4d6dc]'
-                              : isGreen
-                                ? 'text-emerald-700 dark:text-[#789922]'
-                                : 'text-zinc-800 dark:text-[#e2e4e9]'
-                          }`}
-                        >
-                          <MessageText
-                            text={body}
-                            authorNick={m.nick}
-                            assets={assets}
-                            knownNicks={knownNicks}
-                            highlightedLower={highlightedLower}
-                            interactive={true}
-                            onMentionClick={handleMentionClick}
-                            onUserContextMenu={handleUserContextMenu}
-                          />
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {userPopup.loading && (
-                    <div className="pt-1 flex items-center justify-center gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                      <span>Checking earlier messages…</span>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        );
-      })()}
+      {userPopup && (
+        <UserCard
+          cardRef={userPopupRef}
+          style={{
+            left: userPopupPos ? userPopupPos.left : userPopup.anchorX + 8,
+            top: userPopupPos ? userPopupPos.top : userPopup.anchorY + 8,
+          }}
+          nick={userPopup.nick}
+          messages={userPopup.messages}
+          loading={userPopup.loading}
+          assets={assets}
+          hideDggBadges={hideDggBadges}
+          highlighted={highlightedLower.includes(userPopup.nick.toLowerCase())}
+          onHighlight={() => {
+            handleAuthorClick(userPopup.nick);
+            setUserPopup(null);
+          }}
+          onSeek={(timestampMs) => {
+            handleSeekTimestamp(timestampMs);
+            setUserPopup(null);
+          }}
+          onClose={() => setUserPopup(null)}
+          knownNicks={knownNicks}
+          highlightedLower={highlightedLower}
+          onMentionClick={handleMentionClick}
+          onUserContextMenu={handleUserContextMenu}
+        />
+      )}
     </div>
   );
 }

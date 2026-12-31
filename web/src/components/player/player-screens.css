@@ -53,28 +53,6 @@ html:not(.dark) :has(> .player-screen) + .player-panel .activity-plot {
   font-weight: 500;
   animation: screen-in 250ms 200ms backwards;
 }
-.searching-iris {
-  animation: eye-search 5s ease-in-out infinite;
-}
-.searching-lid {
-  translate: 0 -100px;
-  animation: eye-blink 5s ease-in-out infinite;
-}
-@keyframes screen-in {
-  from { opacity: 0; }
-}
-@keyframes eye-search {
-  0%, 8% { translate: 0 0; }
-  22%, 40% { translate: -24px 3px; }
-  58%, 80% { translate: 24px 3px; }
-  94%, 100% { translate: 0 0; }
-}
-/* It blinks while it looks the other way, and once more at the end. */
-@keyframes eye-blink {
-  0%, 44%, 53%, 89%, 98%, 100% { translate: 0 -100px; }
-  48%, 49%, 93%, 94% { translate: 0 0; }
-}
-
 .audio-only {
   z-index: 10;
   display: flex;
@@ -201,8 +179,6 @@ html:not(.dark) :has(> .player-screen) + .player-panel .activity-plot {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .searching-iris,
-  .searching-lid,
   .audio-only-eye {
     animation: none;
   }

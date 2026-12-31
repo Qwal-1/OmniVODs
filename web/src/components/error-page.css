@@ -1,0 +1,66 @@
+.error-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: 24px;
+  background: var(--fade, var(--color-page));
+  color: var(--menu-ink, var(--color-ink));
+  text-align: center;
+}
+.error-page-eye {
+  width: min(210px, 50vw);
+  height: auto;
+}
+.error-page h1 {
+  margin-top: 18px;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.error-page p {
+  max-width: 440px;
+  margin-top: 8px;
+  font-size: 17px;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.error-page-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+.error-page-buttons > * {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 22px;
+  background: var(--color-go);
+  color: var(--color-on-go);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.error-page-buttons > :hover {
+  background: var(--color-go-hover);
+}
+.error-page-buttons > [data-plain] {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
+}
+.error-page-buttons > [data-plain]:hover {
+  background: color-mix(in srgb, currentColor 24%, transparent);
+}
+.error-page-buttons > :focus-visible {
+  outline: 2px solid var(--menu-accent, #fff);
+  outline-offset: 3px;
+}
+@media (max-width: 479px) {
+  .error-page h1 {
+    font-size: 25px;
+  }
+}

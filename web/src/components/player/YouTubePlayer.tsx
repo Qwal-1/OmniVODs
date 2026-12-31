@@ -996,7 +996,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       <div className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black overflow-hidden">
         <div
           ref={iframeHostRef}
-          className={`w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full ${isTvMode ? 'pointer-events-none' : ''}`}
+          className={`player-picture relative overflow-hidden w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full ${isTvMode ? 'pointer-events-none' : ''}`}
         />
 
         {/* Click / Double-click surface over iframe */}

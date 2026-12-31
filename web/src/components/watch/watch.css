@@ -122,6 +122,10 @@
 }
 
 /* The page behind the video, the chat on it, and the grip between them. Theater mode has none of it. */
+:root {
+  --watch-edge: 7px;
+  --watch-grip: 10px;
+}
 .watch-framed {
   background: var(--fade);
 }
@@ -145,27 +149,27 @@
   background: none;
 }
 /* Until the viewer picks a width, chat leaves the video as wide as it needs to be as tall as chat.
-   68px is the top bar and the edge below, 38px the edges beside video and chat with the grip between them. */
+   56px is the top bar. */
 .watch-side {
-  --chat-width: clamp(300px, 100vw - 38px - (100dvh - 68px) * 16 / 9, 560px);
+  --chat-width: clamp(300px, 100vw - 2 * var(--watch-edge) - var(--watch-grip) - (100dvh - 56px - var(--watch-edge)) * 16 / 9, 560px);
 }
 @media (width >= 64rem) {
   .watch-framed .watch-side {
-    margin: 0 12px 12px 0;
+    margin: 0 var(--watch-edge) var(--watch-edge) 0;
     border-radius: 18px;
     overflow: hidden;
   }
   .watch-framed .watch-side[data-side='left'] {
-    margin: 0 0 12px 12px;
+    margin: 0 0 var(--watch-edge) var(--watch-edge);
   }
   .watch-framed .watch-stage {
     container-type: size;
     align-items: center;
     justify-content: center;
-    margin: 0 0 12px 12px;
+    margin: 0 0 var(--watch-edge) var(--watch-edge);
   }
   .watch-framed .watch-stage[data-side='left'] {
-    margin: 0 12px 12px 0;
+    margin: 0 var(--watch-edge) var(--watch-edge) 0;
   }
   .watch-framed .watch-video {
     flex: none;
@@ -187,11 +191,19 @@
 .watch-divider {
   align-items: center;
   justify-content: center;
+  position: relative;
+  z-index: 3;
   flex: none;
-  width: 14px;
+  width: var(--watch-grip);
   cursor: col-resize;
   touch-action: none;
   user-select: none;
+}
+/* Easier to grab than it looks. */
+.watch-divider::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
 }
 .watch-divider::before {
   content: '';

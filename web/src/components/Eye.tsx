@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import './eye.css';
 
 const ALMOND = 'M4 50C22 20 46 8 70 8s48 12 66 42C118 80 94 92 70 92S22 80 4 50Z';
 const SHUT = 'M6 44C24 70 46 80 70 80s46-10 64-36M24 64L14 76M46 76l-6 14M94 76l6 14M116 64l10 12';
@@ -108,6 +109,25 @@ export function SearchingEye({ className }: { className: string }) {
           <circle cx="82" cy="38" r="7" fill="#fff" />
         </g>
         <path d="M-5-20H145V74Q70 114-5 74Z" className="searching-lid fill-eye-lid stroke-eye-line" strokeWidth="6" />
+      </g>
+      <path d={ALMOND} className="stroke-eye-line" strokeWidth="7" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Half shut, and now and then it nods off. For when there is nothing to see. */
+export function SleepyEye({ className }: { className: string }) {
+  const clipId = `eye-${useId().replace(/:/g, '')}`;
+  return (
+    <svg viewBox="0 0 140 100" fill="none" className={className} aria-hidden="true">
+      <clipPath id={clipId}>
+        <path d={ALMOND} />
+      </clipPath>
+      <path d={ALMOND} fill="#fff" />
+      <g clipPath={`url(#${clipId})`}>
+        <circle cx="70" cy="56" r="33" className="fill-eye-iris" />
+        <circle cx="70" cy="56" r="17" className="fill-eye-line" />
+        <path d="M-5-90H145V46Q70 64-5 46Z" className="sleepy-lid fill-eye-lid stroke-eye-line" strokeWidth="6" />
       </g>
       <path d={ALMOND} className="stroke-eye-line" strokeWidth="7" strokeLinejoin="round" />
     </svg>

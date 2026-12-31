@@ -1,5 +1,5 @@
 /* Messages that stand out: those of a user the viewer clicked, and Destiny's.
-   The first user has the theme's highlight, the second a neutral tint. The values up here are Android TV's. */
+   The first user has the theme's highlight, the second a colour that contrasts with it. The values up here are Android TV's. */
 .chat-mark,
 .chat-mark-name {
   --mark: var(--color-sky-400);
@@ -21,8 +21,11 @@ html.dark:not(.tv-mode) :is(.chat-mark, .chat-mark-name) {
   --mark: var(--highlight);
 }
 html:not(.tv-mode) [data-mark='second']:is(.chat-mark, .chat-mark-name) {
-  --mark: color-mix(in srgb, currentColor 60%, transparent);
-  --mark-ink: currentColor;
+  --mark: var(--highlight-second-light);
+}
+html:not(.tv-mode) .dark [data-mark='second']:is(.chat-mark, .chat-mark-name),
+html.dark:not(.tv-mode) [data-mark='second']:is(.chat-mark, .chat-mark-name) {
+  --mark: var(--highlight-second);
 }
 .chat-mark {
   margin-inline: -6px -4px;
@@ -35,4 +38,13 @@ html:not(.tv-mode) [data-mark='second']:is(.chat-mark, .chat-mark-name) {
   font-weight: 600;
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--mark) 70%, transparent);
+}
+/* The edge tells them apart without the colours, too. */
+html:not(.tv-mode) .chat-mark {
+  margin-left: -8px;
+  border-left-width: 4px;
+  background: color-mix(in srgb, var(--mark-fill) 20%, transparent);
+}
+html:not(.tv-mode) .chat-mark[data-mark='second'] {
+  border-left-style: dotted;
 }

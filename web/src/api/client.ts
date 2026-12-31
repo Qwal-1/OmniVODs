@@ -369,12 +369,26 @@ function buildListVODsURL(params: ListVODsQueryParams): string {
   return `/api/vods?${sp.toString()}`;
 }
 
+/** An answer other than OK. The message is the server's reason, without the JSON around it. */
+export class ApiError extends Error {
+  constructor(readonly status: number, body: string, readonly retryAfterSec = 0) {
+    let reason = body;
+    try {
+      reason = (JSON.parse(body) as { error?: string }).error || body;
+    } catch {
+      // Not JSON.
+    }
+    super(reason || `HTTP ${status}`);
+  }
+}
+
+async function toApiError(res: Response): Promise<ApiError> {
+  return new ApiError(res.status, await res.text().catch(() => ''), Number(res.headers.get('Retry-After')) || 0);
+}
+
 async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { credentials: 'same-origin', ...init });
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(text || `HTTP ${res.status}`);
-  }
+  if (!res.ok) throw await toApiError(res);
   return res.json() as Promise<T>;
 }
 
@@ -389,8 +403,7 @@ async function fetchJSONWithRetry<T>(url: string, init?: RequestInit): Promise<T
     });
     if (res?.ok) return res.json() as Promise<T>;
     if (res && ((res.status < 500 && res.status !== 429) || attempt >= RETRY_DELAYS_MS.length)) {
-      const text = await res.text().catch(() => '');
-      throw new Error(text || `HTTP ${res.status}`);
+      throw await toApiError(res);
     }
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
     init?.signal?.throwIfAborted();

@@ -288,3 +288,14 @@ html[data-palette='black']:not(.dark):not(.tv-mode) {
   --color-zinc-900: #18181b;
   --color-zinc-950: #09090b;
 }
+
+/* The second user highlighted in chat, clearly unlike --highlight: warm beside the cool themes, cool beside the warm ones. */
+html:not(.tv-mode) {
+  --highlight-second: #ffc46b;
+  --highlight-second-light: #96480a;
+}
+html[data-palette='peach']:not(.tv-mode),
+html[data-palette='rose']:not(.tv-mode) {
+  --highlight-second: #7fd6f2;
+  --highlight-second-light: #0b5f86;
+}

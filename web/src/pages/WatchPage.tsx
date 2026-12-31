@@ -1,9 +1,10 @@
 import { ActivityProvider } from '../components/player/ChatActivity';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
-import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
+import { api, ApiError, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
 import { detectIncompleteLwod, findActiveChapterIndex } from '../components/chapters/ChapterPanel';
+import { ErrorPage, LoadFailedPage } from '../components/ErrorPage';
 import { Icon } from '../components/Icon';
 import { loadDggAssets } from '../components/chat/dggAssets';
 import { KickPlayerFallback } from '../components/player/PlayerScreens';
@@ -56,6 +57,11 @@ function resolvePrefChatWidth(val?: number): number | null {
 }
 
 const SAVE_RETRY_MS = 5000;
+
+/** The server knows the address but has nothing there, so trying again can't help. */
+function isMissing(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 400 || e.status === 404);
+}
 
 export function WatchPage() {
   const { id, source: routeSource, externalId: routeExternalId } = useParams<{
@@ -111,7 +117,8 @@ export function WatchPage() {
   const vodRef = useRef<VODDetail | null>(null);
   vodRef.current = vod;
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<'missing' | 'failed' | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [startSec, setStartSec] = useState(querySec);
   const [currentTimeSec, setCurrentTimeSec] = useState(querySec);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -185,7 +192,7 @@ export function WatchPage() {
 
   useEffect(() => {
     if (!apiVodId && !isCustomVod) {
-      setError(isCustomRoute ? 'Missing custom video URL' : 'Invalid VOD URL');
+      setError('missing');
       setLoading(false);
       return;
     }
@@ -307,7 +314,7 @@ export function WatchPage() {
         })
         .then(applyDetail)
         .catch((e) => {
-          if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load custom URL');
+          if (!cancelled) setError(isMissing(e) ? 'missing' : 'failed');
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -325,7 +332,7 @@ export function WatchPage() {
       .then(applyDetail)
       .catch((e) => {
         if (controller.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return;
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load VOD');
+        if (!cancelled) setError(isMissing(e) ? 'missing' : 'failed');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -335,7 +342,7 @@ export function WatchPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [apiVodId, isCustomVod, resolvedCustomUrl, customStartMsRaw, location.state, hasExplicitTime, querySec, authRevision, progressVersion]);
+  }, [apiVodId, isCustomVod, resolvedCustomUrl, customStartMsRaw, location.state, hasExplicitTime, querySec, authRevision, progressVersion, attempt]);
 
   // If getVOD resolved before /api/auth/me finished and the visitor turns out to be a guest,
   // apply local guest progress/sync in-memory without refetching or flashing the skeleton.
@@ -962,15 +969,11 @@ export function WatchPage() {
     return <WatchSkeleton theaterMode={theaterMode} chatSide={chatSide} />;
   }
 
+  if (error === 'failed') return <LoadFailedPage onRetry={() => setAttempt((n) => n + 1)} />;
   if (error || !vod) {
-    return (
-      <div className="h-dvh bg-zinc-50 dark:bg-page text-zinc-700 dark:text-zinc-300 flex flex-col items-center justify-center gap-3">
-        <p className="text-red-600 dark:text-red-400">{error || 'VOD not found'}</p>
-        <Link to="/" className="text-sky-600 dark:text-sky-400 hover:underline text-sm">
-          Back to library
-        </Link>
-      </div>
-    );
+    return isCustomVod || isCustomRoute
+      ? <ErrorPage title="This video can't be opened" text="Check the link. Only public videos from YouTube, Kick, Twitch and Rumble work." />
+      : <ErrorPage title="This VOD doesn't exist" text="The link may be incomplete, or the VOD was removed from the library." />;
   }
 
   // External embeds and the missing-stream fallback have no custom controls.
@@ -1023,8 +1026,6 @@ export function WatchPage() {
         kickUUID={kickUUID}
         preferKick={preferKick}
         switchPlayer={switchPlayer}
-        chatSide={chatSide}
-        toggleChatSide={toggleChatSide}
         onClip={canClip ? openClipEditor : undefined}
         theaterToggle={!hasPlayerBar && theaterToggle}
       />

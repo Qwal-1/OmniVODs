@@ -1,0 +1,90 @@
+/* The last messages of a user, after a right-click on the name. */
+.user-card {
+  position: fixed;
+  z-index: 50;
+  width: 360px;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--menu-surface);
+  color: var(--menu-ink);
+  font-size: 14px;
+  line-height: 1.4;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+}
+.user-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 8px 16px;
+}
+.user-card header strong {
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-card header small {
+  flex: none;
+  margin-right: auto;
+  font-size: 13px;
+  opacity: 0.8;
+}
+.user-card header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 7px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.user-card header button[aria-pressed] {
+  padding: 0 12px;
+  background: var(--lid-field);
+  font-weight: 600;
+}
+.user-card header button:hover {
+  background: color-mix(in srgb, var(--menu-accent) 28%, var(--lid-field));
+}
+.user-card header button[aria-pressed='true'] {
+  background: var(--menu-accent);
+  color: var(--menu-on-accent);
+}
+.user-card-messages {
+  max-height: 290px;
+  overflow: hidden auto;
+  padding: 0 8px 10px;
+  overflow-wrap: anywhere;
+}
+.user-card-messages > .msg-chat {
+  padding: 3px 8px;
+  border-radius: 10px;
+}
+.user-card-messages > .msg-chat:hover {
+  background: color-mix(in srgb, var(--menu-accent) 14%, transparent);
+}
+.user-card-time {
+  margin-right: 8px;
+  color: var(--menu-accent);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.user-card-time:hover {
+  text-decoration: underline;
+}
+.user-card-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+}
+.user-card :focus-visible {
+  outline: 2px solid var(--menu-accent);
+  outline-offset: 1px;
+}

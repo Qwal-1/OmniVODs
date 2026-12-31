@@ -37,14 +37,12 @@ function platformLinks(vod: VODDetail, useKickPlayer: boolean, kickUUID: string,
 }
 
 /** The buttons of the watch page that are seldom needed. */
-export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTimeSec, chatSide, toggleChatSide, preferKick, switchPlayer }: {
+export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTimeSec, preferKick, switchPlayer }: {
   vod: VODDetail;
   isCustomVod: boolean;
   useKickPlayer: boolean;
   kickUUID: string;
   currentTimeSec: number;
-  chatSide: 'left' | 'right';
-  toggleChatSide: () => void;
   preferKick: boolean;
   switchPlayer: (toKick: boolean) => void;
 }) {
@@ -99,10 +97,6 @@ export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTi
               Switch to {preferKick ? 'YouTube' : 'Kick'}
             </button>
           )}
-          <button type="button" className="max-lg:portrait:!hidden" onClick={act(toggleChatSide)}>
-            <Icon name="otherSide" className={`w-6 h-6 ${chatSide === 'left' ? 'rotate-180' : ''}`} />
-            {chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
-          </button>
           <a href={`${REPO_URL}/issues/new/choose`} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
             <Icon name="bug" />
             Report a bug or send feedback

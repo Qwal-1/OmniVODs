@@ -1,12 +1,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ExternalLink, RotateCcw } from 'lucide-react';
-import { api, type VODDetail } from '../api/client';
+import { api, ApiError, type VODDetail } from '../api/client';
 import { ChatReplay } from '../components/chat/ChatReplay';
 import { findActiveChapterIndex } from '../components/chapters/ChapterPanel';
 import { ClipDialog, ClipStage } from '../components/clip/ClipDialog';
 import { ClipPlayer } from '../components/clip/ClipPlayer';
 import type { PlayerHandle } from '../components/player/types';
+import { ErrorPage, LoadFailedPage } from '../components/ErrorPage';
 import { readTvChatLayout } from '../components/tv/TvWatchOverlay';
 import { WatchSidebar } from '../components/watch/WatchSidebar';
 import { WatchSkeleton } from '../components/watch/WatchSkeleton';
@@ -27,11 +28,11 @@ export function ClipPage() {
   const [searchParams] = useSearchParams();
   const { preferences } = useAuth();
   const clip = useMemo(() => parseClip(source, externalId, searchParams), [source, externalId, searchParams]);
-  const [loaded, setLoaded] = useState<{ id: string; vod?: VODDetail; error?: string } | null>(null);
+  const [loaded, setLoaded] = useState<{ id: string; vod?: VODDetail; failed?: boolean } | null>(null);
   const vodId = clip?.vodId;
 
   useEffect(() => {
-    if (!vodId) return;
+    if (!vodId || loaded?.id === vodId) return;
     const controller = new AbortController();
     // Without the account, because the viewer's own chat timing must not change what the maker saw.
     api
@@ -39,21 +40,20 @@ export function ClipPage() {
       .then((vod) => setLoaded({ id: vodId, vod }))
       .catch((e) => {
         if (controller.signal.aborted) return;
-        setLoaded({ id: vodId, error: e instanceof Error ? e.message : 'Failed to load the clip' });
+        setLoaded({ id: vodId, failed: !(e instanceof ApiError && (e.status === 400 || e.status === 404)) });
       });
     return () => controller.abort();
-  }, [vodId]);
+  }, [vodId, loaded]);
 
   const current = loaded?.id === vodId ? loaded : null;
   if (clip && !current) return <WatchSkeleton theaterMode={false} chatSide={preferences.chatSide === 'left' ? 'left' : 'right'} />;
   if (!clip || !current?.vod) {
+    if (current?.failed) return <LoadFailedPage onRetry={() => setLoaded(null)} />;
     return (
-      <div className="h-dvh bg-zinc-50 dark:bg-page text-zinc-700 dark:text-zinc-300 flex flex-col items-center justify-center gap-3 px-4 text-center">
-        <p className="text-red-600 dark:text-red-400">{clip ? current?.error : 'This clip link is incomplete or damaged'}</p>
-        <Link to="/" className="text-sky-600 dark:text-sky-400 hover:underline text-sm">
-          Back to library
-        </Link>
-      </div>
+      <ErrorPage
+        title="This clip doesn't exist"
+        text={clip ? 'The VOD it was made from is not in the library.' : 'This clip link is incomplete or damaged. Try copying it again.'}
+      />
     );
   }
   return <ClipViewer key={`${source}/${externalId}?${searchParams}`} vod={current.vod} clip={clip} />;
@@ -83,8 +83,6 @@ const WatchPageBehind = memo(function WatchPageBehind({ vod, atSec, useKickPlaye
         kickUUID={kickUUID}
         preferKick={useKickPlayer}
         switchPlayer={noop}
-        chatSide={chatSide}
-        toggleChatSide={noop}
       />
       <div
         className={`flex-1 min-h-0 flex flex-col ${
