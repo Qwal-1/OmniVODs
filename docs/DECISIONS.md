@@ -120,7 +120,7 @@ Decision: The card is dark glass like the pill bar in every theme. It no longer 
 Why: The old card held too much and looked clunky, and the lit box around the chapter looked odd (owner, picked from mockups, 2026-12-31).
 
 ## D-019: Android TV has the design of the website, without blur or themes
-Date: 2026-12-31 | Status: Accepted (changes what D-009, D-015 and D-016 say about Android TV)
+Date: 2026-12-31 | Status: Accepted (floating chat changed by D-021; changes what D-009, D-015 and D-016 say about Android TV)
 Decision: `html.tv-mode` in `web/src/tv.css` sets the colours of the dark Blue-violet theme and the Gabarito font. Panels are solid. The library has the website's split cards, but they don't blink. Polls look like on the website. Tagged links have the website's colours and keep a written label. The first press of an arrow key moves the video at once, more presses add up and move it 300 ms after the last one, and holding the key gets faster (`useTvSeek.ts`). The control bar opens on play and pause unless another button was used in the last 10 seconds.
 Why: The owner wants the same design on TV and found the controls sluggish and unintuitive (owner, 2026-12-31). Blur over video is slow in Android TV WebViews (`AGENTS.md`). Dots under links are too small to see from a couch, and a remote has no tooltip.
 Rejected: The colour themes on TV, because nobody asked for a picker there.
@@ -132,3 +132,9 @@ Decision: Dark or light, the colour theme and the style of the player's controls
 Why: The owner expected the look to follow the account (2026-12-31).
 Rejected: Keeping these values with the other guest settings, because `index.html` needs the theme before the app loads, and a look alone must not stop those settings from moving to a new account.
 Consequences: A new theme needs its id in `preferenceChoices` (`router.go`), which a Go test checks. Android TV neither reads nor writes these values.
+
+## D-021: The floating chat on Android TV is see-through black, polls included
+Date: 2026-12-31 | Status: Accepted (changes polls and solid panels in D-019)
+Decision: Chat over the video has a black background at 25% by default, and the viewer can change how dark it is. Nothing inside it adds a background. A poll there has no panel or boxes, only solid bars on dark tracks. Beside the video, chat and polls keep the colours of the design.
+Why: The owner wants to see the video through chat and polls, and found the blue tint wrong there (owner, 2026-12-31).
+Consequences: At 25% light names are hard to read over a very bright picture. A new surface inside chat must be cleared under `.tv-chat-overlay` in `web/src/tv.css`.

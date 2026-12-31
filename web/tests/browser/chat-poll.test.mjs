@@ -71,20 +71,21 @@ test('nothing in a poll overlaps in a chat of 300px', async t => {
   }
 });
 
-test('polls look the same on Android TV and keep their bars over the video', async t => {
+test('the video shows through a poll in the floating TV chat, but not through its bars', async t => {
   const { widget } = await openWithPoll(t, { fromSec: 500, toSec: 700, options: ['Chess', 'Factorio'], votes: [120, 80], query: '&tv=1' });
-  // The floating chat clears the backgrounds of everything else in it.
-  const look = await widget.evaluate(el => {
-    const { color, borderRadius } = getComputedStyle(el);
-    const fill = part => getComputedStyle(el.querySelector(part)).backgroundColor;
-    return {
-      floating: el.closest('.tv-chat-overlay') !== null, color, borderRadius,
-      option: getComputedStyle(el.querySelector('.poll-option')).borderRadius,
-      fills: [getComputedStyle(el).backgroundColor, fill('.poll-track'), fill('.poll-bar')],
-    };
-  });
-  const { fills, ...rest } = look;
-  assert.deepEqual(rest, { floating: true, color: 'rgb(247, 251, 255)', borderRadius: '14px', option: '9px' });
-  assert.equal(new Set(fills).size, 3, fills.join());
-  assert.ok(!fills.includes('rgba(0, 0, 0, 0)'), fills.join());
+  assert.equal(await widget.evaluate(el => el.closest('.tv-chat-overlay') !== null), true);
+  const clear = 'rgba(0, 0, 0, 0)';
+  assert.equal(await background(widget), clear);
+  assert.equal(await background(widget.locator('.poll-option').first()), clear);
+  assert.equal(await background(widget.locator('.poll-track').first()), 'rgba(0, 0, 0, 0.5)');
+  assert.equal(await background(widget.locator('.poll-bar').first()), 'rgb(240, 154, 159)');
+});
+
+test('a poll keeps its panel in the TV chat beside the video', async t => {
+  const { page, widget } = await openWithPoll(t, { fromSec: 500, toSec: 700, options: ['Chess', 'Factorio'], votes: [120, 80], query: '&tv=1' });
+  await page.evaluate(() => localStorage.setItem('omnivods:tv-chat-layout:v3', JSON.stringify({ mode: 'side' })));
+  await page.reload();
+  await widget.waitFor();
+  assert.equal(await background(widget), await themeColour(page, '--lid-surface'));
+  assert.equal(await background(widget.locator('.poll-option').first()), await themeColour(page, '--lid-field'));
 });

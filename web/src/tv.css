@@ -113,7 +113,7 @@ html.tv-mode .tv-chat-overlay {
 }
 
 /* Only the overlay itself has a background, set by the viewer. Every surface of chat inside it is clear.
-   Polls keep their colours, because their bars are nothing else. */
+   The bars of a poll keep their colours. */
 html.tv-mode .tv-chat-overlay > div,
 html.tv-mode .tv-chat-overlay .chat-surface,
 html.tv-mode .tv-chat-overlay [class*="bg-zinc-"]:not(.poll-widget, .poll-widget *),
@@ -140,8 +140,22 @@ html.tv-mode .tv-chat-overlay > div > div.h-8 {
   display: none !important;
 }
 
+/* A poll is as clear as the messages. Only its bars are solid, on dark tracks that show on any picture. */
 html.tv-mode .tv-chat-overlay .poll-widget {
-  text-shadow: none;
+  --poll-track: rgb(0 0 0 / 0.5);
+  --poll-muted: var(--menu-ink);
+  margin: 0;
+  padding: 6px 5px 10px;
+  border-radius: 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.25);
+  background: none;
+}
+html.tv-mode .tv-chat-overlay .poll-option {
+  padding: 2px 0;
+  background: none;
+}
+html.tv-mode .tv-chat-overlay .poll-bar[data-state='lost'] {
+  background: #f0f0f0;
 }
 
 /* The control bar over the video. It is a gradient, not glass. */
