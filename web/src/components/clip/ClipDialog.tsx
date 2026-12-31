@@ -31,7 +31,7 @@ export function ClipDialog({ label, header, closeLabel, barsPx = 58, onClose, ch
         onClose();
       }}
       style={{ '--clip-chat': `min(${preferences.chatWidth || 340}px, 35vw)`, '--clip-bars': `${barsPx}px` } as CSSProperties}
-      className="clip-dialog m-auto max-w-none max-h-none rounded-xl max-lg:rounded-none border max-lg:border-0 border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#15171c] text-zinc-900 dark:text-zinc-100 overflow-hidden outline-none backdrop:bg-black/35"
+      className="clip-dialog m-auto max-w-none max-h-none rounded-xl max-lg:rounded-none border max-lg:border-0 border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#15171c] text-zinc-900 dark:text-zinc-100 overflow-hidden outline-none backdrop:bg-black/35 backdrop:backdrop-blur-[3px]"
     >
       <div className="h-full flex flex-col">
         <div className="shrink-0 flex items-center gap-2 px-4 py-2 max-lg:landscape:py-1">

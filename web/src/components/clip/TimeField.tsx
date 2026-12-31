@@ -34,7 +34,7 @@ export function TimeField({ label, sec, showHours, onChange }: {
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) apply(typedSec());
       }}
-      className="inline-flex items-center gap-1"
+      className="inline-flex items-center gap-0.5"
     >
       {units.map((unit, i) => (
         <Fragment key={unit.sec}>
@@ -78,7 +78,7 @@ export function TimeField({ label, sec, showHours, onChange }: {
                 setDrafts({});
               }
             }}
-            className="time-part w-13 pointer-coarse:w-11 h-9 pointer-coarse:h-11 max-lg:landscape:w-9 max-lg:landscape:h-9 max-lg:landscape:px-0 pl-2 pr-1 pointer-coarse:px-0 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#0b0c0e] text-center text-sm max-lg:text-base font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
+            className="time-part w-10 h-7 pl-1 pointer-coarse:w-8 pointer-coarse:h-8 pointer-coarse:pl-0 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#0b0c0e] text-center text-sm max-lg:text-base font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
           />
         </Fragment>
       ))}

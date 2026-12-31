@@ -59,7 +59,7 @@ export function ClipPage() {
   return <ClipViewer key={`${source}/${externalId}?${searchParams}`} vod={current.vod} clip={clip} />;
 }
 
-/** The VOD page behind the window, blurred and standing still at the start of the clip. */
+/** The VOD page behind the window, standing still at the start of the clip. */
 const WatchPageBehind = memo(function WatchPageBehind({ vod, atSec, useKickPlayer }: {
   vod: VODDetail;
   atSec: number;
@@ -71,7 +71,7 @@ const WatchPageBehind = memo(function WatchPageBehind({ vod, atSec, useKickPlaye
   const { kickUUID, kickParts } = resolvePlaybackSource(vod, useKickPlayer);
   const poster = vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl;
   return (
-    <div inert aria-hidden="true" className="flex-1 min-h-0 flex flex-col blur-[3px]">
+    <div inert aria-hidden="true" className="flex-1 min-h-0 flex flex-col">
       <WatchTopBar
         vod={vod}
         isCustomVod={false}
