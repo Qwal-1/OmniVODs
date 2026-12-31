@@ -79,13 +79,20 @@
 .play-lid {
   transition: translate 200ms;
 }
-.play-lid[data-open='true'],
+.play-lid[data-lid='open'],
 html:not(.tv-mode) button:focus-visible .play-lid {
   translate: 0 -60px;
 }
 @media (hover: hover) {
   html:not(.tv-mode) button:hover .play-lid {
     translate: 0 -60px;
+  }
+}
+/* The blink between play and pause, also under the mouse. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.tv-mode) button .play-lid[data-lid='shut'] {
+    translate: 0 75px;
+    transition: translate 120ms ease-in;
   }
 }
 .player-button {

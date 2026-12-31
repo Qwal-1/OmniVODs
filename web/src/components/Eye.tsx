@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import './eye.css';
 
 const ALMOND = 'M4 50C22 20 46 8 70 8s48 12 66 42C118 80 94 92 70 92S22 80 4 50Z';
@@ -65,9 +65,25 @@ export function Eye({ state = 'open', follow = false, className }: {
   );
 }
 
-/** Play and pause: the sign sits in the iris, and the lid drops while paused. It opens under the mouse. */
+/** When the sign of `PlayEye` changes. The lid is down by then: player-panel.css closes it in 120 ms. */
+const PLAY_BLINK_MS = 150;
+
+/**
+ * Play and pause: the pupil is the sign, and the lid drops while paused. It opens under the mouse.
+ * The eye blinks when the sign changes.
+ */
 export function PlayEye({ playing, className }: { playing: boolean; className: string }) {
   const clipId = `eye-${useId().replace(/:/g, '')}`;
+  // The old sign stays until the lid covers it.
+  const [shown, setShown] = useState(playing);
+
+  useEffect(() => {
+    if (shown === playing) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = setTimeout(() => setShown(playing), still ? 0 : PLAY_BLINK_MS);
+    return () => clearTimeout(timer);
+  }, [playing, shown]);
+
   return (
     <svg viewBox="0 0 140 100" fill="none" className={className} aria-hidden="true">
       <clipPath id={clipId}>
@@ -75,16 +91,18 @@ export function PlayEye({ playing, className }: { playing: boolean; className: s
       </clipPath>
       <path d={ALMOND} fill="#fff" />
       <g clipPath={`url(#${clipId})`}>
-        <circle cx="70" cy="50" r="38" className="fill-eye-iris" />
-        {playing ? (
-          <path d="M60 34v32M80 34v32" stroke="#fff" strokeWidth="11" strokeLinecap="round" />
-        ) : (
-          <path d="M60 37v28l23-14Z" fill="#fff" stroke="#fff" strokeWidth="5" strokeLinejoin="round" />
-        )}
+        <circle cx="70" cy="51" r="36" className="fill-eye-iris" />
+        <path
+          d={shown ? 'M57 35h5v32h-5ZM78 35h5v32h-5Z' : 'M62 41v26l21-13Z'}
+          className="fill-eye-line stroke-eye-line"
+          data-sign={shown ? 'pause' : 'play'}
+          strokeWidth="8"
+          strokeLinejoin="round"
+        />
         <path
           d="M-5-70H145V24Q70 44-5 24Z"
           className="play-lid fill-eye-lid stroke-eye-line"
-          data-open={playing}
+          data-lid={shown !== playing ? 'shut' : playing ? 'open' : 'hanging'}
           strokeWidth="6"
         />
       </g>

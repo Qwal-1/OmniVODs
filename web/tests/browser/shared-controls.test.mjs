@@ -214,6 +214,26 @@ for (const player of ['youtube', 'kick']) {
     await eye.waitFor({ state: 'detached' });
   });
 
+  test(`${player}: the eye in the bar blinks between play and pause`, async t => {
+    const page = await openPlayer(t, player);
+    const eye = page.locator('.player-eye');
+    // It also blinks when the video starts.
+    await eye.locator('[data-lid="open"]').waitFor({ state: 'attached' });
+    // Notes the lid and the sign each time one of them changes, starting with what was there before.
+    await eye.evaluate(button => {
+      const look = () => [button.querySelector('.play-lid').dataset.lid, button.querySelector('[data-sign]').dataset.sign].join(' ');
+      window.looks = [look()];
+      new MutationObserver(() => {
+        if (look() !== window.looks.at(-1)) window.looks.push(look());
+      }).observe(button, { subtree: true, attributes: true });
+    });
+    await eye.click();
+    await eye.locator('[data-sign="play"]').waitFor();
+    await eye.click();
+    await eye.locator('[data-sign="pause"]').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.looks), ['open pause', 'shut pause', 'hanging play', 'shut play', 'open pause']);
+  });
+
   test(`${player}: the loading screen goes when the video starts`, async t => {
     const page = await openPlayer(t, player, '&slow');
     const loading = page.getByText(player === 'kick' ? 'Loading Kick…' : 'Loading YouTube…');
