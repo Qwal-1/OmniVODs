@@ -133,10 +133,17 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     onQualityStateChange,
     onIntentionalSkip,
     theaterToggle,
+    range,
+    hideTimeline = false,
+    shortcutsDisabled = false,
+    onUnavailable,
   },
   ref
 ) {
   const { isTvMode } = useTvMode();
+  const rangeStart = range?.start ?? 0;
+  const unavailableCbRef = useRef(onUnavailable);
+  unavailableCbRef.current = onUnavailable;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -506,6 +513,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             hlsRef.current = null;
           }
           setHlsError(`Playback error: ${data.details || data.type}`);
+          unavailableCbRef.current?.();
         }
       });
     },
@@ -667,13 +675,13 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       const m = getActiveMedia();
       if (!m) return;
       onIntentionalSkip?.();
-      const max = resolveMediaDuration(m) || Infinity;
-      const next = Math.min(max, Math.max(0, m.currentTime + deltaSec));
+      const max = range?.end ?? (resolveMediaDuration(m) || Infinity);
+      const next = Math.min(max, Math.max(rangeStart, m.currentTime + deltaSec));
       m.currentTime = next;
       setCurrentTime(next);
       onTimeUpdate(next, !m.paused);
     },
-    [getActiveMedia, onTimeUpdate, onIntentionalSkip, resolveMediaDuration]
+    [getActiveMedia, onTimeUpdate, onIntentionalSkip, resolveMediaDuration, range, rangeStart]
   );
 
   const { pendingSkipSec, queueSkip } = usePendingSkip(seekBy);
@@ -726,7 +734,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     }
   }, [subtitleTracks, selectedSubtitle, selectSubtitle]);
 
-  const isReady = useCallback(() => getActiveMedia() !== null, [getActiveMedia]);
+  const isReady = useCallback(() => !shortcutsDisabled && getActiveMedia() !== null, [shortcutsDisabled, getActiveMedia]);
   usePlayerShortcuts({
     isReady, togglePlay, toggleMute, toggleCaptions: toggleSubtitles, toggleFullscreen, seekBy, queueSkip, showControls,
   });
@@ -755,14 +763,15 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   };
 
   const scrubTo = useCallback(
-    (sec: number) => {
+    (shownSec: number) => {
       const m = getActiveMedia();
       if (!m) return;
+      const sec = rangeStart + shownSec;
       m.currentTime = sec;
       setCurrentTime(sec);
       onTimeUpdate(sec, !m.paused);
     },
-    [getActiveMedia, onTimeUpdate]
+    [getActiveMedia, onTimeUpdate, rangeStart]
   );
 
   const currentQualityLabel = useMemo(() => {
@@ -811,8 +820,15 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   }, [getActiveMedia, onTimeUpdate, resolveMediaDuration, stopCatchUp]);
   liveActionsRef.current = { goLive: jumpToLive, cycleCatchUp };
 
-  const { behindLiveSec, isAtLive, playedPct } = timelinePosition(isLive, currentTime, duration);
-  const bufferedPct = duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0;
+  const shownDuration = range ? Math.max(0, range.end - range.start) : duration;
+  const { behindLiveSec, isAtLive, playedPct } = timelinePosition(
+    isLive,
+    Math.max(0, currentTime - rangeStart),
+    shownDuration
+  );
+  const bufferedPct = shownDuration > 0
+    ? Math.min(100, Math.max(0, ((bufferedEnd - rangeStart) / shownDuration) * 100))
+    : 0;
 
   return (
     <div
@@ -1131,10 +1147,11 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           showOverlayBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
+        {!hideTimeline && (
         <PlayerSeekbar
           accent="kick"
           hover={hover}
-          duration={duration}
+          duration={shownDuration}
           playedPct={playedPct}
           bufferedPct={bufferedPct}
           chapters={chapters}
@@ -1146,6 +1163,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           draggingRef={draggingRef}
           onScrub={scrubTo}
         />
+        )}
 
         {/* Bottom Controls Row */}
         <div className="player-controls flex items-center justify-between text-xs text-zinc-200">
@@ -1171,7 +1189,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
               />
             ) : (
               <span className="player-time whitespace-nowrap font-mono text-[11px] text-zinc-300">
-                <span>{formatHMS(currentTime)} /</span> <span>{formatHMS(duration)}</span>
+                <span>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))} /</span> <span>{formatHMS(shownDuration)}</span>
               </span>
             )}
           </PlayerTransport>

@@ -37,4 +37,12 @@ export interface PlayerProps {
   onDuration?: (seconds: number) => void;
   onQualityStateChange?: (state: PlayerQualityState | null) => void;
   onIntentionalSkip?: () => void;
+  /** Shows only this part of the video, as if it were the whole video. Pass a stable object. */
+  range?: { start: number; end: number };
+  /** Leaves out the seek bar, for a page that draws its own. */
+  hideTimeline?: boolean;
+  /** Ignores the keyboard, while another player has it. */
+  shortcutsDisabled?: boolean;
+  /** The recording can't be played, for example because it was deleted. */
+  onUnavailable?: () => void;
 }

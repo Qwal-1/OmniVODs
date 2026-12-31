@@ -8,6 +8,7 @@ import { HomePage } from './pages/HomePage';
 
 const WatchPage = lazy(() => importWatchPage().then((m) => ({ default: m.WatchPage })));
 const ChatOnlyPage = lazy(() => importChatOnlyPage().then((m) => ({ default: m.ChatOnlyPage })));
+const ClipPage = lazy(() => import('./pages/ClipPage').then((m) => ({ default: m.ClipPage })));
 const TvHomePage = lazy(() =>
   import('./pages/TvHomePage').then((m) => ({ default: m.TvHomePage }))
 );
@@ -51,6 +52,7 @@ export function App() {
                 <Route path="/tv-login" element={<TvLoginApprovePage />} />
                 <Route path="/watch/custom/:source/:externalId" element={<WatchPage />} />
                 <Route path="/watch/:source/:externalId" element={<WatchPage />} />
+                <Route path="/clip/:source/:externalId" element={<ClipPage />} />
                 <Route path="/watch/:id" element={<WatchPage />} />
               </Routes>
             </Suspense>

@@ -1,7 +1,7 @@
 import { ActivityProvider } from '../components/player/ChatActivity';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ExternalLink, Loader2, RectangleHorizontal, PanelsTopLeft } from 'lucide-react';
+import { ExternalLink, Loader2, RectangleHorizontal, PanelsTopLeft, Scissors } from 'lucide-react';
 import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
 import { ActiveChapterBar, detectIncompleteLwod, findActiveChapterIndex } from '../components/chapters/ChapterPanel';
 import { loadDggAssets } from '../components/chat/dggAssets';
@@ -40,6 +40,10 @@ import { importKickHlsPlayer, scheduleBackgroundPreload } from '../lib/preload';
 
 const KickHlsPlayer = lazy(() =>
   importKickHlsPlayer().then((m) => ({ default: m.KickHlsPlayer }))
+);
+
+const ClipEditor = lazy(() =>
+  import('../components/clip/ClipEditor').then((m) => ({ default: m.ClipEditor }))
 );
 
 const EMPTY_CHAPTERS: Chapter[] = [];
@@ -113,6 +117,8 @@ export function WatchPage() {
   const [playerDurationSec, setPlayerDurationSec] = useState(0);
   const [rightTab, setRightTab] = useState<'chat' | 'chapters'>('chat');
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
+  // Where the viewer was when they opened the clip editor, and whether to play on afterwards.
+  const [clipping, setClipping] = useState<{ atSec: number; resume: boolean } | null>(null);
   const [copiedAtSec, setCopiedAtSec] = useState<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const seekUndoCooldownUntilRef = useRef<number>(0);
@@ -1006,6 +1012,31 @@ export function WatchPage() {
     </button>
   );
 
+  // Live streams have no fixed end yet, and custom URLs aren't in the library that clip links point to.
+  const canClip = !isTvMode && !isCustomVod && !vod.isLive && (vod.source === 'youtube' || vod.source === 'kick');
+  const playerButtons = (
+    <>
+      {canClip && (
+        <button
+          type="button"
+          onClick={() => {
+            // A full-screen player would cover the editor.
+            if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+            setChatSettingsOpen(false);
+            setClipping({ atSec: latestSecRef.current, resume: isPlaying });
+            playerRef.current?.pause?.();
+          }}
+          title="Clip this moment"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] text-zinc-200 hover:text-white cursor-pointer"
+        >
+          <Scissors className="w-3.5 h-3.5" />
+          Clip
+        </button>
+      )}
+      {theaterToggle}
+    </>
+  );
+
   return (
     <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] overflow-hidden">
       {/* Compact Top Bar */}
@@ -1063,7 +1094,8 @@ export function WatchPage() {
               />
             ) : !useKickPlayer ? (
               <YouTubePlayer
-                theaterToggle={theaterToggle}
+                theaterToggle={playerButtons}
+                shortcutsDisabled={clipping !== null}
                 ref={playerRef}
                 externalId={vod.externalId}
                 initialTimeSec={startSec}
@@ -1089,7 +1121,8 @@ export function WatchPage() {
                 }
               >
                 <KickHlsPlayer
-                  theaterToggle={theaterToggle}
+                  theaterToggle={playerButtons}
+                  shortcutsDisabled={clipping !== null}
                   ref={playerRef}
                   externalId={kickUUID}
                   playbackUrl={kickPlaybackUrl}
@@ -1141,6 +1174,27 @@ export function WatchPage() {
           )}
         </div>
 
+        {clipping && (
+          <Suspense fallback={null}>
+            <ClipEditor
+              vod={vod}
+              preferKick={useKickPlayer}
+              atSec={clipping.atSec}
+              durationSec={effectiveDurationSec}
+              chatTimeGaps={chatTimeGaps}
+              thumbnails={{
+                storyboard: ytStoryboard ?? (kickStoryboardSegments ? undefined : kickStoryboard),
+                storyboardSegments: kickStoryboardSegments,
+                thumbnailTemplate: kickThumbTemplate,
+                thumbnailDurationSec: kickThumbDurationSec,
+              }}
+              onClose={() => {
+                setClipping(null);
+                if (clipping.resume) playerRef.current?.play?.();
+              }}
+            />
+          </Suspense>
+        )}
         </ActivityProvider>
 
         {/* Draggable resize border between player and chat (desktop) */}

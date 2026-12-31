@@ -50,3 +50,10 @@ Decision: Searchable YouTube transcripts were added in `4c0e07c` and removed the
 Why: They didn't work, because YouTube refused the requests (owner, 2026-12-30).
 Rejected: Keeping the transcript lookup and panel, for the same reason.
 Consequences: Before adding transcripts again, show that YouTube accepts the requests. The removed code is in `4c0e07c`.
+
+## D-008: A clip is only a link
+Date: 2026-12-31 | Status: Accepted
+Decision: A clip link holds the VOD, start, end, player and optional title and chat timing (`web/src/lib/clip.ts`). The server stores nothing and no video is generated.
+Why: The owner wanted no generated files and chose this over saved short links (owner, 2026-12-31). It needs no sign-in, storage or moderation.
+Rejected: Short links saved on the server. They would allow a list of clips, view counts and deletion, but need storage and abuse limits.
+Consequences: Links are longer, can't be listed or taken back, and anyone can edit the title in one. Links already shared must keep working when the format changes. A corrected chat timing is copied into the link and doesn't follow later corrections.

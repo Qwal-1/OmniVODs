@@ -35,7 +35,7 @@ export const vods = [
   makeVod(2, 'Chess with viewers'),
   makeVod(3, 'Factorio megabase'),
   makeVod(4, 'Morning news review'),
-  makeVod(5, 'Late night chess'),
+  { ...makeVod(5, 'Late night chess'), linkedKick: { uuid: 'kick5', slug: 'destiny', title: '', startMs: START_MS, durationSec: 7200 } },
 ];
 
 export const user = { id: 'user1', displayName: 'Test user', provider: 'dgg', isAdmin: false, preferences: { showTimestamps: false } };
@@ -79,6 +79,7 @@ function installFakeYouTube() {
       constructor(mount, { videoId, playerVars, events }) {
         this.videoId = videoId;
         this.position = playerVars.start ?? 0;
+        this.state = 1;
         window.fakePlayer = this;
         const frame = document.createElement('iframe');
         frame.onload = () => events.onReady({ target: this });
@@ -86,9 +87,9 @@ function installFakeYouTube() {
       }
       getDuration() { return 7200; }
       getCurrentTime() { return this.position; }
-      getPlayerState() { return 1; }
-      playVideo() {}
-      pauseVideo() {}
+      getPlayerState() { return this.state; }
+      playVideo() { this.state = 1; }
+      pauseVideo() { this.state = 2; }
       seekTo(sec) { this.position = sec; }
       destroy() {}
     },

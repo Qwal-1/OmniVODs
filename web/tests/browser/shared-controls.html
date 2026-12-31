@@ -12,7 +12,9 @@
   const isLive = query.has('live');
   const media = window.media = { time: 600, rate: 1, volume: 1, muted: false, paused: false, seeks: [], reported: [] };
   const seek = sec => { media.time = sec; media.seeks.push(sec); };
+  const [start, end] = (query.get('range') ?? '').split('-').map(Number);
   const props = {
+    range: end ? { start, end } : undefined,
     initialTimeSec: 600,
     isLive,
     chapters: [

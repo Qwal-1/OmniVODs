@@ -201,6 +201,10 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     onDuration,
     onIntentionalSkip,
     theaterToggle,
+    range,
+    hideTimeline = false,
+    shortcutsDisabled = false,
+    onUnavailable,
   },
   ref
 ) {
@@ -212,6 +216,9 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const durCbRef = useRef(onDuration);
   timeCbRef.current = onTimeUpdate;
   durCbRef.current = onDuration;
+  const unavailableCbRef = useRef(onUnavailable);
+  unavailableCbRef.current = onUnavailable;
+  const rangeStart = range?.start ?? 0;
 
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -615,6 +622,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             embedErrorRef.current = e.data;
             setEmbedError(e.data);
             setPlaying(false);
+            unavailableCbRef.current?.();
           },
         },
       });
@@ -681,6 +689,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         if (!cancelled) {
           embedErrorRef.current = -1;
           setEmbedError(-1);
+          unavailableCbRef.current?.();
         }
       });
 
@@ -830,19 +839,19 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       measureLiveAtRef.current = 0;
       const reported = p.getCurrentTime?.() ?? lastValidTimeRef.current;
       const cur = waitingForSkip(reported) && skipTargetRef.current ? skipTargetRef.current.sec : reported;
-      const next = Math.min(duration > 0 ? duration : Infinity, Math.max(0, cur + deltaSec));
+      const next = Math.min(range?.end ?? (duration > 0 ? duration : Infinity), Math.max(rangeStart, cur + deltaSec));
       p.seekTo(next, true);
       skipTargetRef.current = { sec: next, until: Date.now() + SKIP_SETTLE_TIMEOUT_MS };
       lastValidTimeRef.current = next;
       setCurrentTime(next);
       timeCbRef.current(next, p.getPlayerState?.() === 1);
     },
-    [duration, onIntentionalSkip, waitingForSkip]
+    [duration, range, rangeStart, onIntentionalSkip, waitingForSkip]
   );
 
   const { pendingSkipSec, queueSkip } = usePendingSkip(seekBy);
 
-  const isReady = useCallback(() => playerRef.current !== null, []);
+  const isReady = useCallback(() => !shortcutsDisabled && playerRef.current !== null, [shortcutsDisabled]);
   usePlayerShortcuts({
     isReady, togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, queueSkip, showControls,
   });
@@ -857,11 +866,11 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     p.seekTo(sec, commit);
     timeCbRef.current(sec, p.getPlayerState?.() === 1);
   }, []);
-  const scrubTo = useCallback((sec: number) => scrub(sec, false), [scrub]);
+  const scrubTo = useCallback((sec: number) => scrub(rangeStart + sec, false), [scrub, rangeStart]);
   const endScrub = useCallback((sec: number | null) => {
-    if (sec !== null) scrub(sec, true);
+    if (sec !== null) scrub(rangeStart + sec, true);
     focusYouTubeIframe();
-  }, [scrub, focusYouTubeIframe]);
+  }, [scrub, rangeStart, focusYouTubeIframe]);
 
   const changeVolume = (val: number) => {
     setVolume(val);
@@ -903,7 +912,12 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   }, [stopCatchUp, readTimelineEnd]);
   liveActionsRef.current = { goLive: jumpToLive, cycleCatchUp };
 
-  const { behindLiveSec, isAtLive, playedPct } = timelinePosition(isLive, currentTime, duration);
+  const shownDuration = range ? Math.max(0, range.end - range.start) : duration;
+  const { behindLiveSec, isAtLive, playedPct } = timelinePosition(
+    isLive,
+    Math.max(0, currentTime - rangeStart),
+    shownDuration
+  );
   return (
     <div
       ref={wrapperRef}
@@ -1134,12 +1148,13 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         }`}
         data-tv-hide
       >
+            {!hideTimeline && (
             <PlayerSeekbar
               accent="youtube"
               hover={hover}
-              duration={duration}
+              duration={shownDuration}
               playedPct={playedPct}
-              bufferedPct={bufferedPct}
+              bufferedPct={range ? 0 : bufferedPct}
               chapters={chapters}
               storyboard={storyboard}
               storyboardSegments={storyboardSegments}
@@ -1150,6 +1165,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
               onScrub={scrubTo}
               onScrubEnd={endScrub}
             />
+            )}
 
             {/* Bottom Controls Row */}
             <div className="player-controls flex items-center justify-between text-xs text-zinc-200">
@@ -1175,7 +1191,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                   />
                 ) : (
                   <span className="player-time whitespace-nowrap font-mono text-[11px] text-zinc-300">
-                    <span>{formatHMS(currentTime)} /</span> <span>{formatHMS(duration)}</span>
+                    <span>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))} /</span> <span>{formatHMS(shownDuration)}</span>
                   </span>
                 )}
               </PlayerTransport>

@@ -81,6 +81,26 @@ for (const player of ['youtube', 'kick']) {
     assert.equal((await media(page)).muted, true, 'typing must not control the player');
   });
 
+  test(`${player}: a range is shown and controlled as if it were the whole video`, async t => {
+    const page = await openPlayer(t, player, '&range=590-630');
+    await page.getByText('0:10 / 0:40').waitFor();
+    const box = await page.locator('[class~="group/bar"]').boundingBox();
+    const click = async part => {
+      await page.mouse.click(box.x + box.width * part, box.y + box.height / 2);
+      await page.evaluate(() => document.activeElement?.blur());
+      return (await media(page)).time;
+    };
+    const middle = await click(0.5);
+    assert.ok(Math.abs(middle - 610) < 1, `${middle} is not the middle of the range`);
+    // Skipping stops at the ends of the range.
+    assert.ok(await click(0.05) > 590);
+    await page.keyboard.press('ArrowLeft');
+    assert.equal((await media(page)).time, 590);
+    assert.ok(await click(0.95) < 630);
+    await page.keyboard.press('ArrowRight');
+    assert.equal((await media(page)).time, 630);
+  });
+
   test(`${player}: volume slider and mute button agree`, async t => {
     const page = await openPlayer(t, player);
     const slider = page.locator('input[type="range"]').last();

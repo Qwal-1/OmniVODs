@@ -498,6 +498,16 @@ function MarkerCount({
   );
 }
 
+/** Chat activity per 15 seconds, or undefined where the heatmap is off. */
+export function useActivityBins() {
+  return useContext(Context)?.bins;
+}
+
+/** Hides the heatmap and its settings from the player inside. */
+export function WithoutActivity({ children }: { children: ReactNode }) {
+  return <Context.Provider value={null}>{children}</Context.Provider>;
+}
+
 export function useTimelineHover() {
   const [position, setPosition] = useState<{ fraction: number; peak?: Bin } | null>(null);
   const [width, setWidth] = useState(1);
