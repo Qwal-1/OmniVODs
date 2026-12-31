@@ -56,7 +56,7 @@ function listVods(params) {
   return { items: items.map(({ chapters, ...item }) => item), total: items.length };
 }
 
-function respond(url, account, watchedSec) {
+function respond(url, account, watchedSec, dggLive) {
   const { pathname, searchParams } = url;
   if (pathname === '/api/auth/me') return { user: account, providers: [] };
   if (pathname === '/api/vods') return listVods(searchParams);
@@ -67,7 +67,7 @@ function respond(url, account, watchedSec) {
   }
   if (pathname === '/api/polls') return { polls: [] };
   if (pathname === '/api/dgg/emotes' || pathname === '/api/dgg/flairs') return [];
-  if (pathname === '/api/dgg/live') return { streams: {}, embeds: [], fetchedAt: '' };
+  if (pathname === '/api/dgg/live') return { streams: {}, embeds: [], fetchedAt: '', ...dggLive };
   const vod = vods.find(item => pathname === `/api/vods/${encodeURIComponent(item.id)}`);
   return vod && { ...vod, watchedSec };
 }
@@ -95,8 +95,11 @@ function installFakeYouTube() {
   };
 }
 
-/** `account` signs a user in. `watchedSec` is the position the server has saved for every VOD. */
-export async function openApp(t, path, { account = null, watchedSec = 0 } = {}) {
+/**
+ * `account` signs a user in. `watchedSec` is the position the server has saved for every VOD.
+ * `dggLive` fills the live DGG feed, and `liveChat` lists the messages its chat stream sends.
+ */
+export async function openApp(t, path, { account = null, watchedSec = 0, dggLive = {}, liveChat = [] } = {}) {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
   t.after(() => server.close());
   await server.listen();
@@ -112,7 +115,11 @@ export async function openApp(t, path, { account = null, watchedSec = 0 } = {}) 
   await page.route(url => url.pathname.startsWith('/api/'), route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/vods') listRequests.push(Object.fromEntries(url.searchParams));
-    const json = respond(url, account, watchedSec);
+    if (url.pathname === '/api/dgg/chat/stream') {
+      const body = liveChat.map(message => `data: ${JSON.stringify(message)}\n\n`).join('');
+      return route.fulfill({ contentType: 'text/event-stream', body });
+    }
+    const json = respond(url, account, watchedSec, dggLive);
     return json ? route.fulfill({ json }) : route.fulfill({ status: 404, json: { error: 'not found' } });
   });
   await page.goto(new URL(path, server.resolvedUrls.local[0]).href);
