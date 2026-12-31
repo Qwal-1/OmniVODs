@@ -10,16 +10,15 @@ import {
   type ReactNode,
 } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { ChartNoAxesColumn, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { ensureEmotesStylesheet } from '../chat/dggAssets';
 import {
-  BAR_STEP,
-  bars,
   columns,
   hour,
   mapBins,
   markerX,
   peaks,
+  wave,
   type Gap,
   type Interval,
   type Reaction,
@@ -570,7 +569,7 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
     return () => observer.disconnect();
   }, [setWidth]);
   const { bins, duration, markers, emoteCount, dotCount } = d;
-  const { filled, heights, path } = useMemo(() => bars(bins, width, duration), [bins, width, duration]);
+  const { bars: filled, heights, path } = useMemo(() => wave(bins, width, duration), [bins, width, duration]);
   const points = useMemo(
     () => (markers ? peaks(bins, width, duration, emoteCount, dotCount) : []),
     [bins, width, duration, markers, emoteCount, dotCount]
@@ -616,13 +615,13 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
     const rect = ref.current!.getBoundingClientRect();
     return duration * Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
   };
-  const height = 44;
+  const height = 32;
   // A nearby spike can be taller than the center of the emote. Leave the
   // same clearance over the curve while keeping the marker's true timestamp.
   function markerBottom(bin: Bin) {
     const x = Math.floor(markerX(bin.sec, width, duration));
-    const crest = Math.max(0, ...heights.slice(Math.max(0, Math.floor((x - 14) / BAR_STEP)), Math.ceil((x + 15) / BAR_STEP)));
-    return `calc(3px + ${50 + crest * 46}%)`;
+    const crest = Math.max(0, ...heights.slice(Math.max(0, x - 14), x + 15));
+    return `calc(4px + ${crest * 100}%)`;
   }
   return (
     <>
@@ -640,11 +639,16 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
           aria-hidden
         >
           {['played', 'ahead'].map((side, i) => {
-            const ink = i ? '#fff' : d.color;
+            const ink = i ? 'var(--player-ink, #fff)' : d.color;
             const name = id + side;
             return (
               <g key={side} className={'activity-' + side}>
                 <defs>
+                  <linearGradient id={name} x1="0" y1="0" x2="0" y2="1">
+                    <stop stopColor={ink} stopOpacity={i ? 0.5 : 0.85} />
+                    <stop offset=".55" stopColor={ink} stopOpacity={i ? 0.26 : 0.5} />
+                    <stop offset="1" stopColor={ink} stopOpacity={i ? 0.06 : 0.1} />
+                  </linearGradient>
                   <clipPath id={name + 'Clip'}>
                     <rect
                       x={i ? fraction * width : 0}
@@ -656,10 +660,11 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
                 <path
                   clipPath={'url(#' + name + 'Clip)'}
                   d={path}
+                  fill={`url(#${name})`}
                   stroke={ink}
-                  strokeOpacity={i ? 0.55 : 1}
-                  strokeWidth="2"
-                  strokeLinecap="round"
+                  strokeOpacity={i ? 0.6 : 0.95}
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
                 />
               </g>
@@ -767,7 +772,7 @@ export function ActivityControl({ hover, visible }: { hover: Hover; visible: boo
       return;
     }
     if (!linger) return;
-    const timer = window.setTimeout(() => setLinger(false), 3000);
+    const timer = window.setTimeout(() => setLinger(false), 1500);
     return () => clearTimeout(timer);
   }, [interacting, linger]);
   if (!d) return null;
@@ -775,6 +780,7 @@ export function ActivityControl({ hover, visible }: { hover: Hover; visible: boo
     <div
       className="activity-control"
       data-expanded={visible || interacting || linger}
+      data-seeking={interacting || linger}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
@@ -783,124 +789,73 @@ export function ActivityControl({ hover, visible }: { hover: Hover; visible: boo
   );
 }
 
-export function ActivitySettings() {
+/** Whether the heatmap shows and what it counts, or null where there is none. */
+export function useHeatmapState() {
   const d = useContext(Context);
-  const [open, toggle] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  function close() {
-    toggle(false);
-    trigger.current?.focus();
-  }
-  useEffect(() => {
-    if (!open) return;
-    function outside(event: Event) {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) toggle(false);
-    }
-    document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('focusin', outside);
-    return () => {
-      document.removeEventListener('pointerdown', outside, true);
-      document.removeEventListener('focusin', outside);
-    };
-  }, [open]);
+  return d && { visible: d.visible, filter: d.selected.join(', ') };
+}
+
+export function HeatmapSettings() {
+  const d = useContext(Context);
   if (!d) return null;
-  const active = d.visible && d.hasCoverage;
   return (
-    <div
-      ref={root}
-      className="activity-settings"
-      onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === 'Escape') close();
-      }}
-    >
-      <button
-        type="button"
-        ref={trigger}
-        className="activity-toggle"
-        style={{ color: active ? d.color : undefined }}
-        aria-expanded={open}
-        aria-label="Heatmap settings"
-        title="Heatmap settings"
-        onClick={() => toggle(!open)}
-      >
-        <ChartNoAxesColumn size={14} />
-      </button>
-      {open && (
-        <section
-          className="activity-menu dgg-scroll rounded-lg bg-white dark:bg-menu border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs text-zinc-700 dark:text-zinc-200"
-          aria-label="Heatmap settings"
-        >
-          <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
-            <span className="font-semibold text-zinc-900 dark:text-zinc-100">Heatmap Settings</span>
-            <button
-              type="button"
-              aria-label="Close heatmap settings"
-              onClick={close}
-              className="p-0.5 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800"
-            >
-              <X size={14} />
-            </button>
-          </div>
-          <div className="space-y-3">
-            <HeatmapSwitch label="Show heatmap" checked={d.visible} change={d.setVisible} />
-            {d.visible && (
-              <>
-                <div className="space-y-1">
-                  <HeatmapSwitch label="Show peak markers" checked={d.markers} change={d.setMarkers} />
-                  {d.markers && (
-                    <p className="text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">
-                      Select an emote or dot on the heatmap to start playback 15 seconds before that
-                      peak.
-                    </p>
-                  )}
-                </div>
-                {d.markers && (
-                  <div className="activity-counts">
-                    <MarkerCount
-                      label="Max emote peaks"
-                      value={d.emoteCount}
-                      max={10}
-                      change={d.setEmoteCount}
-                    />
-                    <MarkerCount
-                      label="Max white dots"
-                      value={d.dotCount}
-                      max={15}
-                      change={d.setDotCount}
-                    />
-                  </div>
-                )}
-                <div
-                  className="flex items-center justify-between gap-1 text-[11px] text-zinc-500 dark:text-zinc-400"
-                  aria-live="polite"
-                >
-                  <span>
-                    {d.status || (d.selected.length ? 'Distinct chatters / 15s' : 'Messages / 15s')}
-                  </span>
-                  <span>{d.coverage}% covered</span>
-                </div>
-                {d.generate && (
-                  <button
-                    className="text-sky-600 dark:text-sky-300 hover:underline"
-                    onClick={d.generate}
-                  >
-                    Generate missing activity
-                  </button>
-                )}
-                {d.retry && (
-                  <button className="text-sky-600 dark:text-sky-300 hover:underline" onClick={d.retry}>
-                    Retry
-                  </button>
-                )}
-              </>
+    // The player takes the keyboard back after a click, but not from the text field here.
+    <div className="activity-settings" onClick={(e) => e.stopPropagation()}>
+      <div className="space-y-3">
+        <HeatmapSwitch label="Show heatmap" checked={d.visible} change={d.setVisible} />
+        {d.visible && (
+          <>
+            <div className="space-y-1">
+              <HeatmapSwitch label="Show peak markers" checked={d.markers} change={d.setMarkers} />
+              {d.markers && (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                  Select an emote or dot on the heatmap to start playback 15 seconds before that
+                  peak.
+                </p>
+              )}
+            </div>
+            {d.markers && (
+              <div className="activity-counts">
+                <MarkerCount
+                  label="Max emote peaks"
+                  value={d.emoteCount}
+                  max={10}
+                  change={d.setEmoteCount}
+                />
+                <MarkerCount
+                  label="Max white dots"
+                  value={d.dotCount}
+                  max={15}
+                  change={d.setDotCount}
+                />
+              </div>
             )}
-          </div>
-          {d.visible && <Filters data={d} />}
-        </section>
-      )}
+            <div
+              className="flex items-center justify-between gap-1 text-sm text-zinc-500 dark:text-zinc-400"
+              aria-live="polite"
+            >
+              <span>
+                {d.status || (d.selected.length ? 'Distinct chatters / 15s' : 'Messages / 15s')}
+              </span>
+              <span>{d.coverage}% covered</span>
+            </div>
+            {d.generate && (
+              <button
+                className="text-sky-600 dark:text-sky-300 hover:underline"
+                onClick={d.generate}
+              >
+                Generate missing activity
+              </button>
+            )}
+            {d.retry && (
+              <button className="text-sky-600 dark:text-sky-300 hover:underline" onClick={d.retry}>
+                Retry
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {d.visible && <Filters data={d} />}
     </div>
   );
 }

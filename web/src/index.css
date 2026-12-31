@@ -148,7 +148,7 @@ html.dark .skeleton-shimmer::after {
 header[data-theater] {
   position: fixed;
   inset-inline: 0;
-  top: calc(-1 * var(--theater-header-height, 48px));
+  top: calc(-1 * var(--theater-header-height, 56px));
   z-index: 40;
   transition: top 150ms ease-out;
 }
@@ -163,62 +163,12 @@ header[data-theater]:is(:hover, :focus-within) {
 }
 @media (max-width: 1023px) and (orientation: landscape) {
   header[data-theater] {
-    --theater-header-height: 36px;
+    --theater-header-height: 40px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   header[data-theater] {
     transition: none;
-  }
-}
-
-/* On a large screen the video is a rounded picture, and a blurred still colours the page around it. */
-@media (width >= 64rem) {
-  .watch-framed {
-    position: relative;
-    isolation: isolate;
-  }
-  .watch-framed .watch-bar,
-  .watch-framed .watch-divider,
-  .watch-framed .watch-stage {
-    background: transparent;
-  }
-  .watch-framed .watch-stage {
-    gap: 8px;
-    padding: 0 6px 12px 12px;
-  }
-  .watch-framed .watch-video {
-    border-radius: 18px;
-    overflow: hidden;
-    background: #000;
-  }
-}
-.watch-glow {
-  display: none;
-}
-@media (width >= 64rem) {
-  .watch-glow {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    overflow: hidden;
-  }
-  .watch-glow img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    scale: 1.2;
-    filter: blur(60px) saturate(1.4);
-  }
-  .watch-glow::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: rgb(211 237 252 / 0.84);
-  }
-  .dark .watch-glow::after {
-    background: rgb(6 24 41 / 0.66);
   }
 }
 

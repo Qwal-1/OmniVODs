@@ -16,13 +16,14 @@ import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/clie
 import { formatHMS } from '../../lib/format';
 import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { KickLogo } from '../BrandLogos';
+import { Icon } from '../Icon';
 import { LIVE_TOLERANCE_SEC, timelinePosition, YouTubeLiveEnd } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
 import { PlayerPanel } from './PlayerPanel';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import { PlayerTransport } from './PlayerTransport';
 import type { StoryboardSegment } from './thumbnailSprites';
-import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
+import { PlayerSettings, SPEED_OPTIONS, speedSetting, type PlayerSetting } from './PlayerSettings';
 import { TouchControls } from './TouchControls';
 import type { PlayerHandle, PlayerProps } from './types';
 import { usePlaybackSpeed } from './usePlaybackSpeed';
@@ -237,7 +238,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     rate, setRate, rateRef, catchUpRate, chooseSpeed, applyCatchUp, stopCatchUp, cycleCatchUp,
   } = usePlaybackSpeed(setMediaRate, resume);
   const [speedOptions, setSpeedOptions] = useState<number[]>(SPEED_OPTIONS);
-  const { openMenu, setOpenMenu, menuRef } = usePlayerMenu<'speed' | 'subtitles' | 'audio-info'>();
+  const { openMenu, setOpenMenu, menuRef } = usePlayerMenu<string>();
   const [embedError, setEmbedError] = useState<number | null>(null);
   const embedErrorRef = useRef<number | null>(null);
   const lastValidTimeRef = useRef<number>(initialTimeSec);
@@ -766,25 +767,21 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     window.setTimeout(apply, 200);
   }, []);
 
-  const openSubtitlesMenu = useCallback(() => {
-    const next = openMenu === 'subtitles' ? null : 'subtitles';
-    setOpenMenu(next);
-    if (next === 'subtitles' && playerRef.current) {
-      const existing = refreshCaptionTracks();
-      if (existing.length === 0) {
-        playerRef.current.loadModule?.('captions');
-        if (!selectedCaptionRef.current) {
-          playerRef.current.setOption?.('captions', 'track', {});
-        }
-        window.setTimeout(() => {
-          refreshCaptionTracks();
-          if (!selectedCaptionRef.current) {
-            playerRef.current?.setOption?.('captions', 'track', {});
-          }
-        }, 250);
-      }
+  const loadSubtitleTracks = useCallback(() => {
+    if (!playerRef.current) return;
+    const existing = refreshCaptionTracks();
+    if (existing.length > 0) return;
+    playerRef.current.loadModule?.('captions');
+    if (!selectedCaptionRef.current) {
+      playerRef.current.setOption?.('captions', 'track', {});
     }
-  }, [openMenu, refreshCaptionTracks]);
+    window.setTimeout(() => {
+      refreshCaptionTracks();
+      if (!selectedCaptionRef.current) {
+        playerRef.current?.setOption?.('captions', 'track', {});
+      }
+    }, 250);
+  }, [refreshCaptionTracks]);
 
   const toggleCaptions = useCallback(() => {
     const p = playerRef.current;
@@ -919,6 +916,54 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     Math.max(0, currentTime - rangeStart),
     shownDuration
   );
+  const captionOptions = captionTracks.length > 0 ? captionTracks : FALLBACK_YOUTUBE_TRACKS;
+  const settings: PlayerSetting[] = [
+    speedSetting(rate, speedOptions, selectSpeed),
+    {
+      id: 'subtitles',
+      icon: 'subtitles',
+      label: 'Subtitles',
+      value: selectedCaptionKey ? captionOptions.find((track) => track.key === selectedCaptionKey)?.label ?? 'On' : 'Off',
+      active: selectedCaptionKey !== '',
+      onOpen: loadSubtitleTracks,
+      options: [
+        { key: 'off', label: 'Off', selected: selectedCaptionKey === '', onSelect: () => selectCaptionTrack(null) },
+        ...captionOptions.map((track) => ({
+          key: track.key,
+          label: track.label,
+          selected: selectedCaptionKey === track.key,
+          onSelect: () => selectCaptionTrack(track),
+        })),
+      ],
+    },
+    {
+      id: 'audio-info',
+      icon: 'audio',
+      label: 'Audio only',
+      value: onSwitchToKick ? 'On Kick' : 'Not on YouTube',
+      panel: (
+        <div className="player-menu-note">
+          <p>
+            {onSwitchToKick
+              ? "Audio-only mode isn't supported on YouTube embeds. Switch to the Kick player for background play & Audio-only mode."
+              : "Audio-only mode isn't supported on YouTube embeds."}
+          </p>
+          {onSwitchToKick && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu(null);
+                onSwitchToKick();
+              }}
+            >
+              <KickLogo className="w-4 h-4" />
+              Switch to Kick
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
   return (
     <div
       ref={wrapperRef}
@@ -926,7 +971,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       onClick={() => {
         if (openMenu) setOpenMenu(null);
       }}
-      className={`relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black select-none overflow-hidden max-lg:portrait:overflow-visible ${showOverlayBar ? '' : 'player-cursor-hidden'}`}
+      className={`relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black max-lg:portrait:bg-transparent select-none overflow-hidden max-lg:portrait:overflow-visible ${showOverlayBar ? '' : 'player-cursor-hidden'}`}
     >
       <div className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black overflow-hidden">
         <div
@@ -1122,7 +1167,6 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
         {!isTvMode && embedError === null && (touchOverlayVisible || !playing) && (
           <TouchControls
-            accent="youtube"
             layer="z-15"
             visible={touchOverlayVisible}
             playing={playing}
@@ -1185,124 +1229,17 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                     onCatchUp={cycleCatchUp}
                   />
                 ) : (
-                  <span className="player-time whitespace-nowrap tabular-nums text-[13px] text-zinc-200">
-                    <span>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))} /</span> <span>{formatHMS(shownDuration)}</span>
+                  <span className="player-time">
+                    <b>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))}</b> / {formatHMS(shownDuration)}
                   </span>
                 )}
               </PlayerTransport>
 
-              <div className="flex items-center gap-1.5 sm:gap-2 relative">
-                {/* Passive Audio-only info button (explains YouTube background-play limitation) */}
-                <div ref={openMenu === 'audio-info' ? menuRef : null} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setOpenMenu((m) => (m === 'audio-info' ? null : 'audio-info'))}
-                    className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors ${
-                      openMenu === 'audio-info'
-                        ? 'bg-white/20 text-zinc-200'
-                        : 'bg-white/5 hover:bg-white/15 night text-zinc-500 hover:text-zinc-300'
-                    }`}
-                    title="Audio-only mode unavailable on YouTube embeds"
-                    aria-label="Audio-only playback info"
-                  >
-                    <Headphones className="w-3.5 h-3.5" />
-                  </button>
-
-                  {openMenu === 'audio-info' && (
-                    <div className="absolute right-0 bottom-9 z-40 w-56 rounded-lg night bg-raised/95 border border-zinc-700/90 p-2.5 shadow-2xl backdrop-blur text-left">
-                      <div className="text-[10px] uppercase tracking-wider night text-zinc-500 font-semibold pb-1 mb-1.5 border-b border-zinc-800">
-                        Audio-only unavailable
-                      </div>
-                      <p className="text-[11px] leading-relaxed text-zinc-300">
-                        {onSwitchToKick
-                          ? "Audio-only mode isn't supported on YouTube embeds. Switch to the Kick player for background play & Audio-only mode."
-                          : "Audio-only mode isn't supported on YouTube embeds."}
-                      </p>
-                      {onSwitchToKick && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpenMenu(null);
-                            onSwitchToKick();
-                          }}
-                          className="mt-2 w-full px-2.5 py-1.5 rounded bg-[#53FC18]/20 hover:bg-[#53FC18]/30 text-[#53FC18] text-xs font-medium cursor-pointer transition-colors"
-                        >
-                          Switch to Kick
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Captions / Subtitles Dropdown */}
-                <div ref={openMenu === 'subtitles' ? menuRef : null} className="relative">
-                  <button
-                    type="button"
-                    onClick={openSubtitlesMenu}
-                    className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors relative ${
-                      openMenu === 'subtitles' || selectedCaptionKey !== ''
-                        ? 'bg-white/20 text-white'
-                        : 'bg-white/10 hover:bg-white/20 night text-zinc-400 hover:text-zinc-200'
-                    }`}
-                    title={selectedCaptionKey ? 'Subtitles on (C to toggle)' : 'Subtitles off (C to toggle)'}
-                  >
-                    <Subtitles className="w-4 h-4" />
-                    {selectedCaptionKey !== '' && (
-                      <span className="absolute bottom-0.5 inset-x-1.5 h-[2px] rounded-full bg-youtube-fill" />
-                    )}
-                  </button>
-
-                  {openMenu === 'subtitles' && (
-                    <div className="absolute right-0 bottom-9 z-40 w-44 max-h-60 overflow-y-auto rounded-lg night bg-raised/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
-                      <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider night text-zinc-500 font-semibold border-b border-zinc-800">
-                        Subtitles
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => selectCaptionTrack(null)}
-                        className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
-                      >
-                        <span>Off</span>
-                        {selectedCaptionKey === '' && <Check className="w-3.5 h-3.5 text-youtube-fill" />}
-                      </button>
-                      {(captionTracks.length > 0 ? captionTracks : FALLBACK_YOUTUBE_TRACKS).map((tr) => (
-                        <button
-                          key={tr.key}
-                          type="button"
-                          onClick={() => selectCaptionTrack(tr)}
-                          className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between gap-2 text-zinc-200 cursor-pointer"
-                        >
-                          <span className="truncate">{tr.label}</span>
-                          {selectedCaptionKey === tr.key && (
-                            <Check className="w-3.5 h-3.5 text-youtube-fill shrink-0" />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Playback Speed Dropdown */}
-                <SpeedMenu
-                  accent="youtube"
-                  rate={rate}
-                  options={speedOptions}
-                  open={openMenu === 'speed'}
-                  menuRef={menuRef}
-                  onToggle={() => setOpenMenu((m) => (m === 'speed' ? null : 'speed'))}
-                  onSelect={selectSpeed}
-                />
-
-                {theaterToggle}
-                <button
-                  type="button"
-                  onClick={toggleFullscreen}
-                  className="p-1 hover:text-white cursor-pointer"
-                  title="Fullscreen (F)"
-                >
-                  <Maximize className="w-4 h-4" />
-                </button>
-              </div>
+              <PlayerSettings settings={settings} open={openMenu} setOpen={setOpenMenu} menuRef={menuRef} />
+              {theaterToggle}
+              <button type="button" onClick={toggleFullscreen} className="player-button" title="Fullscreen (F)">
+                <Icon name="fullscreen" />
+              </button>
       </PlayerPanel>
       )}
     </div>

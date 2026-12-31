@@ -1,11 +1,9 @@
-import { Pause, Play } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
-import { ACCENT, type PlayerAccent } from './playerAccent';
-import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
+import { PlayEye } from '../Eye';
+import { Icon } from '../Icon';
 import { formatSkipDelta, SEEK_STEP_SEC } from './usePendingSkip';
 
 interface TouchControlsProps {
-  accent: PlayerAccent;
   /** YouTube's click surface is z-10, so its buttons sit above that. */
   layer: 'z-10' | 'z-15';
   /** True after a tap. Otherwise the buttons only show while paused on small screens. */
@@ -22,7 +20,7 @@ interface TouchControlsProps {
 
 /** The large skip and play buttons over the video on touch screens. */
 export function TouchControls({
-  accent, layer, visible, playing, pendingSkipSec, lastPointerTypeRef, onTogglePlay, onSkip, onShow, onHide, children,
+  layer, visible, playing, pendingSkipSec, lastPointerTypeRef, onTogglePlay, onSkip, onShow, onHide, children,
 }: TouchControlsProps) {
   return (
     <div
@@ -58,9 +56,9 @@ export function TouchControls({
               onShow();
             }}
             aria-label={`Back ${SEEK_STEP_SEC} seconds`}
-            className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+            className="w-11 h-11 rounded-full bg-[#08162c]/60 hover:bg-[#08162c]/80 active:scale-95 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
           >
-            <SeekBack10Icon className="w-6 h-6" />
+            <Icon name="back10" className="w-7 h-7" />
           </button>
         </div>
 
@@ -74,13 +72,9 @@ export function TouchControls({
             }
           }}
           aria-label={playing ? 'Pause video' : 'Play video'}
-          className={`w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 active:scale-95 border ${ACCENT[accent].playButton} flex items-center justify-center shadow-2xl backdrop-blur-sm transition-transform cursor-pointer`}
+          className="w-24 h-[68px] active:scale-95 transition-transform cursor-pointer drop-shadow-lg"
         >
-          {playing ? (
-            <Pause className="w-6 h-6 fill-current" />
-          ) : (
-            <Play className="w-6 h-6 ml-0.5 fill-current" />
-          )}
+          <PlayEye playing={playing} className="w-full h-full" />
         </button>
 
         <div className="relative flex items-center">
@@ -92,9 +86,9 @@ export function TouchControls({
               onShow();
             }}
             aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
-            className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+            className="w-11 h-11 rounded-full bg-[#08162c]/60 hover:bg-[#08162c]/80 active:scale-95 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
           >
-            <SeekForward10Icon className="w-6 h-6" />
+            <Icon name="forward10" className="w-7 h-7" />
           </button>
           {pendingSkipSec > 0 && (
             <span className="pointer-events-none absolute left-full ml-2.5 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">

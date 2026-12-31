@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from 'react';
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { ActivityControl, ActivityPreview, type useTimelineHover } from './ChatActivity';
@@ -93,6 +93,17 @@ export function PlayerSeekbar({
     return { chapter: chapters[idx], endSec: chapters[idx + 1]?.startSec ?? duration };
   }, [hoverTimeSec, chapters, duration]);
 
+  // Cut out of the line instead of drawn on it, so the video shows through the gaps.
+  const chapterGaps = useMemo(() => {
+    const stops = chapters
+      .filter((chapter) => chapter.startSec > 0 && chapter.startSec < duration)
+      .map((chapter) => {
+        const at = `${((chapter.startSec / duration) * 100).toFixed(3)}%`;
+        return `#000 calc(${at} - 1px), transparent calc(${at} - 1px) calc(${at} + 1px), #000 calc(${at} + 1px)`;
+      });
+    return stops.length > 0 ? `linear-gradient(to right, ${stops.join(', ')})` : 'none';
+  }, [chapters, duration]);
+
   return (
     <div className="relative player-timeline" onPointerLeave={hover.clear}>
       {/* Floating Thumbnail + Chapter + Timestamp Tooltip */}
@@ -124,6 +135,7 @@ export function PlayerSeekbar({
       {/* Interactive Chapter-Segmented Seekbar */}
       <div
         ref={seekbarRef}
+        style={{ '--chapter-gaps': chapterGaps } as CSSProperties}
         onPointerMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           if (rect.width > 0) {
@@ -138,47 +150,14 @@ export function PlayerSeekbar({
           draggingRef.current = true;
           scrubTo(e.clientX);
         }}
-        className="relative py-2.5 mb-1 max-lg:portrait:py-1.5 max-lg:portrait:mb-0.5 cursor-pointer touch-none group/bar"
+        className="player-track group/bar"
       >
-        {/* Track Background */}
-        <div className="relative h-1 group-hover/bar:h-1.5 bg-white/25 rounded-full transition-all overflow-hidden">
-          {/* Buffered fill */}
-          <div
-            className="absolute inset-y-0 left-0 bg-white/35"
-            style={{ width: `${bufferedPct}%` }}
-          />
-          {/* Hover preview fill */}
-          {hoverPct !== null && (
-            <div
-              className="absolute inset-y-0 left-0 bg-white/30"
-              style={{ width: `${hoverPct * 100}%` }}
-            />
-          )}
-          {/* Played fill */}
-          <div
-            className={`absolute inset-y-0 left-0 ${ACCENT[accent].fill}`}
-            style={{ width: `${playedPct}%` }}
-          />
-          {/* Chapter divider gaps */}
-          {duration > 0 &&
-            chapters.map((ch) => {
-              if (ch.startSec <= 0) return null;
-              const pct = Math.min(100, (ch.startSec / duration) * 100);
-              return (
-                <span
-                  key={ch.id}
-                  style={{ left: `${pct}%` }}
-                  className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-[#061829]"
-                />
-              );
-            })}
+        <div className="player-line">
+          <div style={{ width: `${bufferedPct}%` }} className="player-buffered" />
+          {hoverPct !== null && <div style={{ width: `${hoverPct * 100}%` }} className="player-buffered" />}
+          <div className={ACCENT[accent].fill} style={{ width: `${playedPct}%` }} />
         </div>
-
-        {/* Scrubber thumb */}
-        <div
-          style={{ left: `${playedPct}%` }}
-          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full ${ACCENT[accent].thumb} scale-0 max-lg:portrait:scale-100 group-hover/bar:scale-100 transition-transform`}
-        />
+        <div style={{ left: `${playedPct}%` }} className="player-knob" />
       </div>
     </div>
   );

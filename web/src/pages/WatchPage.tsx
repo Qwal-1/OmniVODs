@@ -1,9 +1,10 @@
 import { ActivityProvider } from '../components/player/ChatActivity';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ExternalLink, Loader2, RectangleHorizontal, PanelsTopLeft, Scissors } from 'lucide-react';
+import { ExternalLink, Loader2 } from 'lucide-react';
 import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
-import { ActiveChapterBar, detectIncompleteLwod, findActiveChapterIndex } from '../components/chapters/ChapterPanel';
+import { detectIncompleteLwod, findActiveChapterIndex } from '../components/chapters/ChapterPanel';
+import { Icon } from '../components/Icon';
 import { loadDggAssets } from '../components/chat/dggAssets';
 import { RumblePlayer } from '../components/player/RumblePlayer';
 import { preloadThumbnailSheet, resolveKickSpriteUrl, type StoryboardSegment } from '../components/player/thumbnailSprites';
@@ -127,9 +128,6 @@ export function WatchPage() {
   const progressHoldUntilRef = useRef<number>(0);
   const startSecRef = useRef<number>(querySec);
   startSecRef.current = startSec;
-  const [chapterBarPos, setChapterBarPos] = useState<'video' | 'sidebar'>(
-    () => (preferences.chapterBarPos ?? defaults.chapterBarPos) === 'video' ? 'video' : 'sidebar'
-  );
   const [theaterEnabled, setTheaterEnabled] = useState(() => {
     try {
       return localStorage.getItem('omnivods.theaterMode') === 'true';
@@ -147,7 +145,6 @@ export function WatchPage() {
     return () => portraitQuery.removeEventListener('change', syncLayout);
   }, [portraitQuery]);
   const theaterMode = !isTvMode && !mobilePortrait && theaterEnabled;
-  const TheaterIcon = theaterMode ? PanelsTopLeft : RectangleHorizontal;
   const theaterLabel = theaterMode ? 'Exit theater mode' : 'Theater mode';
   const [chatSide, setChatSide] = useState<'left' | 'right'>(
     () => (preferences.chatSide === 'left' ? 'left' : 'right')
@@ -743,12 +740,6 @@ export function WatchPage() {
   );
 
   useEffect(() => {
-    setChapterBarPos(
-      (preferences.chapterBarPos ?? defaults.chapterBarPos) === 'video' ? 'video' : 'sidebar'
-    );
-  }, [user?.id, preferences.chapterBarPos, defaults.chapterBarPos]);
-
-  useEffect(() => {
     setChatSide(preferences.chatSide === 'left' ? 'left' : 'right');
   }, [user?.id, preferences.chatSide]);
 
@@ -782,12 +773,6 @@ export function WatchPage() {
       }
     };
   }, []);
-
-  const toggleChapterBarPos = useCallback(() => {
-    const next = chapterBarPos === 'video' ? 'sidebar' : 'video';
-    setChapterBarPos(next);
-    void updatePreferences({ chapterBarPos: next });
-  }, [chapterBarPos, updatePreferences]);
 
   const toggleChatSide = useCallback(() => {
     const next = chatSide === 'left' ? 'right' : 'left';
@@ -1003,50 +988,27 @@ export function WatchPage() {
           // Keep the toggle usable when storage is disabled.
         }
       }}
-      className={hasPlayerBar
-        ? 'theater-toggle p-1 hover:text-white cursor-pointer'
-        : 'inline-flex items-center justify-center h-7 w-7 rounded border transition-colors cursor-pointer bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-700 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 dark:border-zinc-700/80 dark:text-zinc-200'
-      }
+      className={hasPlayerBar ? 'theater-toggle player-button' : 'watch-action'}
     >
-      <TheaterIcon className="w-4 h-4" />
+      <Icon name={theaterMode ? 'theaterOff' : 'theater'} />
     </button>
   );
 
   // Live streams have no fixed end yet, and custom URLs aren't in the library that clip links point to.
   const canClip = !isTvMode && !isCustomVod && !vod.isLive && (vod.source === 'youtube' || vod.source === 'kick');
-  const playerButtons = (
-    <>
-      {canClip && (
-        <button
-          type="button"
-          onClick={() => {
-            // A full-screen player would cover the editor.
-            if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-            setChatSettingsOpen(false);
-            setClipping({ atSec: latestSecRef.current, resume: isPlaying });
-            playerRef.current?.pause?.();
-          }}
-          title="Clip this moment"
-          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] text-zinc-200 hover:text-white cursor-pointer"
-        >
-          <Scissors className="w-3.5 h-3.5" />
-          Clip
-        </button>
-      )}
-      {theaterToggle}
-    </>
-  );
+  const openClipEditor = () => {
+    // A full-screen player would cover the editor.
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    setChatSettingsOpen(false);
+    setClipping({ atSec: latestSecRef.current, resume: isPlaying });
+    playerRef.current?.pause?.();
+  };
 
-  // The light of the picture spills onto the page around it. Theater mode has no page around the video.
+  // Theater mode has no page around the video.
   const framed = !isTvMode && !theaterMode;
 
   return (
     <div className={`h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden ${framed ? 'watch-framed' : ''}`}>
-      {framed && mediaThumbnailUrl && (
-        <div className="watch-glow" aria-hidden="true">
-          <img src={mediaThumbnailUrl} alt="" />
-        </div>
-      )}
       {/* Compact Top Bar */}
       <WatchTopBar
         vod={vod}
@@ -1059,8 +1021,10 @@ export function WatchPage() {
         kickUUID={kickUUID}
         preferKick={preferKick}
         switchPlayer={switchPlayer}
-        hasPlayerBar={hasPlayerBar}
-        theaterToggle={theaterToggle}
+        chatSide={chatSide}
+        toggleChatSide={toggleChatSide}
+        onClip={canClip ? openClipEditor : undefined}
+        theaterToggle={!hasPlayerBar && theaterToggle}
       />
 
       {/* Main Theater Split */}
@@ -1079,8 +1043,8 @@ export function WatchPage() {
           live={!!vod.isLive}
           origin={replayOrigin ?? 0} duration={effectiveDurationSec} gaps={chatTimeGaps} seek={handleSeek}
         >
-        {/* Left: Player + Active Chapter Bar */}
-        <div className="watch-stage flex-1 max-lg:portrait:flex-none flex flex-col min-w-0 min-h-0 bg-black">
+        {/* Left: Player */}
+        <div data-side={chatSide} className="watch-stage flex-1 max-lg:portrait:flex-none flex flex-col min-w-0 min-h-0 bg-black">
           <div className="watch-video flex-1 min-h-[240px] max-lg:min-h-0 max-lg:portrait:flex-none max-lg:portrait:w-full relative">
             {vod.source === 'twitch' ? (
               <TwitchPlayer
@@ -1102,7 +1066,7 @@ export function WatchPage() {
               />
             ) : !useKickPlayer ? (
               <YouTubePlayer
-                theaterToggle={playerButtons}
+                theaterToggle={theaterToggle}
                 shortcutsDisabled={clipping !== null}
                 ref={playerRef}
                 externalId={vod.externalId}
@@ -1129,7 +1093,7 @@ export function WatchPage() {
                 }
               >
                 <KickHlsPlayer
-                  theaterToggle={playerButtons}
+                  theaterToggle={theaterToggle}
                   shortcutsDisabled={clipping !== null}
                   ref={playerRef}
                   externalId={kickUUID}
@@ -1168,18 +1132,6 @@ export function WatchPage() {
             )}
           </div>
 
-          {!isCustomVod && !isTvMode && !theaterMode && chapterBarPos === 'video' && (
-            <ActiveChapterBar
-              chapters={vodChapters}
-              currentTimeSec={wholeTimeSec}
-              activeIdx={activeChapterIdx}
-              durationSec={effectiveDurationSec}
-              incompleteLwod={incompleteLwod}
-              isLive={Boolean(vod.isLive)}
-              onTogglePosition={toggleChapterBarPos}
-              onSeek={handleChapterSeek}
-            />
-          )}
         </div>
 
         {clipping && (
@@ -1213,18 +1165,9 @@ export function WatchPage() {
           title="Drag to resize chat (double-click to reset)"
           onPointerDown={handleChatResizeStart}
           onDoubleClick={handleChatResizeReset}
-          className={`watch-divider hidden ${theaterMode ? '' : 'lg:flex'} w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-50 dark:bg-pane ${
-            isResizingChat ? 'bg-sky-500/15' : ''
-          }`}
-        >
-          <div
-            className={`transition-colors ${
-              isResizingChat
-                ? 'w-0.5 bg-sky-500 dark:bg-sky-400'
-                : 'w-px bg-zinc-200 dark:bg-zinc-800/90 group-hover:w-0.5 group-hover:bg-sky-500/80 dark:group-hover:bg-sky-400/80'
-            }`}
-          />
-        </div>
+          data-dragging={isResizingChat}
+          className={`watch-divider hidden ${theaterMode ? '' : 'lg:flex'}`}
+        />
 
         {/* Sidebar: DGG Chat Replay + Chapters Tabs */}
         {(!isTvMode || tvChatVisible) && (
@@ -1239,8 +1182,6 @@ export function WatchPage() {
             chatWidth={chatWidth}
             chatSide={chatSide}
             toggleChatSide={toggleChatSide}
-            chapterBarPos={chapterBarPos}
-            toggleChapterBarPos={toggleChapterBarPos}
             rightTab={rightTab}
             setRightTab={setRightTab}
             chatSettingsOpen={chatSettingsOpen}

@@ -1191,11 +1191,11 @@ export function ChatReplay({
   const showTopBar = hasStatusBanner || !hideInternalSettingsButton;
 
   return (
-    <div className="relative flex flex-col h-full bg-white dark:bg-pane text-[13px] leading-[1.38] max-lg:landscape:text-[12px] max-lg:landscape:leading-[1.3]">
+    <div className="chat-surface relative flex flex-col h-full bg-white dark:bg-pane text-[13px] leading-[1.38] max-lg:landscape:text-[12px] max-lg:landscape:leading-[1.3]">
       {/* Slim Chat Status / Settings Bar (hidden when empty & cog lives in tab bar) */}
       {showTopBar && (
         <div
-          className={`h-8 max-lg:landscape:h-6 px-2.5 max-lg:landscape:px-2 bg-white dark:bg-pane flex items-center justify-between gap-2 shrink-0 ${
+          className={`h-8 max-lg:landscape:h-6 px-2.5 max-lg:landscape:px-2 flex items-center justify-between gap-2 shrink-0 ${
             chatSide === 'left' ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse' : ''
           }`}
         >

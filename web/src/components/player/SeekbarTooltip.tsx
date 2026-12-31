@@ -37,11 +37,11 @@ export function SeekbarTooltip({
       }}
       className="seek-preview pointer-events-none absolute bottom-7 -translate-x-1/2 z-30 flex flex-col items-center"
     >
-      <div className="seek-card w-[220px] rounded-lg night bg-field/95 border border-zinc-700/90 p-1.5 shadow-2xl text-center backdrop-blur flex flex-col items-center">
+      <div className="seek-card w-[224px] rounded-lg night bg-field/95 p-1.5 shadow-2xl text-center flex flex-col items-center">
         {sprite && (
           <div
             style={spriteStyle(sprite)}
-            className="seek-thumbnail rounded overflow-hidden bg-zinc-900 border border-zinc-800/80 mb-1.5 shrink-0"
+            className="seek-thumbnail rounded overflow-hidden bg-zinc-900 mb-1.5 shrink-0"
           />
         )}
         <div className="seek-details px-1">
@@ -49,19 +49,19 @@ export function SeekbarTooltip({
             <div className="seek-chapter mb-0.5 space-y-0.5">
               {hoverChapter.subject && (
                 <span
-                  className={`inline-block px-1.5 py-0 rounded border text-[10px] font-medium ${subjectColor(
+                  className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${subjectColor(
                     hoverChapter.subject
                   )}`}
                 >
                   {hoverChapter.subject}
                 </span>
               )}
-              <p className="text-[11px] font-medium text-white leading-snug line-clamp-2">
+              <p className="text-sm font-medium text-white leading-snug">
                 {hoverChapter.topic}
               </p>
             </div>
           )}
-          <span className="font-mono text-[11px] text-zinc-200 font-semibold">
+          <span className="text-sm tabular-nums text-zinc-200 font-semibold">
             {formatHMS(hoverTimeSec)}
           </span>
           {children}

@@ -66,8 +66,15 @@ Rejected: Loading the font from Google Fonts, which would send every visitor's a
 Consequences: `zinc` classes are blue outside TV mode. Use the named colours instead of hex values, and check shared components in TV mode too.
 
 ## D-010: Split thumbnails blink, and the player has one floating panel
-Date: 2026-12-31 | Status: Accepted
+Date: 2026-12-31 | Status: Partly replaced by D-011 (bars, panel and highlight colour)
 Decision: A VOD with both recordings shows one card, split along a curved line. Pointing at a side shuts the card along that line and opens it on that recording. The curves are CSS clip paths driven by registered custom properties (`split-thumbnail.css`). Both players share `PlayerPanel`, a see-through panel over the video that sits below it on an upright phone. Chat activity is drawn as thin bars (`bars` in `activity.ts`). The highlight colour is purple, set once by `--highlight` in `theme.css`.
 Why: The owner picked these from mockups (owner, 2026-12-31). Red and green no longer mark the two players, so the choice needed another sign.
 Rejected: Buttons to switch the picture, and more eyes on the card, which the owner found too much.
 Consequences: Touch screens have no blink, only the split. Old browsers without `@property` swap the pictures without the animation. The clip editor still draws chat activity as a filled wave.
+
+## D-011: The player page has an eyelid for chapters and one settings menu
+Date: 2026-12-31 | Status: Accepted
+Decision: The current chapter is an eyelid above chat (`ChapterLid`). Opening it slides the lid over chat with all chapters. The bar below the video is gone. The timeline lies on top of the buttons, which are one pill or a thin row, kept per browser (`playerLayout.ts`). Speed, quality, subtitles, heatmap and audio-only share one menu (`PlayerSettings`), and seldom used links sit in a menu in the top bar (`WatchMenu`). Chat activity is a filled wave again, small on an upright phone until the viewer seeks. The colours are blue-violet, with the page background in `--fade`.
+Why: The owner picked these from mockups (owner, 2026-12-31). The panel covered too much of the video, the bars were hard to read, and the purple looked like Twitch.
+Rejected: Controls below the video on a large screen, vertical controls, and a mirrored heatmap.
+Consequences: `chapterBarPos` stays in the API and saved preferences, but the website ignores it. Android TV keeps its own chapter bar and controls.

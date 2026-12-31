@@ -1,10 +1,11 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { PlayEye } from '../Eye';
+import { usePlayerLayout } from './playerLayout';
 import './player-panel.css';
 
 /**
- * The see-through panel with the timeline and the buttons. It floats over the video, and sits below it
- * on a phone held upright. Android TV has its own controls.
+ * The timeline and the buttons over the video. They sit below it on a phone held upright.
+ * Android TV has its own controls.
  */
 export function PlayerPanel({ panelRef, visible, playing, onTogglePlay, onClick, timeline, children }: {
   panelRef: RefObject<HTMLDivElement | null>;
@@ -16,26 +17,30 @@ export function PlayerPanel({ panelRef, visible, playing, onTogglePlay, onClick,
   timeline?: ReactNode;
   children: ReactNode;
 }) {
+  const [layout] = usePlayerLayout();
   return (
     <div
       ref={panelRef}
       data-tv-hide
+      data-layout={layout}
       onClick={onClick}
-      className={`player-panel activity-overlay night z-20 transition-opacity duration-200 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
-        timeline ? 'has-timeline' : ''
-      } ${visible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+      className={`player-panel activity-overlay z-20 transition-opacity duration-200 max-lg:portrait:opacity-100 max-lg:portrait:pointer-events-auto ${
+        visible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+      }`}
     >
-      <button
-        type="button"
-        onClick={onTogglePlay}
-        className="player-eye cursor-pointer"
-        title="Play/Pause (Space)"
-        aria-label={playing ? 'Pause' : 'Play'}
-      >
-        <PlayEye playing={playing} className="w-full h-full" />
-      </button>
       {timeline}
-      <div className="player-controls flex items-center justify-between text-xs text-zinc-200">{children}</div>
+      <div className="player-controls">
+        <button
+          type="button"
+          onClick={onTogglePlay}
+          className="player-eye"
+          title="Play/Pause (Space)"
+          aria-label={playing ? 'Pause' : 'Play'}
+        >
+          <PlayEye playing={playing} className="w-full h-full" />
+        </button>
+        {children}
+      </div>
     </div>
   );
 }

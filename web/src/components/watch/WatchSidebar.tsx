@@ -1,9 +1,10 @@
 import type { ComponentProps, CSSProperties, Dispatch, RefObject, SetStateAction } from 'react';
-import { ChevronLeft, ChevronRight, Clock, ListVideo, Loader2, MessageSquare, Settings } from 'lucide-react';
 import type { Chapter, VODDetail } from '../../api/client';
-import { formatHMS } from '../../lib/format';
-import { ActiveChapterBar, ChapterList, type detectIncompleteLwod } from '../chapters/ChapterPanel';
+import { ChapterLid } from '../chapters/ChapterLid';
+import { ChapterList } from '../chapters/ChapterList';
+import { ActiveChapterBar, type detectIncompleteLwod } from '../chapters/ChapterPanel';
 import { ChatReplay, type ChatTimeGap } from '../chat/ChatReplay';
+import { Icon } from '../Icon';
 import { TV_CHAT_FONT_OPTIONS, computeTvOverlayBoxStyle, type TvChatLayoutSettings } from '../tv/TvWatchOverlay';
 
 export function WatchSidebar({
@@ -17,8 +18,6 @@ export function WatchSidebar({
   chatWidth,
   chatSide,
   toggleChatSide,
-  chapterBarPos,
-  toggleChapterBarPos,
   rightTab,
   setRightTab,
   chatSettingsOpen,
@@ -48,8 +47,6 @@ export function WatchSidebar({
   chatWidth: number | null;
   chatSide: 'left' | 'right';
   toggleChatSide: () => void;
-  chapterBarPos: 'video' | 'sidebar';
-  toggleChapterBarPos: () => void;
   rightTab: 'chat' | 'chapters';
   setRightTab: (value: 'chat' | 'chapters') => void;
   chatSettingsOpen: boolean;
@@ -69,8 +66,34 @@ export function WatchSidebar({
   handleChapterSeek: (sec: number) => void;
   handleSaveSync: ComponentProps<typeof ChatReplay>['onSaveSync'];
 }) {
+  const hasLid = !isCustomVod && !isTvMode;
+  const listOpen = rightTab === 'chapters';
+  const chat = (
+    <ChatReplay
+      vodId={vod.id}
+      vodDate={vod.date}
+      chatStartMs={vod.chatStartMs}
+      onReplayOrigin={setReplayOrigin}
+      startTimeSource={vod.startTimeSource}
+      manualOffsetSec={vod.manualOffsetSec}
+      hasPersonalSync={Boolean(vod.hasPersonalSync)}
+      currentTimeSec={currentTimeSec}
+      timeGaps={chatTimeGaps}
+      isPlaying={isPlaying}
+      isAdmin={isAdmin && !isCustomVod}
+      settingsOpen={chatSettingsOpen}
+      onSettingsOpenChange={setChatSettingsOpen}
+      externalSettingsBtnRef={chatSettingsBtnRef}
+      hideInternalSettingsButton={!isCustomVod}
+      chatSide={chatSide}
+      onToggleChatSide={toggleChatSide}
+      onSeekToTime={handleSeek}
+      onSaveSync={handleSaveSync}
+    />
+  );
   return (
     <aside
+      data-side={chatSide}
       style={
         isTvMode
           ? tvChatLayout.mode === 'overlay'
@@ -99,139 +122,61 @@ export function WatchSidebar({
           : `w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] ${
               chatWidth !== null ? 'lg:w-[var(--chat-width)] lg:max-w-[calc(100%-160px)]' : 'lg:w-[370px] xl:w-[400px]'
             }`
-      } h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink border-t max-lg:landscape:border-t-0 lg:border-t-0 ${
-        chatSide === 'left' ? 'max-lg:landscape:border-r' : 'max-lg:landscape:border-l'
-      } border-zinc-200 dark:border-page ${theaterMode ? 'hidden' : 'flex'} flex-col min-h-0 bg-white dark:bg-pane`}
+      } h-[45vh] max-lg:landscape:h-auto lg:h-auto shrink-0 max-lg:portrait:h-auto max-lg:portrait:flex-1 max-lg:portrait:shrink ${
+        theaterMode ? 'hidden' : 'flex'
+      } watch-side flex-col min-h-0 bg-white dark:bg-pane`}
     >
-      {!isCustomVod && (isTvMode ? tvChatLayout.mode === 'side' : chapterBarPos === 'sidebar') && (
+      {!isCustomVod && isTvMode && tvChatLayout.mode === 'side' && (
         <ActiveChapterBar
           chapters={vodChapters}
           currentTimeSec={wholeTimeSec}
           activeIdx={activeChapterIdx}
           durationSec={effectiveDurationSec}
           incompleteLwod={incompleteLwod}
-          isLive={Boolean(vod.isLive)}
-          compact
-          tvMode={isTvMode}
-          onTogglePosition={toggleChapterBarPos}
-          onSeek={handleChapterSeek}
         />
       )}
-      {!isCustomVod && (
-        <div
-          data-tv-hide
-          className={`flex items-stretch ${
-            chatSide === 'left' ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse' : ''
-          } gap-1 px-1.5 py-1.5 max-lg:landscape:py-0.5 bg-white dark:bg-pane shrink-0 text-sm`}
-        >
-          <button
-            type="button"
-            onClick={toggleChatSide}
-            className="hidden max-lg:landscape:inline-flex lg:inline-flex px-2 rounded-lg items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-            title={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
-            aria-label={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
-          >
-            {chatSide === 'left' ? (
-              <ChevronRight className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronLeft className="w-3.5 h-3.5" />
-            )}
-          </button>
-          <button
-            onClick={() => setRightTab('chat')}
-            className={`flex-1 min-w-0 overflow-hidden whitespace-nowrap px-1 h-9 max-lg:landscape:h-7 rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-              rightTab === 'chat'
-                ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-white font-bold'
-                : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800/60'
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">DGG chat</span>
-          </button>
-          <button
-            onClick={() => {
-              setRightTab('chapters');
-              setChatSettingsOpen(false);
-            }}
-            className={`flex-1 min-w-0 overflow-hidden whitespace-nowrap px-1 h-9 max-lg:landscape:h-7 rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-              rightTab === 'chapters'
-                ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-white font-bold'
-                : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800/60'
-            }`}
-          >
-            <ListVideo className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Chapters ({vod.chapters.length})</span>
-            {syncingChapters ? (
-              <span
-                className="inline-flex text-sky-500 dark:text-sky-400"
-                title="Checking LWOD archive for chapters…"
+      {hasLid ? (
+        <ChapterLid
+          chapters={vodChapters}
+          activeIdx={activeChapterIdx}
+          currentTimeSec={wholeTimeSec}
+          durationSec={effectiveDurationSec}
+          incompleteLwod={incompleteLwod}
+          isLive={Boolean(vod.isLive)}
+          syncing={syncingChapters}
+          open={listOpen}
+          onToggle={() => {
+            setRightTab(listOpen ? 'chat' : 'chapters');
+            setChatSettingsOpen(false);
+          }}
+          onSeek={handleChapterSeek}
+          buttons={
+            <>
+              <button
+                type="button"
+                onClick={toggleChatSide}
+                className="max-lg:portrait:!hidden"
+                title={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
+                aria-label={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
               >
-                <Loader2 className="w-3 h-3 animate-spin" />
-              </span>
-            ) : incompleteLwod ? (
-              <span
-                className="inline-flex text-zinc-400 dark:text-zinc-500"
-                title={
-                  vod.isLive
-                    ? 'LWOD in progress — chapters auto-refresh every 5 min'
-                    : `LWOD chapters currently end at ${formatHMS(incompleteLwod.coveredUntilSec)}`
-                }
+                <Icon name="otherSide" className={chatSide === 'left' ? 'rotate-180' : ''} />
+              </button>
+              <button
+                ref={chatSettingsBtnRef}
+                type="button"
+                onClick={() => {
+                  setRightTab('chat');
+                  setChatSettingsOpen((v) => listOpen || !v);
+                }}
+                aria-pressed={chatSettingsOpen}
+                title="Chat settings"
+                aria-label="Chat settings"
               >
-                <Clock className="w-3 h-3" />
-              </span>
-            ) : null}
-          </button>
-          <button
-            ref={chatSettingsBtnRef}
-            type="button"
-            onClick={() => {
-              if (rightTab !== 'chat') {
-                setRightTab('chat');
-                setChatSettingsOpen(true);
-              } else {
-                setChatSettingsOpen((v) => !v);
-              }
-            }}
-            className={`px-2.5 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-              chatSettingsOpen && rightTab === 'chat'
-                ? 'bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-white'
-                : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800'
-            }`}
-            title="Chat settings"
-            aria-label="Chat settings"
-          >
-            <Settings className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      <div className="flex-1 min-h-0">
-        <div className={isCustomVod || rightTab === 'chat' ? 'h-full' : 'hidden'}>
-          <ChatReplay
-            vodId={vod.id}
-            vodDate={vod.date}
-            chatStartMs={vod.chatStartMs}
-            onReplayOrigin={setReplayOrigin}
-            startTimeSource={vod.startTimeSource}
-            manualOffsetSec={vod.manualOffsetSec}
-            hasPersonalSync={Boolean(vod.hasPersonalSync)}
-            currentTimeSec={currentTimeSec}
-            timeGaps={chatTimeGaps}
-            isPlaying={isPlaying}
-            isAdmin={isAdmin && !isCustomVod}
-            settingsOpen={chatSettingsOpen}
-            onSettingsOpenChange={setChatSettingsOpen}
-            externalSettingsBtnRef={chatSettingsBtnRef}
-            hideInternalSettingsButton={!isCustomVod}
-            chatSide={chatSide}
-            onToggleChatSide={toggleChatSide}
-            onSeekToTime={handleSeek}
-            onSaveSync={handleSaveSync}
-          />
-        </div>
-        {/* Reopen with playback following and no filters hiding the current chapter. */}
-        {!isCustomVod && rightTab === 'chapters' && (
-          <div className="h-full">
+                <Icon name="chatSettings" />
+              </button>
+            </>
+          }
+          list={
             <ChapterList
               key={vod.id}
               chapters={vodChapters}
@@ -239,12 +184,15 @@ export function WatchSidebar({
               incompleteLwod={incompleteLwod}
               isLive={Boolean(vod.isLive)}
               lwodUrl={vod.sheetUrl}
-              isOpen={!theaterMode}
               onSeek={handleChapterSeek}
             />
-          </div>
-        )}
-      </div>
+          }
+        >
+          {chat}
+        </ChapterLid>
+      ) : (
+        <div className="flex-1 min-h-0">{chat}</div>
+      )}
     </aside>
   );
 }

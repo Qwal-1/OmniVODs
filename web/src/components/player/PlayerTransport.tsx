@@ -1,8 +1,6 @@
-import { Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ActivitySettings } from './ChatActivity';
+import { Icon } from '../Icon';
 import { ACCENT, type PlayerAccent } from './playerAccent';
-import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { formatSkipDelta, SEEK_STEP_SEC } from './usePendingSkip';
 
 interface PlayerTransportProps {
@@ -24,51 +22,45 @@ export function PlayerTransport({
   accent, pendingSkipSec, muted, volume, maxVolume, onSkip, onToggleMute, onVolumeChange, children,
 }: PlayerTransportProps) {
   return (
-    <div className="flex items-center gap-3">
-      <ActivitySettings />
+    <div className="player-transport">
       <button
         type="button"
         onClick={() => onSkip(-SEEK_STEP_SEC)}
-        className="hidden lg:inline-flex items-center justify-center transport-button cursor-pointer"
+        className="player-button"
         title={`Back ${SEEK_STEP_SEC}s (J)`}
         aria-label={`Back ${SEEK_STEP_SEC} seconds`}
       >
-        <SeekBack10Icon className="w-[18px] h-[18px]" />
+        <Icon name="back10" className="w-7 h-7" />
       </button>
-
       <button
         type="button"
         onClick={() => onSkip(SEEK_STEP_SEC)}
-        className="hidden lg:inline-flex items-center justify-center transport-button cursor-pointer"
+        className="player-button"
         title={`Forward ${SEEK_STEP_SEC}s (L)`}
         aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
       >
-        <SeekForward10Icon className="w-[18px] h-[18px]" />
+        <Icon name="forward10" className="w-7 h-7" />
       </button>
 
       {pendingSkipSec !== 0 && (
-        <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white/15 text-white text-[11px] font-semibold tabular-nums">
+        <span className="hidden lg:inline-flex items-center px-2 py-0.5 rounded-full bg-white/20 text-sm font-semibold tabular-nums">
           {formatSkipDelta(pendingSkipSec)}
         </span>
       )}
 
-      <div className="flex items-center gap-1.5 group/vol">
-        <button
-          type="button"
-          onClick={onToggleMute}
-          className="transport-button cursor-pointer"
-          title="Mute (M)"
-        >
-          {muted || volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+      <div className="player-volume">
+        <button type="button" onClick={onToggleMute} className="player-button" title="Mute (M)">
+          <Icon name={muted || volume === 0 ? 'muted' : 'volume'} />
         </button>
         <input
           type="range"
+          aria-label="Volume"
           min={0}
           max={maxVolume}
           step={maxVolume / 20}
           value={muted ? 0 : volume}
           onChange={(e) => onVolumeChange(Number(e.target.value))}
-          className={`w-16 ${ACCENT[accent].slider} h-1 cursor-pointer hidden sm:block`}
+          className={ACCENT[accent].slider}
         />
       </div>
 

@@ -40,6 +40,11 @@ export function useChatResize({
         Math.max(MIN_CHAT_WIDTH, Math.floor(containerWidth - MIN_PLAYER_WIDTH))
       );
 
+      // Keep the gap between the mouse and the chat's edge, so the width doesn't jump at the start.
+      const widthAt = (clientX: number) => (chatSide === 'left' ? clientX - containerLeft : containerRight - clientX);
+      const chatNow = e.currentTarget.nextElementSibling?.getBoundingClientRect().width;
+      const gap = chatNow ? widthAt(startX) - chatNow : 0;
+
       let dragging = false;
       let latestWidth: number | null = null;
 
@@ -49,7 +54,7 @@ export function useChatResize({
           dragging = true;
           setIsResizingChat(true);
         }
-        const raw = chatSide === 'left' ? ev.clientX - containerLeft : containerRight - ev.clientX;
+        const raw = widthAt(ev.clientX) - gap;
         const clamped = Math.round(Math.min(maxWidth, Math.max(MIN_CHAT_WIDTH, raw)));
         latestWidth = clamped;
         setChatWidth(clamped);

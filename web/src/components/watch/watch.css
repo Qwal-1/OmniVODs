@@ -1,0 +1,183 @@
+.watch-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 56px;
+  padding: 0 14px;
+  color: var(--menu-ink);
+}
+.watch-bar[data-theater] {
+  background: var(--menu-surface);
+}
+.watch-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.watch-action svg {
+  max-width: 23px;
+}
+.watch-action:is(:hover, [aria-expanded='true']) {
+  background: color-mix(in srgb, var(--menu-accent) 22%, transparent);
+}
+.watch-live {
+  flex: none;
+  padding: 1px 9px;
+  border-radius: 11px;
+  background: #d92424;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+.watch-menu {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 70px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--menu-surface);
+  color: var(--menu-ink);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+}
+.watch-menu > * {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.watch-menu > :hover {
+  background: color-mix(in srgb, var(--menu-accent) 18%, transparent);
+}
+.watch-menu svg {
+  width: 21px;
+  height: 21px;
+  color: var(--menu-accent);
+}
+:is(.watch-bar, .watch-menu) :focus-visible {
+  outline: 2px solid var(--menu-accent);
+  outline-offset: 1px;
+}
+
+/* The page behind the video, the chat on it, and the grip between them. Theater mode has none of it. */
+.watch-framed {
+  background: var(--fade);
+}
+.watch-framed .watch-stage {
+  background: none;
+}
+@media (max-width: 1023px) and (orientation: landscape) {
+  .watch-framed .watch-stage {
+    background: #000;
+  }
+}
+.watch-framed .watch-side {
+  --watch-pane: rgb(255 255 255 / 0.55);
+  background: var(--watch-pane);
+  color: var(--menu-ink);
+}
+.dark .watch-framed .watch-side {
+  --watch-pane: rgb(4 12 30 / 0.5);
+}
+.watch-framed .watch-side .chat-surface {
+  background: none;
+}
+@media (width >= 64rem) {
+  .watch-framed .watch-side {
+    margin: 0 12px 12px 0;
+    border-radius: 18px;
+    overflow: hidden;
+  }
+  .watch-framed .watch-side[data-side='left'] {
+    margin: 0 0 12px 12px;
+  }
+  .watch-framed .watch-stage {
+    container-type: size;
+    align-items: center;
+    justify-content: center;
+    margin: 0 0 12px 12px;
+  }
+  .watch-framed .watch-stage[data-side='left'] {
+    margin: 0 12px 12px 0;
+  }
+  .watch-framed .watch-video {
+    flex: none;
+    min-height: 0;
+    width: min(100cqw, 100cqh * 16 / 9);
+    aspect-ratio: 16 / 9;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #000;
+  }
+}
+@media (max-width: 1023px) and (orientation: portrait) {
+  .watch-framed .watch-side {
+    border-radius: 18px 18px 0 0;
+    overflow: hidden;
+  }
+}
+
+.watch-divider {
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.watch-divider::before {
+  content: '';
+  width: 4px;
+  height: 44px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--menu-ink) 30%, transparent);
+  transition: background 150ms, height 150ms;
+}
+.watch-divider:is(:hover, [data-dragging='true'])::before {
+  height: 64px;
+  background: var(--menu-accent);
+}
+
+@media (max-width: 1279px) {
+  .watch-action > span {
+    display: none;
+  }
+}
+@media (max-width: 639px) {
+  .watch-bar {
+    height: 50px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .watch-action {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 1023px) and (orientation: landscape) {
+  .watch-bar {
+    height: 40px;
+  }
+  .watch-action {
+    height: 34px;
+  }
+}

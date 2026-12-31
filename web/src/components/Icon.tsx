@@ -1,0 +1,173 @@
+import type { ReactNode } from 'react';
+
+const solid = { fill: 'currentColor' } as const;
+
+/** One family of round, thick icons that sit well next to the eye. */
+const SHAPES = {
+  back10: (
+    <>
+      <path d="M6.3 5.6A9 9 0 1 0 12 3" />
+      <path d="M12.4 .7v4.6L8.6 3z" {...solid} strokeWidth="1.2" />
+      <TenText />
+    </>
+  ),
+  forward10: (
+    <>
+      <path d="M17.7 5.6A9 9 0 1 1 12 3" />
+      <path d="M11.6 .7v4.6L15.4 3z" {...solid} strokeWidth="1.2" />
+      <TenText />
+    </>
+  ),
+  volume: (
+    <>
+      <path d="M4 9.8v4.4h3.4L12 18V6L7.4 9.8z" {...solid} />
+      <path d="M16 9.2a4.2 4.2 0 0 1 0 5.6M18.8 6.6a8 8 0 0 1 0 10.8" />
+    </>
+  ),
+  muted: (
+    <>
+      <path d="M4 9.8v4.4h3.4L12 18V6L7.4 9.8z" {...solid} />
+      <path d="m16 9.5 5 5M21 9.5l-5 5" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M4 8h7M17 8h3M4 16h3M13 16h7" />
+      <circle cx="14" cy="8" r="2.6" {...solid} />
+      <circle cx="10" cy="16" r="2.6" {...solid} />
+    </>
+  ),
+  chatSettings: (
+    <>
+      <path d="M4 8h7M17 8h3M4 16h3M13 16h7" />
+      <circle cx="14" cy="8" r="2.6" />
+      <circle cx="10" cy="16" r="2.6" />
+    </>
+  ),
+  theater: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="3.5" />
+      <path d="M8 12H6.8M17.2 12H16" />
+    </>
+  ),
+  theaterOff: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="3.5" />
+      <path d="M15 6v12" />
+    </>
+  ),
+  fullscreen: <path d="M4 9V7a3 3 0 0 1 3-3h2M15 4h2a3 3 0 0 1 3 3v2M20 15v2a3 3 0 0 1-3 3h-2M9 20H7a3 3 0 0 1-3-3v-2" />,
+  subtitles: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="4" />
+      <path d="M7.5 14.5h4M15 14.5h1.5M7.5 10.5H9M12.5 10.5h4" />
+    </>
+  ),
+  heatmap: <path d="M3 18c3 0 3-7 5.5-7s2 3.5 4 3.5S15 5 17 5s2 13 4 13z" {...solid} />,
+  speed: <path d="M4.5 17a8.5 8.5 0 1 1 15 0M12 14l3.5-4.5" />,
+  quality: (
+    <>
+      <path d="M12 3.5 20 8l-8 4.5L4 8z" />
+      <path d="m4 12.5 8 4.5 8-4.5M4 16.5 12 21l8-4.5" />
+    </>
+  ),
+  audio: (
+    <>
+      <path d="M4 15v-2.5a8 8 0 0 1 16 0V15" />
+      <path d="M5 14v4.5M19 14v4.5" strokeWidth="4.2" />
+    </>
+  ),
+  pip: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="4" />
+      <rect x="12" y="11.5" width="5.5" height="4" rx="1" {...solid} />
+    </>
+  ),
+  controls: (
+    <>
+      <path d="M4 8h16" />
+      <rect x="4" y="13" width="16" height="6" rx="3" />
+    </>
+  ),
+  clip: (
+    <>
+      <circle cx="6.5" cy="7" r="2.8" />
+      <circle cx="6.5" cy="17" r="2.8" />
+      <path d="M9 8.6 20 17M9 15.4 20 7" />
+    </>
+  ),
+  share: <path d="M12 15V4M8 7.5 12 3.8l4 3.7M5 12v5a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-5" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  more: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth="4" />,
+  sheet: (
+    <>
+      <rect x="4" y="3.5" width="16" height="17" rx="3.5" />
+      <path d="M8 9h8M8 13h8M8 17h4" />
+    </>
+  ),
+  external: <path d="M13 4h7v7M20 4l-9 9M18 14v3a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h3" />,
+  otherSide: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="4" />
+      <path d="M14.5 5v14M10.5 9.5 8 12l2.5 2.5" />
+    </>
+  ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 3v1M12 20v1M3 12h1M20 12h1M5.6 5.6l.7.7M17.7 17.7l.7.7M5.6 18.4l.7-.7M17.7 6.3l.7-.7" />
+    </>
+  ),
+  bug: <path d="M8 9.5a4 4 0 0 1 8 0V15a4 4 0 0 1-8 0zM8 12H4M20 12h-4M8.5 8 5.5 5.5M15.5 8l3-2.5M8.5 16l-3 2.5M15.5 16l3 2.5" />,
+  previous: <path d="m14.5 6-6 6 6 6" />,
+  next: <path d="m9.5 6 6 6-6 6" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  find: (
+    <>
+      <circle cx="10.8" cy="10.8" r="6.3" />
+      <path d="m15.6 15.6 4.4 4.4" />
+    </>
+  ),
+} satisfies Record<string, ReactNode>;
+
+function TenText() {
+  return (
+    <text
+      x="12"
+      y="15.7"
+      textAnchor="middle"
+      fill="currentColor"
+      stroke="none"
+      fontSize="9.5"
+      fontWeight="800"
+      letterSpacing="-.4"
+      fontFamily="Gabarito, ui-sans-serif, system-ui, sans-serif"
+    >
+      10
+    </text>
+  );
+}
+
+export type IconName = keyof typeof SHAPES;
+
+export function Icon({ name, className = 'w-6 h-6' }: { name: IconName; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`shrink-0 ${className}`}
+      aria-hidden="true"
+    >
+      {SHAPES[name]}
+    </svg>
+  );
+}

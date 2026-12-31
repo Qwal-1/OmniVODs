@@ -42,12 +42,21 @@ html {
 
 html:not(.tv-mode) {
   /* The highlight colour. Change it here: first on dark blue, then on light blue. */
-  --highlight: #c7adff;
-  --highlight-hover: #d9c8ff;
-  --on-highlight: #1c0a45;
-  --highlight-light: #5a2fc2;
-  --highlight-light-hover: #6f45d6;
+  --highlight: #aebcff;
+  --highlight-hover: #c8d2ff;
+  --on-highlight: #0c1546;
+  --highlight-light: #3f4fc0;
+  --highlight-light-hover: #5463d2;
   --on-highlight-light: #fff;
+  /* The page behind the library and the player, from blue to a hint of violet. */
+  --fade: linear-gradient(172deg, #b9e2f9 0%, #c7d9fb 42%, #cfd2fa 76%, #d6cdf6 100%);
+  --lid-surface: #f4f6ff;
+  --lid-hover: #fff;
+  --lid-field: #dfe5fb;
+  --menu-surface: #fff;
+  --menu-ink: #0b2743;
+  --menu-accent: var(--highlight-light);
+  --menu-on-accent: var(--on-highlight-light);
   --youtube-glow: 0 0 0 2px #0b2743;
   --kick-glow: 0 0 0 2px #0b2743;
   --default-font-family: Gabarito, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -60,10 +69,10 @@ html:not(.tv-mode) {
   /* Only `dark:` classes and the menus over the video use these, so both themes share them. */
   --color-page: #103457;
   --color-field: #0b2743;
-  --color-pane: #061829;
+  --color-pane: #0d1831;
   --color-bar: #103457;
   --color-raised: #143d64;
-  --color-menu: #17446f;
+  --color-menu: #223660;
   --color-ink: #f7fbff;
   --color-progress: var(--highlight);
   --color-youtube-fill: var(--color-progress);
@@ -94,6 +103,17 @@ html:not(.dark):not(.tv-mode) {
   --color-on-go: var(--on-highlight-light);
   --color-eye-iris: #0f76c2;
   --color-eye-lid: #5fb2e2;
+}
+
+html.dark:not(.tv-mode) {
+  --fade: linear-gradient(172deg, #10375a 0%, #182f58 38%, #222852 72%, #2c2350 100%);
+  --lid-surface: #273c6b;
+  --lid-hover: #314a80;
+  --lid-field: #35497c;
+  --menu-surface: #223660;
+  --menu-ink: #f7fbff;
+  --menu-accent: var(--highlight);
+  --menu-on-accent: var(--on-highlight);
 }
 
 /* `.night` marks parts that stay dark in the light theme, such as the video controls. */

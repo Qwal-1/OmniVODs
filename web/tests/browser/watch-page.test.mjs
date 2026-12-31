@@ -22,6 +22,36 @@ test('opening a VOD shows its title, chat and chapters', async t => {
   await page.getByRole('link', { name: /Audience questions/ }).waitFor();
 });
 
+test('the chapter lid opens over chat and closes again', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await waitForPosition(page, 600, '10:00');
+  const lid = page.getByRole('button', { name: 'Chapters (2)' });
+  const list = page.getByPlaceholder('Find a chapter');
+  await lid.click();
+  await list.fill('audience');
+  await page.getByRole('link', { name: /Opening the budget/ }).waitFor({ state: 'detached' });
+  // The playing chapter is filtered away, so there is a way back to it.
+  await page.getByRole('button', { name: 'Current chapter' }).click();
+  await page.locator('a[aria-current]', { hasText: 'Opening the budget' }).waitFor();
+  // The list moves on with playback.
+  await page.evaluate(() => { window.fakePlayer.position = 3700; });
+  await page.locator('a[aria-current]', { hasText: 'Audience questions' }).waitFor();
+  await lid.click();
+  await list.waitFor({ state: 'detached' });
+});
+
+test('the menu in the top bar moves chat to the other side', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await waitForPosition(page, 600, '10:00');
+  const chatLeft = () => page.locator('aside').evaluate(el => el.getBoundingClientRect().left);
+  assert.ok(await chatLeft() > 100);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('link', { name: 'LWOD sheet' }).waitFor();
+  await page.locator('.watch-menu').getByRole('button', { name: 'Move chat to left side' }).click();
+  await page.locator('.watch-menu').waitFor({ state: 'detached' });
+  assert.ok(await chatLeft() < 100);
+});
+
 test('clicking a chapter seeks there, and a guest resumes there after a reload', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1');
   await page.getByRole('button', { name: 'Chapters (2)' }).click();

@@ -1,7 +1,6 @@
 .activity-control,
 .activity-settings {
   position: relative;
-  color: #fafafa;
   font-size: 12px;
   line-height: 1.45;
   button {
@@ -16,93 +15,14 @@
   display: flow-root;
   z-index: 5;
 }
-.player-controls {
-  container-type: inline-size;
-}
-.player-controls:has(.activity-settings) {
-  position: relative;
-  z-index: 6;
-}
 .activity-settings {
-  position: static;
-  flex: none;
+  padding: 4px 12px 10px;
+  font-size: 15px;
 }
-.activity-settings .activity-toggle {
-  border-radius: 5px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  background-color: #ffffff10;
+.activity-settings > * + * {
+  margin-top: 14px;
 }
-.activity-settings .activity-toggle:is(:hover, :focus-visible, [aria-expanded='true']) {
-  background-color: #ffffff25;
-}
-/* Match the desktop controls' 28px face while keeping the 32px hit area. */
-@media (min-width: 1024px) {
-  .transport-button {
-    position: relative;
-    isolation: isolate;
-    color: inherit;
-  }
-  .transport-button::before {
-    content: '';
-    z-index: -1;
-    background-color: #ffffff29;
-    opacity: 0;
-    position: absolute;
-    inset: 50% auto auto 50%;
-    transform: translate(-50%, -50%);
-    width: 28px;
-    height: 28px;
-    border-radius: 5px;
-  }
-  .transport-button:is(:hover, :focus-visible) {
-    color: white;
-  }
-  .transport-button:is(:hover, :focus-visible)::before {
-    opacity: 1;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .transport-button::before {
-      transition: opacity 120ms ease-out;
-    }
-    .activity-settings .activity-toggle {
-      transition: background-color 120ms ease-out;
-    }
-  }
-  .activity-settings .activity-toggle {
-    box-sizing: border-box;
-    padding: 0;
-    border: 2px solid transparent;
-    border-radius: 7px;
-    background-clip: padding-box;
-    background-color: #ffffff1a;
-  }
-  .activity-settings .activity-toggle:is(:hover, :focus-visible, [aria-expanded='true']) {
-    background-color: #ffffff33;
-  }
-  .activity-toggle svg {
-    display: block;
-    width: 16px;
-    height: 16px;
-    flex: none;
-    overflow: visible;
-  }
-}
-.activity-menu {
-  position: absolute;
-  z-index: 10;
-  left: 0;
-  bottom: calc(100% + 22px);
-  width: min(100%, 315px);
-  max-height: min(60dvh, 420px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  white-space: normal;
-}
-.activity-menu .emote {
+.activity-settings .emote {
   flex: none;
   max-width: 72px;
   max-height: 42px;
@@ -128,14 +48,9 @@
   grid-template-columns: 1fr 1fr;
   gap: 16px;
 }
-/* Leave one pixel above the visible seekbar inside its padded hit area. */
+/* The graph stands right on the line, inside the padding around it. */
 .activity-control:has(.activity-plot) {
-  margin-bottom: calc(1px - 0.625rem);
-}
-@media (max-width: 1023px) and (orientation: portrait) {
-  .activity-control:has(.activity-plot) {
-    margin-bottom: calc(1px - 0.375rem);
-  }
+  margin-bottom: -8px;
 }
 .activity-plot svg {
   display: block;
@@ -195,11 +110,15 @@
 }
 .activity-overlay:has(:focus-visible),
 .activity-overlay:has(.activity-control:hover),
-.activity-overlay:has(.activity-menu) {
+.activity-overlay:has(.player-menu) {
   opacity: 1 !important;
   pointer-events: auto !important;
 }
 @media (prefers-reduced-motion: reduce) {
+  .activity-plot,
+  .activity-plot::before {
+    transition: none !important;
+  }
   .activity-control .emote,
   .activity-settings .emote,
   .activity-preview .emote {
@@ -239,11 +158,7 @@
     display: none;
   }
   .seek-chapter p {
-    display: block;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    overflow: hidden;
-    font-size: 12px;
+    font-size: 13px;
   }
   .activity-preview,
   .activity-total {
@@ -262,103 +177,41 @@
 }
 
 @media (max-width: 1023px) and (orientation: portrait) {
-  /* The bars are always open here. The emotes reach into the video, so they only show while it is paused or touched. */
-  .activity-menu {
-    max-height: min(55vw, 280px);
-  }
+  /* A small graph below the video. It grows over the video only while the viewer looks for a moment. */
   .activity-control:has(.activity-plot) {
-    height: auto;
-    margin-bottom: 0;
+    height: 16px;
+    margin-bottom: -6px;
   }
   .activity-plot {
-    height: 32px !important;
+    position: absolute;
+    inset: auto 0 0;
+    height: 15px !important;
     margin: 0 !important;
-    pointer-events: auto;
+    transition: height 220ms;
   }
-  .activity-control[data-expanded='false'] .activity-marker {
+  .activity-plot::before {
+    content: '';
+    position: absolute;
+    inset: 0 -12px;
+    background: linear-gradient(transparent, rgb(4 12 26 / 0.72) calc(100% - 20px), transparent calc(100% - 14px));
+    opacity: 0;
+    transition: opacity 220ms;
+    pointer-events: none;
+  }
+  .activity-plot svg {
+    position: relative;
+  }
+  .activity-control[data-seeking='true'] .activity-plot {
+    --player-ink: #fff;
+    --color-youtube-fill: var(--highlight);
+    --color-kick-fill: var(--highlight);
+    height: 62px !important;
+  }
+  .activity-control[data-seeking='true'] .activity-plot::before {
+    opacity: 1;
+  }
+  .activity-control[data-seeking='false'] .activity-marker {
     display: none;
-  }
-  .player-controls:has(.activity-settings) {
-    min-height: 38px;
-  }
-}
-
-/* The chat sidebar can leave a landscape player as narrow as a phone. */
-@container (max-width: 590px) {
-  .player-controls > div {
-    gap: 6px;
-  }
-  .player-controls button:is([title='Playback speed'], [title='Video quality']) {
-    font-size: 0;
-    gap: 0;
-    padding: 6px;
-  }
-}
-@media (max-width: 1023px) and (orientation: portrait) {
-  .player-controls {
-    gap: 5px;
-  }
-  /* Let the clock wrap before splitting Auto and its resolution. */
-  .player-controls > div:first-child {
-    flex: 1 1 0;
-  }
-  .player-controls button:is([title='Playback speed'], [title='Video quality']) {
-    font-size: 11px;
-    line-height: 14px;
-    padding: 6px 4px;
-    white-space: nowrap;
-  }
-  .player-controls button[title='Video quality'] {
-    height: 26px;
-    padding-block: 0;
-    line-height: 12px;
-    white-space: normal;
-  }
-  .player-controls button:is([title='Playback speed'], [title='Video quality']) svg {
-    display: none;
-  }
-  .player-time {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 3px;
-    /* Keep two timestamps within the existing 26px button row. */
-    font-size: clamp(10px, 3cqi, 11px);
-    line-height: 12px;
-  }
-}
-@container (max-width: 560px) {
-  .player-controls input[type='range']:not(.activity-menu input) {
-    display: none;
-  }
-}
-@container (max-width: 470px) {
-  .player-time {
-    font-family: inherit;
-    font-variant-numeric: tabular-nums;
-  }
-}
-@container (max-width: 375px) {
-  .player-controls > div {
-    gap: 4px;
-  }
-  .player-controls > div:last-child > button,
-  .player-controls > div:last-child > div > button {
-    padding-inline: 4px;
-  }
-}
-@container (max-width: 340px) {
-  .player-controls > div {
-    gap: 3px;
-  }
-  .player-controls > div:last-child > button,
-  .player-controls > div:last-child > div > button {
-    padding-inline: 2px;
-  }
-  .player-time {
-    font-size: 10px;
-  }
-  .activity-settings .activity-toggle {
-    width: 26px;
   }
 }
 @media (max-width: 365px) and (orientation: portrait) {

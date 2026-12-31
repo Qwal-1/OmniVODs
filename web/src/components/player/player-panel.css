@@ -1,75 +1,307 @@
+/* The timeline and buttons over the video. The colours only change below the video, where the page shows. */
 .player-panel {
+  --player-ink: #fff;
+  --player-rest: rgb(255 255 255 / 0.38);
+  --player-hover: rgb(255 255 255 / 0.18);
   position: absolute;
   inset: auto 12px 12px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 16px;
-  padding: 8px 16px 8px 14px;
-  border-radius: 18px;
-  background: rgb(6 24 41 / 0.5);
-  backdrop-filter: blur(10px) saturate(1.3);
+  color: var(--player-ink);
+  font-size: 15px;
 }
-.player-panel > :not(.player-eye) {
-  grid-column: 2;
+.player-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 46px;
+  padding: 3px 8px 0;
+}
+.player-panel button {
+  cursor: pointer;
+}
+.player-panel[data-layout='pill'] .player-timeline {
+  margin: 0 20px -11px;
+}
+/* Behind the buttons on its own layer, so their menu can still open over the timeline. */
+.player-panel[data-layout='pill'] .player-controls::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 23px;
+  background: rgb(8 22 44 / 0.36);
+  backdrop-filter: blur(7px) saturate(1.3);
+}
+.player-panel[data-layout='row'] {
+  inset: auto 0 0;
+  padding: 0 14px 4px;
+  background: linear-gradient(transparent 20%, rgb(4 12 26 / 0.62));
+}
+.player-panel[data-layout='row'] .player-controls {
+  height: 40px;
+  padding: 0;
+  margin-top: -6px;
+}
+.player-panel[data-layout='row'] :is(.player-button, .player-time) {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.7));
 }
 .player-eye {
-  width: 56px;
-  height: 40px;
+  width: 50px;
+  height: 36px;
+  flex: none;
+  margin-right: 4px;
   border-radius: 14px;
   transition: scale 150ms;
 }
 .player-eye:hover {
   scale: 1.06;
 }
-.has-timeline > .player-eye {
-  grid-row: 1 / span 2;
-  width: 84px;
-  height: 60px;
+.player-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 8px;
+  flex: none;
+  border-radius: 18px;
+}
+.player-button:is(:hover, [aria-expanded='true']) {
+  background: var(--player-hover);
+}
+.player-transport {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.player-time {
+  padding: 0 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.player-time b {
+  font-weight: 600;
+}
+.player-volume {
+  display: inline-flex;
+  align-items: center;
+}
+.player-volume input {
+  width: 0;
+  height: 4px;
+  opacity: 0;
+  cursor: pointer;
+  transition: width 200ms, opacity 200ms;
+}
+.player-volume:is(:hover, :focus-within) input {
+  width: 68px;
+  margin-right: 8px;
+  opacity: 1;
+}
+
+/* The line, with a gap where a chapter starts. */
+.player-track {
+  position: relative;
+  padding: 10px 0;
+  cursor: pointer;
+  touch-action: none;
+}
+.player-line {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--player-rest);
+  mask-image: var(--chapter-gaps);
+  transition: height 120ms, margin 120ms;
+}
+.player-track:hover .player-line {
+  height: 6px;
+  margin: -1px 0;
+}
+.player-line > div {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.player-buffered {
+  background: var(--player-rest);
+}
+.player-knob {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.5);
+  pointer-events: none;
 }
 /* Lights up the chapter under the mouse. */
 .timeline-chapter {
   position: absolute;
-  inset-block: 0 8px;
+  inset-block: 0 10px;
   border-radius: 6px;
   background: rgb(255 255 255 / 0.16);
   pointer-events: none;
 }
+
+.player-settings {
+  position: relative;
+}
+.player-changed {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--highlight);
+}
+.player-menu {
+  position: absolute;
+  z-index: 40;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: 270px;
+  max-width: calc(100vw - 24px);
+  /* No taller than a 16:9 picture as wide as the panel, because the player cuts off the rest. */
+  max-height: clamp(150px, 56.25cqw - 80px, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--menu-surface);
+  color: var(--menu-ink);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.4);
+}
+.player-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+.player-menu > button:hover {
+  background: color-mix(in srgb, var(--menu-accent) 18%, transparent);
+}
+.player-menu > button svg {
+  color: var(--menu-accent);
+}
+.player-menu b {
+  margin-left: auto;
+  font-weight: 400;
+  opacity: 0.75;
+  text-align: right;
+}
+.player-menu > .player-menu-back {
+  gap: 6px;
+  padding-left: 6px;
+  font-weight: 600;
+}
+.player-menu-note {
+  padding: 4px 12px 10px;
+  line-height: 1.45;
+}
+.player-menu-note button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: var(--color-go);
+  color: var(--color-on-go);
+  font-weight: 600;
+}
+.player-panel :focus-visible {
+  outline: 2px solid var(--player-ink);
+  outline-offset: 1px;
+}
+.player-menu :focus-visible {
+  outline-color: var(--menu-accent);
+}
+
 @media (max-width: 1023px) and (orientation: landscape) {
   .player-panel {
     inset: auto 8px 8px;
-    column-gap: 10px;
-    padding: 6px 12px 6px 10px;
-    border-radius: 14px;
   }
-  .has-timeline > .player-eye {
-    width: 62px;
-    height: 44px;
+  .player-controls {
+    height: 42px;
   }
 }
-/* Below the video, where nothing needs to shine through. */
+/* The chat can leave the player as narrow as a phone. */
+.player-panel {
+  container-type: inline-size;
+}
+@container (max-width: 460px) {
+  .player-volume {
+    display: none;
+  }
+  .player-button {
+    padding: 0 6px;
+  }
+  .player-time {
+    padding: 0 4px;
+    font-size: 14px;
+  }
+}
+@container (max-width: 350px) {
+  .player-button {
+    padding: 0 3px;
+  }
+  .player-time {
+    font-size: 13px;
+  }
+}
+
+/* Below the video on a phone held upright, straight on the page. */
 @media (max-width: 1023px) and (orientation: portrait) {
-  .player-panel {
-    position: static;
-    column-gap: 6px;
-    padding: 6px 12px;
-    border-radius: 0;
-    background: #061829;
-    backdrop-filter: none;
+  .player-panel[data-layout] {
+    position: relative;
+    inset: auto;
+    padding: 4px 12px 0;
+    background: none;
   }
-  .has-timeline > .player-timeline {
-    grid-area: 1 / 1 / auto / -1;
+  .player-menu {
+    max-height: calc(56.25cqw + 40px);
   }
-  .has-timeline > :not(.player-timeline) {
-    grid-row: 2;
+  html:not(.dark) .player-panel {
+    --player-ink: #0b2743;
+    --player-rest: rgb(20 45 80 / 0.28);
+    --player-hover: rgb(255 255 255 / 0.65);
+    --color-youtube-fill: var(--highlight-light);
+    --color-kick-fill: var(--highlight-light);
   }
-  .player-panel > .player-eye {
-    width: 48px;
-    height: 34px;
+  .player-panel[data-layout] .player-timeline {
+    margin: 0;
+  }
+  .player-panel[data-layout] .player-controls {
+    height: 42px;
+    margin-top: -4px;
+    padding: 0;
+  }
+  .player-panel[data-layout] .player-controls::before,
+  .player-panel .player-layout,
+  .player-panel .theater-toggle {
+    display: none;
+  }
+  .player-panel[data-layout] :is(.player-button, .player-time) {
+    filter: none;
+  }
+  .player-track {
+    padding: 8px 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .player-eye {
+  .player-eye,
+  .player-line,
+  .player-volume input {
     transition: none;
   }
 }

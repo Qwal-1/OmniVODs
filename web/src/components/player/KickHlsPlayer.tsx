@@ -8,7 +8,6 @@ import {
   Headphones,
   Maximize,
   PictureInPicture2,
-  Play,
   Settings,
   Subtitles,
   Video,
@@ -18,12 +17,13 @@ import { useTvMode } from '../../context/TvModeContext';
 import { formatHMS } from '../../lib/format';
 import { KICK_LIVE_HOLD_SEC, LIVE_TOLERANCE_SEC, LiveEdgeTracker, timelinePosition } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
-import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
+import { PlayEye } from '../Eye';
+import { Icon } from '../Icon';
 import { PlayerPanel } from './PlayerPanel';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import { PlayerTransport } from './PlayerTransport';
 import type { StoryboardSegment } from './thumbnailSprites';
-import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
+import { PlayerSettings, SPEED_OPTIONS, speedSetting, type PlayerSetting } from './PlayerSettings';
 import { TouchControls } from './TouchControls';
 import type { PlayerHandle, PlayerProps } from './types';
 import { usePlaybackSpeed } from './usePlaybackSpeed';
@@ -214,7 +214,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   }, [applyCatchUp]);
 
   // Menus
-  const { openMenu, setOpenMenu, menuRef } = usePlayerMenu<'quality' | 'speed' | 'subtitles'>();
+  const { openMenu, setOpenMenu, menuRef } = usePlayerMenu<string>();
 
   // Seekbar hover state
   const hover = useTimelineHover();
@@ -831,11 +831,74 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     ? Math.min(100, Math.max(0, ((bufferedEnd - rangeStart) / shownDuration) * 100))
     : 0;
 
+  const settings: PlayerSetting[] = [
+    speedSetting(rate, SPEED_OPTIONS, selectSpeed),
+    ...(levels.length > 0
+      ? [{
+          id: 'quality',
+          icon: 'quality',
+          label: 'Video quality',
+          value: currentQualityLabel,
+          options: [
+            { key: 'auto', label: 'Auto', selected: selectedLevel === -1, onSelect: () => selectQuality(-1) },
+            ...levels.map((level) => ({
+              key: String(level.index),
+              label: level.label,
+              selected: selectedLevel === level.index,
+              onSelect: () => selectQuality(level.index),
+            })),
+          ],
+        } satisfies PlayerSetting]
+      : []),
+    ...(subtitleTracks.length > 0
+      ? [{
+          id: 'subtitles',
+          icon: 'subtitles',
+          label: 'Subtitles',
+          value: subtitleTracks.find((track) => track.index === selectedSubtitle)?.label ?? 'Off',
+          active: selectedSubtitle >= 0,
+          options: [
+            { key: 'off', label: 'Off', selected: selectedSubtitle === -1, onSelect: () => selectSubtitle(-1) },
+            ...subtitleTracks.map((track) => ({
+              key: String(track.index),
+              label: track.label,
+              selected: selectedSubtitle === track.index,
+              onSelect: () => selectSubtitle(track.index),
+            })),
+          ],
+        } satisfies PlayerSetting]
+      : []),
+    {
+      id: 'audio-only',
+      icon: 'audio',
+      label: 'Audio only',
+      value: audioOnly ? 'On' : 'Off',
+      active: audioOnly,
+      onSelect: () => {
+        setOpenMenu(null);
+        toggleAudioOnly();
+      },
+    },
+    ...(pipSupported && !audioOnly
+      ? [{
+          id: 'pip',
+          icon: 'pip',
+          label: 'Picture-in-picture',
+          value: inPip ? 'On' : 'Off',
+          active: inPip,
+          onSelect: () => {
+            setOpenMenu(null);
+            void togglePip();
+          },
+        } satisfies PlayerSetting]
+      : []),
+  ];
+
   return (
     <div
       ref={containerRef}
       {...pointerHandlers}
-      className={`relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black select-none ${showOverlayBar ? '' : 'player-cursor-hidden'}`}
+      className={`relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black max-lg:portrait:bg-transparent select-none ${showOverlayBar ? '' : 'player-cursor-hidden'}`}
       onClick={() => {
         if (openMenu) setOpenMenu(null);
       }}
@@ -1022,9 +1085,9 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                     queueSkip(-SEEK_STEP_SEC);
                   }}
                   aria-label={`Back ${SEEK_STEP_SEC} seconds`}
-                  className="w-11 h-11 shrink-0 rounded-full bg-black/55 hover:bg-black/75 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+                  className="w-11 h-11 shrink-0 rounded-full bg-[#08162c]/60 hover:bg-[#08162c]/80 active:scale-95 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
                 >
-                  <SeekBack10Icon className="w-6 h-6" />
+                  <Icon name="back10" className="w-7 h-7" />
                 </button>
               </div>
 
@@ -1062,9 +1125,9 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                     queueSkip(SEEK_STEP_SEC);
                   }}
                   aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
-                  className="w-11 h-11 shrink-0 rounded-full bg-black/55 hover:bg-black/75 active:scale-95 border border-white/20 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
+                  className="w-11 h-11 shrink-0 rounded-full bg-[#08162c]/60 hover:bg-[#08162c]/80 active:scale-95 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
                 >
-                  <SeekForward10Icon className="w-6 h-6" />
+                  <Icon name="forward10" className="w-7 h-7" />
                 </button>
                 {pendingSkipSec > 0 && (
                   <span className="pointer-events-none absolute left-full ml-2 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
@@ -1079,7 +1142,6 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         {/* Centered video overlay: 3-button skip/play overlay on touch/mobile, Play button on desktop when paused */}
         {!isTvMode && !audioOnly && !hlsError && (touchOverlayVisible || !playing) && (
           <TouchControls
-            accent="kick"
             layer="z-10"
             visible={touchOverlayVisible}
             playing={playing}
@@ -1099,9 +1161,9 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                   togglePlay();
                 }}
                 aria-label="Play video"
-                className="hidden lg:flex pointer-events-auto w-14 h-14 rounded-full bg-black/65 hover:bg-black/80 border border-kick-fill/60 text-kick-fill items-center justify-center shadow-2xl backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer"
+                className="hidden lg:block pointer-events-auto w-28 h-20 transition-transform hover:scale-105 cursor-pointer drop-shadow-lg"
               >
-                <Play className="w-6 h-6 ml-0.5 fill-current" />
+                <PlayEye playing={false} className="w-full h-full" />
               </button>
             )}
           </TouchControls>
@@ -1183,155 +1245,17 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
                 onCatchUp={cycleCatchUp}
               />
             ) : (
-              <span className="player-time whitespace-nowrap tabular-nums text-[13px] text-zinc-200">
-                <span>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))} /</span> <span>{formatHMS(shownDuration)}</span>
+              <span className="player-time">
+                <b>{formatHMS(Math.min(shownDuration || Infinity, Math.max(0, currentTime - rangeStart)))}</b> / {formatHMS(shownDuration)}
               </span>
             )}
           </PlayerTransport>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 relative">
-            {/* Audio-only Mode Toggle (enables background / lock-screen playback on mobile) */}
-            <button
-              type="button"
-              onClick={toggleAudioOnly}
-              className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors relative ${
-                audioOnly
-                  ? 'bg-kick-fill/20 text-kick-fill'
-                  : 'bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white'
-              }`}
-              title={
-                audioOnly
-                  ? 'Audio-only mode active (click to switch back to video)'
-                  : 'Audio-only mode'
-              }
-              aria-label={audioOnly ? 'Switch back to video' : 'Switch to audio-only mode'}
-              aria-pressed={audioOnly}
-            >
-              <Headphones className="w-3.5 h-3.5" />
-            </button>
-
-            {/* Subtitles / CC Dropdown */}
-            {subtitleTracks.length > 0 && (
-              <div ref={openMenu === 'subtitles' ? menuRef : null} className="relative">
-                <button
-                  onClick={() => setOpenMenu((m) => (m === 'subtitles' ? null : 'subtitles'))}
-                  className={`inline-flex items-center justify-center p-1.5 rounded cursor-pointer transition-colors relative ${
-                    openMenu === 'subtitles' || selectedSubtitle >= 0
-                      ? 'bg-white/20 text-white'
-                      : 'bg-white/10 hover:bg-white/20 night text-zinc-400 hover:text-zinc-200'
-                  }`}
-                  title={selectedSubtitle >= 0 ? 'Subtitles on (C to toggle)' : 'Subtitles off (C to toggle)'}
-                >
-                  <Subtitles className="w-4 h-4" />
-                  {selectedSubtitle >= 0 && (
-                    <span className="absolute bottom-0.5 inset-x-1.5 h-[2px] rounded-full bg-kick-fill" />
-                  )}
-                </button>
-
-                {openMenu === 'subtitles' && (
-                  <div className="absolute right-0 bottom-9 z-40 w-36 rounded-lg night bg-raised/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
-                    <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider night text-zinc-500 font-semibold border-b border-zinc-800">
-                      Subtitles
-                    </div>
-                    <button
-                      onClick={() => selectSubtitle(-1)}
-                      className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
-                    >
-                      <span>Off</span>
-                      {selectedSubtitle === -1 && <Check className="w-3.5 h-3.5 text-kick-fill" />}
-                    </button>
-                    {subtitleTracks.map((tr) => (
-                      <button
-                        key={tr.index}
-                        onClick={() => selectSubtitle(tr.index)}
-                        className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
-                      >
-                        <span>{tr.label}</span>
-                        {selectedSubtitle === tr.index && <Check className="w-3.5 h-3.5 text-kick-fill" />}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Playback Speed Dropdown */}
-            <SpeedMenu
-              accent="kick"
-              rate={rate}
-              options={SPEED_OPTIONS}
-              open={openMenu === 'speed'}
-              menuRef={menuRef}
-              onToggle={() => setOpenMenu((m) => (m === 'speed' ? null : 'speed'))}
-              onSelect={selectSpeed}
-            />
-
-            {/* Quality Dropdown */}
-            {levels.length > 0 && (
-              <div ref={openMenu === 'quality' ? menuRef : null} className="relative">
-                <button
-                  onClick={() => setOpenMenu((m) => (m === 'quality' ? null : 'quality'))}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] cursor-pointer transition-colors ${
-                    openMenu === 'quality' ? 'bg-white/25 text-white' : 'bg-white/10 hover:bg-white/20 text-zinc-200'
-                  }`}
-                  aria-label={`Video quality ${currentQualityLabel}`} title="Video quality"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                  <span>{currentQualityLabel}</span>
-                </button>
-
-                {openMenu === 'quality' && (
-                  <div className="absolute right-0 bottom-9 z-40 w-36 rounded-lg night bg-raised/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
-                    <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider night text-zinc-500 font-semibold border-b border-zinc-800">
-                      Quality
-                    </div>
-                    <button
-                      onClick={() => selectQuality(-1)}
-                      className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
-                    >
-                      <span>Auto</span>
-                      {selectedLevel === -1 && <Check className="w-3.5 h-3.5 text-kick-fill" />}
-                    </button>
-                    {levels.map((lvl) => (
-                      <button
-                        key={lvl.index}
-                        onClick={() => selectQuality(lvl.index)}
-                        className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
-                      >
-                        <span>{lvl.label}</span>
-                        {selectedLevel === lvl.index && <Check className="w-3.5 h-3.5 text-kick-fill" />}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Picture-in-Picture Toggle */}
-            {pipSupported && !audioOnly && (
-              <button
-                type="button"
-                onClick={togglePip}
-                className={`p-1 rounded cursor-pointer transition-colors ${
-                  inPip ? 'text-kick-fill' : 'hover:text-white'
-                }`}
-                title={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
-                aria-label={inPip ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
-                aria-pressed={inPip}
-              >
-                <PictureInPicture2 className="w-4 h-4" />
-              </button>
-            )}
-
-            {theaterToggle}
-            <button
-              onClick={toggleFullscreen}
-              className="p-1 hover:text-white cursor-pointer"
-              title="Fullscreen (F)"
-            >
-              <Maximize className="w-4 h-4" />
-            </button>
-          </div>
+          <PlayerSettings settings={settings} open={openMenu} setOpen={setOpenMenu} menuRef={menuRef} />
+          {theaterToggle}
+          <button type="button" onClick={toggleFullscreen} className="player-button" title="Fullscreen (F)">
+            <Icon name="fullscreen" />
+          </button>
       </PlayerPanel>
       )}
     </div>

@@ -65,7 +65,7 @@ const WatchPageBehind = memo(function WatchPageBehind({ vod, atSec, useKickPlaye
   atSec: number;
   useKickPlayer: boolean;
 }) {
-  const { preferences, defaults } = useAuth();
+  const { preferences } = useAuth();
   const chatSide = preferences.chatSide === 'left' ? 'left' : 'right';
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
   const { kickUUID, kickParts } = resolvePlaybackSource(vod, useKickPlayer);
@@ -83,8 +83,8 @@ const WatchPageBehind = memo(function WatchPageBehind({ vod, atSec, useKickPlaye
         kickUUID={kickUUID}
         preferKick={useKickPlayer}
         switchPlayer={noop}
-        hasPlayerBar
-        theaterToggle={null}
+        chatSide={chatSide}
+        toggleChatSide={noop}
       />
       <div
         className={`flex-1 min-h-0 flex flex-col ${
@@ -108,8 +108,6 @@ const WatchPageBehind = memo(function WatchPageBehind({ vod, atSec, useKickPlaye
           chatWidth={preferences.chatWidth || null}
           chatSide={chatSide}
           toggleChatSide={noop}
-          chapterBarPos={(preferences.chapterBarPos ?? defaults.chapterBarPos) === 'video' ? 'video' : 'sidebar'}
-          toggleChapterBarPos={noop}
           rightTab="chat"
           setRightTab={noop}
           chatSettingsOpen={false}
@@ -228,7 +226,7 @@ function ClipViewer({ vod, clip }: { vod: VODDetail; clip: Clip }) {
     'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md text-[13px] font-semibold cursor-pointer';
 
   return (
-    <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden">
+    <div className="watch-framed h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden">
       <WatchPageBehind vod={vod} atSec={start} useKickPlayer={useKickPlayer} />
 
       <ClipDialog

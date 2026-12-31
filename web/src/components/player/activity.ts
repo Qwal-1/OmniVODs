@@ -144,26 +144,3 @@ export function wave(bins: Bin[], width: number, duration: number) {
   }
   return { bars, heights, path };
 }
-
-/** The width of a bar and the gap after it. */
-export const BAR_STEP = 3;
-
-/** One bar every few pixels, in the same units as `wave`, so short bursts of chat stay visible. */
-export function bars(bins: Bin[], width: number, duration: number) {
-  const filled = columns(bins, width, duration);
-  const raw: number[] = [];
-  for (let x = 0; x + BAR_STEP <= width; x += BAR_STEP) {
-    const values = filled.slice(x, x + BAR_STEP).filter((bin) => bin && bin.value >= 0).map((bin) => bin!.value);
-    // The busiest moment counts most, but one busy moment in a quiet stretch stays below a busy stretch.
-    raw.push(values.length ? 0.6 * Math.max(...values) + 0.4 * (values.reduce((a, b) => a + b, 0) / values.length) : -1);
-  }
-  const max = Math.max(1, ...raw);
-  const heights = raw.map((value) => Math.max(0, value / max));
-  let path = '';
-  raw.forEach((value, i) => {
-    if (value < 0) return;
-    const half = 2 + 46 * heights[i];
-    path += `M${i * BAR_STEP + 1} ${(50 - half).toFixed(1)}V${(50 + half).toFixed(1)}`;
-  });
-  return { filled, heights, path };
-}

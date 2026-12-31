@@ -50,12 +50,25 @@ for (const player of ['youtube', 'kick']) {
 
   test(`${player}: the speed menu changes and saves the speed`, async t => {
     const page = await openPlayer(t, player);
+    await page.getByTitle('Player settings').click();
     await page.getByTitle('Playback speed').click();
     await page.getByRole('button', { name: '1.5x', exact: true }).click();
     assert.equal((await media(page)).rate, 1.5);
-    await page.getByLabel('Playback speed 1.5x').waitFor();
     assert.equal(await page.getByRole('button', { name: '1x (Normal)' }).count(), 0, 'the menu must close');
+    await page.getByTitle('Player settings').click();
+    await page.getByLabel('Playback speed 1.5x').waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('omnivods:playback-rate')), '1.5');
+  });
+
+  test(`${player}: the choice between one pill and a thin row is remembered`, async t => {
+    const page = await openPlayer(t, player);
+    const panel = page.locator('.player-panel');
+    assert.equal(await panel.getAttribute('data-layout'), 'pill');
+    await page.getByTitle('Player settings').click();
+    await page.getByTitle('Switch between one pill and a thin row').click();
+    await page.locator('.player-panel[data-layout="row"]').waitFor();
+    await page.reload();
+    await page.locator('.player-panel[data-layout="row"]').waitFor();
   });
 
   test(`${player}: keyboard shortcuts work outside text fields`, async t => {
