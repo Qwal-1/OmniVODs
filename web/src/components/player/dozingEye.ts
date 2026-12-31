@@ -26,7 +26,7 @@ const NEXT: Record<Doing, Doing> = {
 };
 
 const SHUT = 66;
-const AWAKE_MS = 6000;
+const AWAKE_MS = 4000;
 
 function stepsOf(doing: Doing, chat: { x: number; y: number } | null): Step[] {
   switch (doing) {
@@ -39,15 +39,15 @@ function stepsOf(doing: Doing, chat: { x: number; y: number } | null): Step[] {
       ];
     case 'awake':
       return [{ ms: AWAKE_MS }];
-    // The lid sinks, and twice the eye nods off and catches itself.
+    // The lid sinks, and twice the eye nods off and catches itself. It sleeps about 20 seconds after the pause.
     case 'doze':
       return [
-        { ms: 2600, to: { lid: 15 } }, { ms: 9000 },
-        { ms: 1500, to: { lid: 40 }, ease: 'in' }, { ms: 260, to: { lid: 8 }, ease: 'out' }, { ms: 700 },
-        { ms: 1400, to: { lid: 19 } }, { ms: 14000 },
-        { ms: 1900, to: { lid: 50 }, ease: 'in' }, { ms: 300, to: { lid: 14 }, ease: 'out' }, { ms: 900 },
-        { ms: 1600, to: { lid: 26 } }, { ms: 13000 },
-        { ms: 2400, to: { lid: SHUT } }, { ms: 260, to: { lash: 1 }, ease: 'out' },
+        { ms: 2000, to: { lid: 15 } }, { ms: 2200 },
+        { ms: 1100, to: { lid: 40 }, ease: 'in' }, { ms: 240, to: { lid: 8 }, ease: 'out' }, { ms: 500 },
+        { ms: 900, to: { lid: 19 } }, { ms: 2200 },
+        { ms: 1300, to: { lid: 50 }, ease: 'in' }, { ms: 260, to: { lid: 14 }, ease: 'out' }, { ms: 600 },
+        { ms: 1000, to: { lid: 26 } }, { ms: 1000 },
+        { ms: 1800, to: { lid: SHUT } }, { ms: 260, to: { lash: 1 }, ease: 'out' },
       ];
     case 'sleep':
       return [{ ms: 28000 + Math.random() * 30000 }];

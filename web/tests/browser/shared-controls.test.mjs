@@ -254,7 +254,10 @@ for (const player of ['youtube', 'kick']) {
     assert.equal(await doing(), 'land');
     await page.clock.runFor(1500);
     assert.equal(await doing(), 'awake');
-    await page.clock.runFor(60_000);
+    await page.clock.runFor(16_500);
+    assert.equal(await doing(), 'doze');
+    // About 20 seconds after the pause.
+    await page.clock.runFor(4000);
     assert.equal(await doing(), 'sleep');
     for (let i = 0; i < 70 && await doing() === 'sleep'; i++) await page.clock.runFor(1000);
     assert.equal(await doing(), 'glance');
