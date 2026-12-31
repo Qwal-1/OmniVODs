@@ -36,3 +36,45 @@ test('a signed-in user resumes at the position saved on the server', async t => 
   const { page } = await openApp(t, '/watch/youtube/video1', { account: user, watchedSec: 1800 });
   await waitForPosition(page, 1800, '30:00');
 });
+
+test('an accidental jump can be undone', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await waitForPosition(page, 600, '10:00');
+  await page.evaluate(() => { window.fakePlayer.position = 4200; });
+  await page.getByText('Jumped +1h').waitFor();
+  await page.getByRole('button', { name: 'Accident? Undo' }).click();
+  await waitForPosition(page, 600, '10:00');
+  await page.getByText('Jumped +1h').waitFor({ state: 'detached' });
+});
+
+test('an accidental jump is not saved right away', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await waitForPosition(page, 600, '10:00');
+  // A short move is saved at once.
+  await page.evaluate(() => { window.fakePlayer.position = 620; });
+  await waitForPosition(page, 620, '10:20');
+  await page.evaluate(() => { window.fakePlayer.position = 4220; });
+  await page.getByText('Jumped +1h').waitFor();
+  await page.goto(page.url().replace('?t=600', ''));
+  await waitForPosition(page, 620, '10:20');
+});
+
+test('dragging the chat border resizes chat, and a double-click resets it', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await waitForPosition(page, 600, '10:00');
+  const border = page.getByRole('separator', { name: 'Resize chat panel' });
+  const chatWidth = expected => page.waitForFunction(
+    width => Math.abs(document.querySelector('aside')?.getBoundingClientRect().width - width) <= 5, expected);
+  const initial = await page.locator('aside').evaluate(el => el.getBoundingClientRect().width);
+
+  const box = await border.boundingBox();
+  await page.mouse.move(box.x + 3, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 147, box.y + 200, { steps: 5 });
+  await page.mouse.up();
+  await chatWidth(initial + 150);
+  await page.reload();
+  await chatWidth(initial + 150);
+  await border.dblclick();
+  await chatWidth(initial);
+});
