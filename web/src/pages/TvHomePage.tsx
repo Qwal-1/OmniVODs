@@ -90,7 +90,7 @@ export function TvHomePage() {
 
   const [activeTab, setActiveTab] = useState<RailTab>('library');
   const [zone, setZone] = useState<FocusZone>('grid');
-  const [railIdx, setRailIdx] = useState(0);
+  const [railTab, setRailTab] = useState<RailTab>('library');
   const [gridIdx, setGridIdx] = useState(0);
   const [pageBtnIdx, setPageBtnIdx] = useState(1); // 0 = Prev, 1 = Next
   const [searchBarIdx, setSearchBarIdx] = useState(0); // 0 = input, 1 = search btn, 2 = clear btn
@@ -116,18 +116,13 @@ export function TvHomePage() {
     [updateInfo?.available]
   );
 
-  const focusRailTab = useCallback(
-    (tabId: RailTab) => {
-      const idx = railItems.findIndex((item) => item.id === tabId);
-      setRailIdx(idx >= 0 ? idx : 0);
-      setZone('rail');
-    },
-    [railItems]
-  );
+  // Derived from the tab, because "Update App" shifts every position when it appears.
+  const railIdx = Math.max(0, railItems.findIndex((item) => item.id === railTab));
 
-  useEffect(() => {
-    setRailIdx((i) => Math.min(i, Math.max(0, railItems.length - 1)));
-  }, [railItems.length]);
+  const focusRailTab = useCallback((tabId: RailTab) => {
+    setRailTab(tabId);
+    setZone('rail');
+  }, []);
 
   useEffect(() => {
     window.__omnivodsTvUpdate = (info) => {
@@ -398,7 +393,7 @@ export function TvHomePage() {
         ],
       },
     ],
-    [category, yearKey, watchStatus, sortBy, items.length]
+    [category, yearKey, watchStatus, sortBy, items.length, focusRailTab]
   );
 
   const openVod = useCallback(
@@ -633,15 +628,15 @@ export function TvHomePage() {
       // 1) Left Rail Navigation
       if (zone === 'rail') {
         if (action === 'up') {
-          setRailIdx((i) => Math.max(0, i - 1));
+          setRailTab(railItems[Math.max(0, railIdx - 1)].id);
           return true;
         }
         if (action === 'down') {
-          setRailIdx((i) => Math.min(railItems.length - 1, i + 1));
+          setRailTab(railItems[Math.min(railItems.length - 1, railIdx + 1)].id);
           return true;
         }
         if (action === 'select' || action === 'right') {
-          const tab = railItems[railIdx]?.id ?? 'library';
+          const tab = railItems[railIdx].id;
           if (tab === 'live') {
             navigate('/live');
             return true;
@@ -966,7 +961,7 @@ export function TvHomePage() {
                 }}
                 type="button"
                 onClick={() => {
-                  setRailIdx(idx);
+                  setRailTab(item.id);
                   if (item.id === 'live') {
                     navigate('/live');
                     return;
