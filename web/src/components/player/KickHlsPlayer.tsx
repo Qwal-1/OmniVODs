@@ -10,6 +10,8 @@ import { KICK_LIVE_HOLD_SEC, LIVE_TOLERANCE_SEC, LiveEdgeTracker, timelinePositi
 import { LiveControls } from './LiveControls';
 import { Icon } from '../Icon';
 import { PlayerPanel } from './PlayerPanel';
+import { PlayerNotice } from './PlayerNotice';
+import { isGone, kickProblemText, toPlayerProblem, type PlayerProblem } from './playerProblem';
 import { AudioOnlyScreen, PlayerLoading } from './PlayerScreens';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import { PlayerTransport } from './PlayerTransport';
@@ -28,6 +30,8 @@ interface KickHlsProps extends PlayerProps {
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
   posterUrl?: string;
+  /** Set when the same video is on YouTube. */
+  onSwitchToYouTube?: () => void;
 }
 
 type WebkitPiPVideoElement = HTMLVideoElement & {
@@ -48,6 +52,9 @@ interface SubtitleTrackOption {
   label: string;
   lang: string;
 }
+
+/** How long a stopped video may keep failing to load before the viewer is told. */
+const STUCK_MS = 30_000;
 
 // Kick's IVS EVENT playlists for ongoing live streams include a trailing #EXT-X-ENDLIST
 // even though new segments keep being appended every ~12.5s. Stripping it lets hls.js
@@ -129,6 +136,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     hideTimeline = false,
     shortcutsDisabled = false,
     onUnavailable,
+    onSwitchToYouTube,
   },
   ref
 ) {
@@ -210,7 +218,9 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   // Seekbar hover state
   const hover = useTimelineHover();
   const { hoverPct } = hover;
-  const [hlsError, setHlsError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<PlayerProblem | null>(null);
+  // A live stream that broke at the live point goes on there, not where it stopped.
+  const retryAtLiveRef = useRef(false);
   const [hasFirstFrame, setHasFirstFrame] = useState(false);
 
   useEffect(() => {
@@ -474,9 +484,18 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         setActiveAutoLevel(data.level);
       });
 
+      // hls.js can go from one quality to the next forever without calling it fatal.
+      let failingSince: number | null = null;
+      hls.on(Hls.Events.FRAG_LOADED, () => {
+        failingSince = null;
+      });
+
       hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (!data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+        const now = performance.now();
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) failingSince ??= now;
+        const stuck = failingSince !== null && now - failingSince > STUCK_MS && targetEl.readyState < 3;
+        if (!data.fatal && !stuck) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3 && !isGone(data) && !stuck) {
           networkRetries += 1;
           const delayMs = 1000 * Math.pow(2, networkRetries - 1);
           clearRetryTimer();
@@ -500,11 +519,18 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         } else {
           clearRetryTimer();
           switchingModeRef.current = false;
+          const stoppedAt = targetEl.currentTime || opts.startTime;
+          const live = isLiveRef.current ? liveEdgeRef.current.position(performance.now() / 1000) : null;
+          retryAtLiveRef.current = live !== null && live - stoppedAt <= LIVE_TOLERANCE_SEC;
           hls.destroy();
           if (hlsRef.current === hls) {
             hlsRef.current = null;
           }
-          setHlsError(`Playback error: ${data.details || data.type}`);
+          // Without a source the element would go back to 0. This keeps the place for "Try again" and the page.
+          targetEl.currentTime = stoppedAt;
+          console.warn('[KickHlsPlayer] playback failed:', data.type, data.details, data.response?.code ?? '');
+          setPlaying(false);
+          setProblem(toPlayerProblem(data));
           unavailableCbRef.current?.();
         }
       });
@@ -531,7 +557,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     setSubtitleTracks([]);
     setSelectedSubtitle(-1);
     lastSubtitleRef.current = -1;
-    setHlsError(null);
+    setProblem(null);
 
     if (Hls.isSupported()) {
       mountHls(video, {
@@ -545,6 +571,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       video.playbackRate = rateRef.current;
       if (initialTimeSec > 0) video.currentTime = initialTimeSec;
       void video.play().catch(() => undefined);
+    } else {
+      setProblem('unsupported');
     }
 
     return () => {
@@ -557,6 +585,30 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       }
     };
   }, [playbackUrl, initialTimeSec, mountHls, rateRef]);
+
+  const retry = useCallback(() => {
+    const media = getActiveMedia();
+    if (!media || !playbackUrl) return;
+    const startTime = retryAtLiveRef.current ? 0 : media.currentTime;
+    setProblem(null);
+    setHasFirstFrame(false);
+    if (Hls.isSupported()) {
+      mountHls(media, {
+        startTime,
+        stripVideo: audioOnlyRef.current,
+        autoPlay: true,
+        playbackRate: rateRef.current,
+        restoreLevel: selectedLevel,
+        restoreSubtitle: selectedSubtitleRef.current,
+      });
+    } else {
+      media.src = playbackUrl;
+      media.currentTime = startTime;
+      void media.play().catch(() => undefined);
+    }
+    // The button that was pressed is gone now.
+    controlsRef.current?.querySelector<HTMLElement>('.player-eye')?.focus({ preventScroll: true });
+  }, [getActiveMedia, playbackUrl, mountHls, rateRef, selectedLevel, controlsRef]);
 
   const nativeSwitchCleanupRef = useRef<(() => void) | null>(null);
 
@@ -903,6 +955,14 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
           className={`w-full h-full object-contain cursor-pointer ${audioOnly ? 'invisible' : ''}`}
           onLoadedData={() => setHasFirstFrame(true)}
+          onError={(e) => {
+            // hls.js reports its own errors. This is for browsers that play the stream themselves.
+            if (Hls.isSupported() || !e.currentTarget.error) return;
+            console.warn('[KickHlsPlayer] playback failed:', e.currentTarget.error.code, e.currentTarget.error.message);
+            setPlaying(false);
+            setProblem(e.currentTarget.error.code === MediaError.MEDIA_ERR_DECODE ? 'unsupported' : 'load');
+            unavailableCbRef.current?.();
+          }}
           onPlaying={() => setHasFirstFrame(true)}
           onClick={(e) => {
             e.stopPropagation();
@@ -1043,7 +1103,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           }}
         />
 
-        {audioOnly && !hlsError && (
+        {audioOnly && !problem && (
           <AudioOnlyScreen
             playing={playing}
             posterUrl={posterUrl}
@@ -1058,7 +1118,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           />
         )}
 
-        {!isTvMode && !audioOnly && !hlsError && (touchOverlayVisible || !playing) && (
+        {!isTvMode && !audioOnly && !problem && (touchOverlayVisible || !playing) && (
           <TouchControls
             layer="z-10"
             visible={touchOverlayVisible}
@@ -1072,12 +1132,20 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           />
         )}
 
-        {!hlsError && !audioOnly && <PlayerLoading loading={!hasFirstFrame} source="Kick" posterUrl={posterUrl} />}
+        {!problem && !audioOnly && <PlayerLoading loading={!hasFirstFrame} source="Kick" posterUrl={posterUrl} />}
 
-        {hlsError && (
+        {problem && isTvMode && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-4 text-center">
-            <p className="text-xs text-red-300">{hlsError}</p>
+            <p className="text-xs text-red-300">{kickProblemText(problem, isLive).title}</p>
           </div>
+        )}
+        {problem && !isTvMode && (
+          <PlayerNotice {...kickProblemText(problem, isLive)} posterUrl={posterUrl}>
+            {problem !== 'gone' && <button type="button" onClick={retry}>Try again</button>}
+            {onSwitchToYouTube && (
+              <button type="button" onClick={onSwitchToYouTube}>Watch on YouTube instead</button>
+            )}
+          </PlayerNotice>
         )}
       </div>
 

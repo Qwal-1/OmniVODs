@@ -1465,7 +1465,7 @@ func (s *Server) handleKickManifest(w http.ResponseWriter, r *http.Request) {
 	manifest, err := s.kickCache.GetMasterManifest(r.Context(), uuid)
 	if err != nil {
 		slog.Warn("kick manifest fetch failed", "uuid", uuid, "err", err)
-		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
+		writeKickManifestErr(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
@@ -1492,6 +1492,15 @@ func parseStitchUUIDs(raw string) ([]string, bool) {
 	return out, true
 }
 
+// writeKickManifestErr tells the player whether asking again can help.
+func writeKickManifestErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, kick.ErrGone) {
+		writeErr(w, http.StatusNotFound, "recording is no longer available")
+		return
+	}
+	writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
+}
+
 func (s *Server) handleKickStitchManifest(w http.ResponseWriter, r *http.Request) {
 	uuids, ok := parseStitchUUIDs(r.URL.Query().Get("uuids"))
 	if !ok {
@@ -1501,7 +1510,7 @@ func (s *Server) handleKickStitchManifest(w http.ResponseWriter, r *http.Request
 	manifest, err := s.kickCache.GetStitchedMasterManifest(r.Context(), uuids, "/api/kick/stitch/variant.m3u8")
 	if err != nil {
 		slog.Warn("kick stitched master manifest failed", "uuids", uuids, "err", err)
-		writeServerErr(w, http.StatusBadGateway, "upstream request failed", err)
+		writeKickManifestErr(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")

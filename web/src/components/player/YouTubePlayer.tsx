@@ -4,7 +4,6 @@ import { useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  ExternalLink,
   Headphones,
   Lock,
   Maximize,
@@ -19,6 +18,7 @@ import { KickLogo } from '../BrandLogos';
 import { Icon } from '../Icon';
 import { LIVE_TOLERANCE_SEC, timelinePosition, YouTubeLiveEnd } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
+import { PlayerNotice } from './PlayerNotice';
 import { PlayerPanel } from './PlayerPanel';
 import { PlayerLoading } from './PlayerScreens';
 import { PlayerSeekbar } from './PlayerSeekbar';
@@ -1123,65 +1123,41 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         )}
 
         {embedError !== null && !isTvMode && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-zinc-950/95 px-5 py-4 text-center"
+          <PlayerNotice
+            posterUrl={posterUrl}
+            {...([5, 100, 101, 150].includes(embedError)
+              ? {
+                  title: 'This YouTube video is private or unavailable',
+                  text: 'Live streams often go private when they end. The recording follows on @OmniBased.',
+                }
+              : {
+                  title: "The YouTube video couldn't be loaded",
+                  text: 'Check your connection, or try again in a moment.',
+                })}
           >
-            <div className="max-w-md flex flex-col items-center gap-2.5">
-              <div className="w-11 h-11 rounded-full bg-zinc-800/90 border border-zinc-700/80 text-zinc-300 flex items-center justify-center shadow-lg">
-                <Lock className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-sm sm:text-base font-semibold text-white">
-                  {embedError === 100 || embedError === 101 || embedError === 150 || embedError === 5
-                    ? 'This YouTube VOD is private or unavailable'
-                    : `YouTube playback unavailable (error ${embedError})`}
-                </h3>
-                <p className="text-xs leading-relaxed night text-zinc-400">
-                  Live YouTube VODs are usually privated after the stream ends. Once the archive is
-                  uploaded to <span className="text-zinc-200 font-medium">@OmniBased</span>, it will
-                  appear here automatically.
-                </p>
-              </div>
-              <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-                {onSwitchToKick && (
-                  <button
-                    type="button"
-                    onClick={onSwitchToKick}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-[#53FC18] hover:bg-[#49e214] text-black font-semibold text-xs px-3.5 py-2 shadow-lg cursor-pointer transition-colors"
-                  >
-                    <KickLogo className="w-3.5 h-3.5" />
-                    {lastValidTimeRef.current >= 5
-                      ? `Continue with Kick player (${formatHMS(lastValidTimeRef.current)})`
-                      : 'Continue with Kick player'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    embedErrorRef.current = null;
-                    setEmbedError(null);
-                    setRetryNonce((n) => n + 1);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-xs font-medium px-3 py-2 cursor-pointer transition-colors"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Retry
-                </button>
-                <a
-                  href={`https://youtu.be/${encodeURIComponent(externalId)}${
-                    lastValidTimeRef.current >= 5 ? `?t=${Math.floor(lastValidTimeRef.current)}` : ''
-                  }`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 night text-zinc-400 hover:text-zinc-200 text-xs px-2.5 py-2 transition-colors"
-                >
-                  YouTube
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-            </div>
-          </div>
+            {onSwitchToKick && (
+              <button type="button" onClick={onSwitchToKick}>Watch on Kick instead</button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                embedErrorRef.current = null;
+                setEmbedError(null);
+                setRetryNonce((n) => n + 1);
+              }}
+            >
+              Try again
+            </button>
+            <a
+              href={`https://youtu.be/${encodeURIComponent(externalId)}${
+                lastValidTimeRef.current >= 5 ? `?t=${Math.floor(lastValidTimeRef.current)}` : ''
+              }`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open on YouTube
+            </a>
+          </PlayerNotice>
         )}
 
         {!isTvMode && embedError === null && (touchOverlayVisible || paused) && (

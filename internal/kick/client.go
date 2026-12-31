@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -133,6 +134,13 @@ func FetchChannelVODs(ctx context.Context, client *http.Client, channel string) 
 	return out, nil
 }
 
+// ErrGone means that Kick no longer has the recording.
+var ErrGone = errors.New("kick recording is gone")
+
+func isGone(status int) bool {
+	return status == http.StatusNotFound || status == http.StatusGone
+}
+
 // FetchPlaybackInfo requests a fresh signed HLS (.m3u8) manifest URL and sprite-sheet
 // thumbnail template for a Kick v1 VOD UUID.
 func FetchPlaybackInfo(ctx context.Context, client *http.Client, uuid string) (*PlaybackInfo, error) {
@@ -156,6 +164,9 @@ func FetchPlaybackInfo(ctx context.Context, client *http.Client, uuid string) (*
 	}
 	defer resp.Body.Close()
 
+	if isGone(resp.StatusCode) {
+		return nil, fmt.Errorf("kick playback returned status %d: %w", resp.StatusCode, ErrGone)
+	}
 	var payload playbackResp
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return nil, fmt.Errorf("decode kick playback: %w", err)
@@ -299,6 +310,10 @@ func FetchMasterManifest(ctx context.Context, client *http.Client, uuid string) 
 		return nil, fmt.Errorf("fetch kick manifest: %w", err)
 	}
 	defer resp.Body.Close()
+	// The file store answers 403 for a file it no longer has.
+	if isGone(resp.StatusCode) || resp.StatusCode == http.StatusForbidden {
+		return nil, fmt.Errorf("kick manifest returned status %d: %w", resp.StatusCode, ErrGone)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("kick manifest returned status %d", resp.StatusCode)
 	}

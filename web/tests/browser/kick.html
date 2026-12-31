@@ -6,7 +6,13 @@
   import { KickHlsPlayer } from '../../src/components/player/KickHlsPlayer';
   import '../../src/index.css';
 
+  const params = new URLSearchParams(location.search);
   createRoot(document.getElementById('player')).render(
-    React.createElement(KickHlsPlayer, { playbackUrl: '/kick-test/master.m3u8', onTimeUpdate() {} })
+    React.createElement(KickHlsPlayer, {
+      playbackUrl: '/kick-test/master.m3u8',
+      initialTimeSec: Number(params.get('t') ?? 0),
+      isLive: params.has('live'),
+      onTimeUpdate() {},
+    })
   );
 </script>

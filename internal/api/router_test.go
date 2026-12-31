@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/Qwal-1/omnivods/internal/chat"
 	"github.com/Qwal-1/omnivods/internal/config"
 	"github.com/Qwal-1/omnivods/internal/db"
+	"github.com/Qwal-1/omnivods/internal/kick"
 )
 
 type memUserSync struct {
@@ -589,6 +591,19 @@ func TestFailedSessionLookupIsNotTreatedAsGuest(t *testing.T) {
 		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code == http.StatusServiceUnavailable {
 			t.Errorf("%s without a session cookie should still work", path)
+		}
+	}
+}
+
+func TestKickManifestErrorStatus(t *testing.T) {
+	for want, err := range map[int]error{
+		http.StatusNotFound:   fmt.Errorf("part 1: %w", kick.ErrGone),
+		http.StatusBadGateway: errors.New("timeout"),
+	} {
+		rec := httptest.NewRecorder()
+		writeKickManifestErr(rec, err)
+		if rec.Code != want {
+			t.Errorf("%v: got status %d, want %d", err, rec.Code, want)
 		}
 	}
 }

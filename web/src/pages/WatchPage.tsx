@@ -919,6 +919,10 @@ export function WatchPage() {
     switchPlayer(true);
   }, [switchPlayer]);
 
+  const handleSwitchToYouTube = useCallback(() => {
+    switchPlayer(false);
+  }, [switchPlayer]);
+
   const handleEnterPictureInPicture = useCallback(() => {
     playerRef.current?.enterPictureInPicture?.();
   }, []);
@@ -1104,6 +1108,7 @@ export function WatchPage() {
                   storyboard={kickStoryboardSegments ? undefined : kickStoryboard}
                   storyboardSegments={kickStoryboardSegments}
                   posterUrl={posterUrl}
+                  onSwitchToYouTube={vod.source === 'youtube' ? handleSwitchToYouTube : undefined}
                   onTimeUpdate={handleTimeUpdate}
                   onDuration={handleDuration}
                   onIntentionalSkip={handleIntentionalSkip}
