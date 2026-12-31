@@ -138,13 +138,13 @@ test('two quick TV play presses pause and play, and a held OK presses once', asy
 test('the video shows through the floating TV chat', async t => {
   const page = await openPlayer(t);
   // Every background from the message up to the overlay, together.
-  const alphas = await chatLine(page, 590).evaluate(el => {
+  const backgrounds = await chatLine(page, 590).evaluate(el => {
     const found = [];
     for (let node = el; ; node = node.parentElement) {
-      const [, , , alpha = 1] = getComputedStyle(node).backgroundColor.match(/[\d.]+/g).map(Number);
-      if (alpha > 0) found.push(alpha);
+      const { backgroundColor } = getComputedStyle(node);
+      if (backgroundColor !== 'rgba(0, 0, 0, 0)') found.push(backgroundColor);
       if (node.matches('.tv-chat-overlay')) return found;
     }
   });
-  assert.deepEqual(alphas, [0.45]);
+  assert.deepEqual(backgrounds, ['rgba(0, 0, 0, 0.25)']);
 });

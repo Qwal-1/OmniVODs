@@ -49,7 +49,7 @@ export const DEFAULT_TV_CHAT_LAYOUT: TvChatLayoutSettings = {
   anchor: 'right-center',
   sizePct: 28,
   heightPct: 60,
-  overlayOpacityPct: 45,
+  overlayOpacityPct: 25,
   fontSize: 'md',
 };
 
@@ -70,7 +70,7 @@ export function readTvChatLayout(): TvChatLayoutSettings {
         anchor: validAnchor,
         sizePct: clampInt(p.sizePct, 15, 85, 28),
         heightPct: clampInt(p.heightPct, 6, 100, 60),
-        overlayOpacityPct: TV_CHAT_OPACITY_OPTIONS.includes(p.overlayOpacityPct) ? p.overlayOpacityPct : 45,
+        overlayOpacityPct: TV_CHAT_OPACITY_OPTIONS.includes(p.overlayOpacityPct) ? p.overlayOpacityPct : DEFAULT_TV_CHAT_LAYOUT.overlayOpacityPct,
         fontSize: ['xs', 'sm', 'md', 'lg', 'xl'].includes(p.fontSize) ? p.fontSize : 'md',
       };
     }
