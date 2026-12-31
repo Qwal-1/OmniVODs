@@ -69,6 +69,48 @@ test('the colour themes have their own button in the top bar', async t => {
   await page.waitForURL(/kick/);
 });
 
+test('clicking a name highlights that user in the theme colour, without a bar above chat', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  const chat = page.locator('.chat-surface');
+  const row = chat.locator('[data-username="viewer5"]').last();
+  const name = row.getByRole('button', { name: 'viewer5:' });
+  const marked = chat.locator('.chat-mark');
+  await name.waitFor();
+  const top = await chat.evaluate(el => el.firstElementChild.className);
+
+  const cleared = async clear => {
+    await name.click();
+    await marked.first().waitFor();
+    assert.deepEqual(await marked.evaluateAll(rows => [...new Set(rows.map(el => el.dataset.username))]), ['viewer5']);
+    assert.equal(await chat.evaluate(el => el.firstElementChild.className), top, 'nothing may appear above the messages');
+    await clear();
+    await marked.first().waitFor({ state: 'detached' });
+  };
+  await cleared(() => name.click());
+  await cleared(() => page.keyboard.press('Escape'));
+  await cleared(() => chat.locator('[data-username="viewer4"] .text').last().click());
+
+  await name.click();
+  const edge = () => row.evaluate(el => getComputedStyle(el).borderLeftColor);
+  const before = await edge();
+  await page.evaluate(() => { document.documentElement.dataset.palette = 'rose'; });
+  assert.notEqual(await edge(), before);
+});
+
+test('the chapter lid is flatter on a phone and can be straight', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  const edge = page.locator('.lid-edge');
+  await edge.waitFor({ state: 'attached' });
+  const depth = () => edge.evaluate(el => el.getBoundingClientRect().height);
+  assert.ok(await depth() > 15);
+  for (const width of [360, 430]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(await depth() >= 6 && await depth() <= 8, `${await depth()} at ${width}`);
+  }
+  await page.evaluate(() => document.querySelector('.watch-side').style.setProperty('--lid-depth', '0px'));
+  assert.ok(await depth() > 0 && await depth() < 1, 'without a height the line would not be drawn');
+});
+
 /** Opens the VOD with a heatmap, which the server can switch off. */
 async function openWithHeatmap(t, size) {
   const { page } = await openApp(t, '/');

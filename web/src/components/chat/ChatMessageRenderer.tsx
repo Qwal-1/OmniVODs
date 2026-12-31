@@ -2,6 +2,7 @@ import { Fragment, memo, useState, type MouseEvent as ReactMouseEvent } from 're
 import type { ChatMessage } from '../../api/client';
 import { formatClock } from '../../lib/format';
 import { resolveUserFlairs, type DggAssetMaps } from './dggAssets';
+import './chat-mark.css';
 
 export interface RenderedChatItem {
   kind: 'msg' | 'combo';
@@ -365,13 +366,12 @@ function renderMessageTokens(
       if (hasAt || hlIdx >= 0 || (name.length >= 3 && canonical !== undefined)) {
         const targetNick = canonical ?? name;
         const mentionClass =
-          hlIdx === 0
-            ? 'text-sky-700 dark:text-sky-300 font-semibold underline decoration-sky-500/70 dark:decoration-sky-400/70'
-            : hlIdx > 0
-              ? 'text-amber-700 dark:text-amber-300 font-semibold underline decoration-amber-500/70 dark:decoration-amber-400/70'
-              : interactive
-                ? 'hover:underline hover:text-sky-600 dark:hover:text-sky-300'
-                : '';
+          hlIdx >= 0
+            ? 'chat-mark-name'
+            : interactive
+              ? 'hover:underline hover:text-sky-600 dark:hover:text-sky-300'
+              : '';
+        const mark = hlIdx > 0 ? 'second' : undefined;
         return (
           <Fragment key={i}>
             {prefix}
@@ -380,13 +380,14 @@ function renderMessageTokens(
                 type="button"
                 onClick={() => onMentionClick(authorNick, targetNick)}
                 onContextMenu={onUserContextMenu ? (e) => onUserContextMenu(targetNick, e) : undefined}
+                data-mark={mark}
                 className={`chat-user inline p-0 m-0 bg-transparent border-0 font-inherit cursor-pointer ${mentionClass}`}
                 title={`Highlight conversation between ${authorNick} and ${targetNick} (right-click for recent messages)`}
               >
                 {name}
               </button>
             ) : (
-              <span className={`chat-user ${mentionClass}`}>{name}</span>
+              <span data-mark={mark} className={`chat-user ${mentionClass}`}>{name}</span>
             )}
             {suffix}
           </Fragment>
@@ -581,13 +582,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       : false;
 
   const rowHighlightClass = isHighlighted
-    ? highlightIdx === 0
-      ? 'bg-sky-500/15 border-l-2 border-sky-500 dark:border-sky-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
-      : 'bg-amber-500/15 border-l-2 border-amber-500 dark:border-amber-400 pl-1.5 -ml-1.5 pr-1 -mr-1'
+    ? 'chat-mark'
     : hasHighlight && !mentionsHighlighted
       ? 'opacity-35 hover:opacity-85 px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]'
       : isDestinyMsg
-        ? 'bg-sky-500/12 dark:bg-sky-500/15 border-l-2 border-sky-500/80 dark:border-sky-400/80 pl-1.5 -ml-1.5 pr-1 -mr-1'
+        ? 'chat-mark'
         : interactive
           ? 'px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]'
           : 'px-1 -mx-1';
@@ -595,6 +594,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   return (
     <div
       className={`msg-chat msg-user py-0.5 rounded transition-opacity ${rowHighlightClass}`}
+      data-mark={highlightIdx > 0 ? 'second' : undefined}
       data-username={msg.nick.toLowerCase()}
     >
       {showTimestamps &&

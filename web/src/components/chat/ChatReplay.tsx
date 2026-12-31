@@ -1188,8 +1188,7 @@ export function ChatReplay({
   };
 
   const hasHighlight = highlightedLower.length > 0;
-  const hasStatusBanner = hasHighlight || effectiveStartMs === undefined;
-  const showTopBar = hasStatusBanner || !hideInternalSettingsButton;
+  const showTopBar = effectiveStartMs === undefined || !hideInternalSettingsButton;
 
   return (
     <div className="chat-surface relative flex flex-col h-full bg-white dark:bg-pane text-[13px] leading-[1.38] max-lg:landscape:text-[12px] max-lg:landscape:leading-[1.3]">
@@ -1216,31 +1215,7 @@ export function ChatReplay({
                 )}
               </button>
             )}
-            {hasHighlight ? (
-              <>
-                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">Highlight:</span>
-                {highlightedUsers.map((u, idx) => (
-                  <span
-                    key={u.toLowerCase()}
-                    className={`px-1.5 py-0.5 rounded text-[11px] font-medium truncate max-w-[110px] ${
-                      idx === 0
-                        ? 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30'
-                        : 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30'
-                    }`}
-                  >
-                    {u}
-                  </span>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setHighlightedUsers([])}
-                  className="p-0.5 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 cursor-pointer shrink-0"
-                  title="Clear highlight (Esc)"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </>
-            ) : effectiveStartMs === undefined ? (
+            {effectiveStartMs === undefined ? (
               <button
                 type="button"
                 onClick={() => {

@@ -129,7 +129,7 @@ export function ChapterLid({
         <svg viewBox="0 0 100 16" preserveAspectRatio="none" className="lid-edge" aria-hidden="true">
           <path className="lid-fill" d="M0 0Q50 32 100 0" />
           <path className="lid-track" d="M0 0Q50 32 100 0" />
-          <path className="lid-played" d="M0 0Q50 32 100 0" style={{ clipPath: `inset(-4px ${((1 - played) * 100).toFixed(2)}% -4px 0)` }} />
+          <path className="lid-played" d="M0 0Q50 32 100 0" style={{ clipPath: `inset(-999px ${((1 - played) * 100).toFixed(2)}% -999px 0)` }} />
         </svg>
       </div>
       <div className="lid-body">
