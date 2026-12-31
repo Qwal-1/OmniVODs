@@ -20,7 +20,7 @@ import { LIVE_TOLERANCE_SEC, timelinePosition, YouTubeLiveEnd } from '../../lib/
 import { LiveControls } from './LiveControls';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import { PlayerTransport } from './PlayerTransport';
-import type { StoryboardSegment } from './SeekbarTooltip';
+import type { StoryboardSegment } from './thumbnailSprites';
 import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
 import { TouchControls } from './TouchControls';
 import type { PlayerHandle, PlayerProps } from './types';

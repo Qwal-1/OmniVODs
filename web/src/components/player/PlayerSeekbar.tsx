@@ -3,7 +3,8 @@ import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/clie
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
 import { ActivityControl, ActivityPreview, type useTimelineHover } from './ChatActivity';
 import { ACCENT, type PlayerAccent } from './playerAccent';
-import { SeekbarTooltip, type StoryboardSegment } from './SeekbarTooltip';
+import { SeekbarTooltip } from './SeekbarTooltip';
+import type { StoryboardSegment } from './thumbnailSprites';
 
 interface PlayerSeekbarProps {
   accent: PlayerAccent;

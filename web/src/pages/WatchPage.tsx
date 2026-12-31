@@ -4,10 +4,9 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { ExternalLink, Loader2, RectangleHorizontal, PanelsTopLeft } from 'lucide-react';
 import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
 import { ActiveChapterBar, detectIncompleteLwod, findActiveChapterIndex } from '../components/chapters/ChapterPanel';
-import type { ChatTimeGap } from '../components/chat/ChatReplay';
 import { loadDggAssets } from '../components/chat/dggAssets';
 import { RumblePlayer } from '../components/player/RumblePlayer';
-import { preloadThumbnailSheet, resolveKickSpriteUrl, type StoryboardSegment } from '../components/player/SeekbarTooltip';
+import { preloadThumbnailSheet, resolveKickSpriteUrl, type StoryboardSegment } from '../components/player/thumbnailSprites';
 import { TwitchPlayer } from '../components/player/TwitchPlayer';
 import type { PlayerHandle, PlayerQualityState } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
@@ -32,7 +31,9 @@ import {
   resolveCustomUrlFromRoute,
   resolveLibraryVodFromRoute,
 } from '../lib/customVodUrl';
+import { copyText } from '../lib/copyText';
 import { canResumeAt, runtimeSec } from '../lib/libraryProgress';
+import { findChatTimeGaps, kickPartOffsetSec, resolvePlaybackSource } from '../lib/playbackSource';
 import { resumePosition, saveCheckpoint } from '../lib/playbackCheckpoint';
 import { localStore, type LocalProgressEntry } from '../lib/localStore';
 import { importKickHlsPlayer, scheduleBackgroundPreload } from '../lib/preload';
@@ -265,16 +266,7 @@ export function WatchPage() {
         !hasExplicitTime &&
         !guestEntry?.completed &&
         canResumeAt(detail, watchedSec);
-      let partOffsetSec = 0;
-      if (apiVodId?.startsWith('kick:') && detail.linkedKick?.parts && detail.linkedKick.parts.length > 1) {
-        const reqUuid = apiVodId.slice(5);
-        const idx = detail.linkedKick.parts.findIndex((p) => p.uuid === reqUuid);
-        if (idx > 0) {
-          for (let i = 0; i < idx; i++) {
-            partOffsetSec += detail.linkedKick.parts[i].durationSec;
-          }
-        }
-      }
+      const partOffsetSec = kickPartOffsetSec(detail, apiVodId);
       const resumeAt = canResume ? watchedSec : partOffsetSec + querySec;
       setStartSec(resumeAt);
       setCurrentTimeSec(resumeAt);
@@ -766,8 +758,7 @@ export function WatchPage() {
     } else {
       url.searchParams.delete('t');
     }
-    const text = url.toString();
-    const markCopied = () => {
+    void copyText(url.toString()).then(() => {
       setCopiedAtSec(sec);
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
@@ -775,30 +766,7 @@ export function WatchPage() {
       copiedTimerRef.current = window.setTimeout(() => {
         setCopiedAtSec(null);
       }, 2000);
-    };
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).then(markCopied).catch(() => {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        markCopied();
-      });
-    } else {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      markCopied();
-    }
+    });
   }, []);
 
   useEffect(() => {
@@ -827,45 +795,8 @@ export function WatchPage() {
     updatePreferences,
   });
 
-  const useKickPlayer = Boolean(
-    vod && (vod.source === 'kick' || (vod.source === 'rumble' && vod.playbackUrl) || (preferKick && vod.linkedKick))
-  );
-  const kickUUID = vod ? (vod.source === 'kick' ? vod.externalId : vod.linkedKick?.uuid ?? '') : '';
-  const staticKickUrl = vod
-    ? vod.source === 'kick' || vod.source === 'rumble'
-      ? vod.playbackUrl
-      : vod.linkedKick?.sourceUrl
-    : undefined;
-  const kickParts = vod?.linkedKick?.parts && vod.linkedKick.parts.length > 1 ? vod.linkedKick.parts : null;
-  const kickPlaybackUrl =
-    kickParts
-      ? `/api/kick/stitch/manifest.m3u8?uuids=${kickParts.map((p) => encodeURIComponent(p.uuid)).join(',')}`
-      : staticKickUrl ||
-        (useKickPlayer && kickUUID ? `/api/kick/${encodeURIComponent(kickUUID)}/manifest.m3u8` : undefined);
-  const chatTimeGaps = useMemo<ChatTimeGap[] | undefined>(() => {
-    if (!kickParts || kickParts.length < 2) return undefined;
-    const baseStartMs = kickParts[0].startMs;
-    let cumVideoSec = 0;
-    let prevExtraMs = 0;
-    const gaps: ChatTimeGap[] = [];
-    for (let i = 1; i < kickParts.length; i++) {
-      cumVideoSec += kickParts[i - 1].durationSec;
-      const expectedWallMs = baseStartMs + cumVideoSec * 1000;
-      const extraMs = kickParts[i].startMs - expectedWallMs;
-      const thisGapMs = extraMs - prevExtraMs;
-      if (thisGapMs > 5000) {
-        gaps.push({
-          atVideoSec: cumVideoSec,
-          extraMs,
-          gapDurationSec: Math.round(thisGapMs / 1000),
-          partIndex: i + 1,
-          totalParts: kickParts.length,
-        });
-        prevExtraMs = extraMs;
-      }
-    }
-    return gaps.length > 0 ? gaps : undefined;
-  }, [kickParts]);
+  const { useKickPlayer, kickUUID, kickParts, kickPlaybackUrl } = resolvePlaybackSource(vod, preferKick);
+  const chatTimeGaps = useMemo(() => findChatTimeGaps(kickParts), [kickParts]);
   const needsSeekbarThumbnails = Boolean(
     kickUUID && !kickUUID.startsWith('hls-') && (useKickPlayer || ytStoryboardFailed)
   );
