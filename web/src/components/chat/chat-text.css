@@ -1,8 +1,8 @@
 /* Links, names and small text in chat, as plain as on destiny.gg: a link is only coloured, and one from a
    message tagged NSFW, NSFL or spoiler has round dots below it in about the colour DGG
    uses for its dashed line.
-   Light themes have darker versions. Android TV mode keeps the classes in the markup. */
-html:not(.tv-mode) {
+   Light themes have darker versions. */
+html {
   --chat-link: #00608c;
   --chat-link-visited: #6d2fb5;
   --chat-nsfw: #b8222a;
@@ -10,8 +10,8 @@ html:not(.tv-mode) {
   --chat-spoiler: #a82a78;
   --chat-green: #2f5c0b;
 }
-html.dark:not(.tv-mode),
-html:not(.tv-mode) .dark {
+html.dark,
+html .dark {
   --chat-link: #02c2ff;
   --chat-link-visited: #c39bf0;
   --chat-nsfw: #ff6b70;
@@ -49,6 +49,19 @@ a.chat-link[data-tag]:hover {
 .chat-link[data-tag='spoiler'] {
   --tag: var(--chat-spoiler);
 }
+.chat-link-label {
+  margin-right: 4px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--tag);
+  color: #0b1730;
+  font-size: 0.8em;
+  font-weight: 700;
+}
+html.tv-mode .chat-link[data-tag] {
+  padding-bottom: 0;
+  background: none;
+}
 @media (forced-colors: active) {
   .chat-link[data-tag] {
     background: none;
@@ -63,42 +76,42 @@ a.chat-link[data-tag]:hover {
 .chat-nick {
   color: var(--nick);
 }
-html:not(.tv-mode):not(.dark) .chat-nick {
+html:not(.dark) .chat-nick {
   color: var(--nick-light);
 }
-html:not(.tv-mode) .dark .chat-nick {
+html .dark .chat-nick {
   color: var(--nick);
 }
-html:not(.tv-mode) .chat-green {
+html .chat-green {
   color: var(--chat-green);
 }
-html:not(.tv-mode) .chat-time {
+html .chat-time {
   color: color-mix(in srgb, var(--menu-ink) 72%, transparent);
   font-family: inherit;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-html:not(.tv-mode) button.chat-time:hover,
-html:not(.tv-mode) button.chat-user:not(.chat-mark-name):hover {
+html button.chat-time:hover,
+html button.chat-user:not(.chat-mark-name):hover {
   color: var(--menu-accent);
 }
-html:not(.tv-mode) .chat-combo {
+html .chat-combo {
   color: inherit;
 }
-html:not(.tv-mode) .chat-combo-word {
+html .chat-combo-word {
   color: color-mix(in srgb, var(--menu-ink) 72%, transparent);
   font-size: 12px;
   letter-spacing: 0;
   text-transform: none;
 }
 /* A calm line between the messages, such as about a skipped part. */
-html:not(.tv-mode) .chat-aside {
+html .chat-aside {
   border-color: transparent;
   border-radius: 10px;
   background: color-mix(in srgb, var(--menu-ink) 8%, transparent);
   color: inherit;
   font-size: 12px;
 }
-html:not(.tv-mode) .chat-aside svg {
+html .chat-aside svg {
   color: var(--menu-accent);
 }

@@ -13,12 +13,8 @@ import { preloadThumbnailSheet, resolveKickSpriteUrl, type StoryboardSegment } f
 import { TwitchPlayer } from '../components/player/TwitchPlayer';
 import type { PlayerHandle, PlayerQualityState } from '../components/player/types';
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
-import {
-  TvWatchOverlay,
-  readTvChatLayout,
-  writeTvChatLayout,
-  type TvChatLayoutSettings,
-} from '../components/tv/TvWatchOverlay';
+import { TvWatchOverlay } from '../components/tv/TvWatchOverlay';
+import { readTvChatLayout, writeTvChatLayout, type TvChatLayoutSettings } from '../components/tv/tvChatLayout';
 import { WatchSkeleton } from '../components/watch/WatchSkeleton';
 import { WatchTopBar } from '../components/watch/WatchTopBar';
 import { SeekUndoNotice } from '../components/watch/SeekUndoNotice';
@@ -1225,15 +1221,9 @@ export function WatchPage() {
           tvChatLayout={tvChatLayout}
           onChangeTvChatLayout={updateTvChatLayout}
           onChatEditModeChange={setTvChatEditing}
-          onTogglePlay={() => {
-            if (isPlaying) playerRef.current?.pause?.();
-            else playerRef.current?.play?.();
-          }}
-          onSeekBy={(delta) => {
-            const cur = playerRef.current?.getCurrentTime?.() ?? currentTimeSec;
-            const max = effectiveDurationSec > 0 ? effectiveDurationSec : Number.POSITIVE_INFINITY;
-            const next = Math.max(0, Math.min(max, cur + delta));
-            handleSeek(next);
+          onSetPlaying={(play) => {
+            if (play) playerRef.current?.play?.();
+            else playerRef.current?.pause?.();
           }}
           onSeekTo={handleSeek}
           playbackRate={playerRef.current?.getPlaybackRate?.() ?? tvPlaybackRate}

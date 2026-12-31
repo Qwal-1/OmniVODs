@@ -11,6 +11,7 @@ import { LiveControls } from './LiveControls';
 import { Icon } from '../Icon';
 import { PlayerPanel } from './PlayerPanel';
 import { PlayerNotice } from './PlayerNotice';
+import { TvNoticeButtons } from '../tv/TvNoticeButtons';
 import { isGone, kickProblemText, toPlayerProblem, type PlayerProblem } from './playerProblem';
 import { AudioOnlyScreen, PlayerLoading } from './PlayerScreens';
 import { PlayerSeekbar } from './PlayerSeekbar';
@@ -1135,9 +1136,14 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         {!problem && !audioOnly && <PlayerLoading loading={!hasFirstFrame} source="Kick" posterUrl={posterUrl} />}
 
         {problem && isTvMode && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-4 text-center">
-            <p className="text-xs text-red-300">{kickProblemText(problem, isLive).title}</p>
-          </div>
+          <PlayerNotice {...kickProblemText(problem, isLive)} posterUrl={posterUrl}>
+            <TvNoticeButtons
+              actions={[
+                ...(problem !== 'gone' ? [{ label: 'Try again', onSelect: retry }] : []),
+                ...(onSwitchToYouTube ? [{ label: 'Watch on YouTube instead', onSelect: onSwitchToYouTube }] : []),
+              ]}
+            />
+          </PlayerNotice>
         )}
         {problem && !isTvMode && (
           <PlayerNotice {...kickProblemText(problem, isLive)} posterUrl={posterUrl}>

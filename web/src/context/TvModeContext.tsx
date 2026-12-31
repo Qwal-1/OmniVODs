@@ -98,7 +98,8 @@ export function TvModeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isTvMode) return;
-    document.documentElement.classList.add('tv-mode');
+    // The TV design is always dark.
+    document.documentElement.classList.add('tv-mode', 'dark');
     return () => {
       document.documentElement.classList.remove('tv-mode');
     };

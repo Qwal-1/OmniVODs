@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
-import { useTvMode } from '../../context/TvModeContext';
 import { SearchingEye, SleepyEye } from '../Eye';
 import './chat-notice.css';
 
@@ -58,9 +57,7 @@ export function ChatProblemNotice({ problem, slim = false, onRetry }: { problem:
   );
 }
 
-/** Stays away while the player shows its own loading eye. Android TV keeps the circle. */
+/** Stays away while the player shows its own loading eye. */
 export function ChatLoadingEye() {
-  const { isTvMode } = useTvMode();
-  if (isTvMode) return <Loader2 className="w-3 h-3 animate-spin text-sky-400" />;
   return <SearchingEye className="chat-loading-eye late-eye w-[28px] h-5" />;
 }

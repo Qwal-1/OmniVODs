@@ -22,8 +22,11 @@ import {
   X,
 } from 'lucide-react';
 import { api, type Chapter, type VODListItem, type WatchStatusFilter } from '../api/client';
-import { KickLogo, OmniVodsLogo, YouTubeLogo } from '../components/BrandLogos';
+import { KickMark, YouTubeMark } from '../components/BrandLogos';
+import { Eye, SearchingEye, SleepyEye } from '../components/Eye';
 import { TvLoginModal } from '../components/tv/TvLoginModal';
+import { tvBackdrop, tvButton, tvDialog, tvField, tvFocus, tvOn, tvRest } from '../components/tv/tvStyles';
+import { TvVodCard } from '../components/tv/TvVodCard';
 import { useAuth } from '../context/AuthContext';
 import { useTvKeyHandler, type TvUpdateInfo } from '../context/TvModeContext';
 import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
@@ -214,7 +217,6 @@ export function TvHomePage() {
       .catch(() => undefined);
   }, []);
 
-  const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const railRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const navRef = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -291,12 +293,6 @@ export function TvHomePage() {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [fetchVods, authLoading, authRevision, progressVersion]);
-
-  // Keep the focused VOD tile in view immediately on rapid D-pad navigation.
-  useEffect(() => {
-    if (zone !== 'grid') return;
-    cardRefs.current[gridIdx]?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
-  }, [zone, gridIdx]);
 
   // Keep the focused left-rail navigation item in view, snapping cleanly to the
   // top/bottom edge on the first/last item so padding doesn't leave scroll arrows stuck on.
@@ -453,7 +449,7 @@ export function TvHomePage() {
 
   useEffect(() => {
     if (!contextChapters) return;
-    contextChapterRefs.current[contextChapterIdx]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    contextChapterRefs.current[contextChapterIdx]?.scrollIntoView({ block: 'nearest' });
   }, [contextChapters, contextChapterIdx]);
 
   const contextOptions = useMemo(() => {
@@ -924,25 +920,23 @@ export function TvHomePage() {
       case 'custom_vod': return <Tv className="w-5 h-5 shrink-0" />;
       case 'account': return user ? <UserIcon className="w-5 h-5 shrink-0" /> : <LogIn className="w-5 h-5 shrink-0" />;
       case 'update': return <Download className={`w-5 h-5 shrink-0 ${updateInfo?.available ? 'text-emerald-400' : ''}`} />;
-      case 'bug': return <Bug className="w-5 h-5 shrink-0 text-amber-400" />;
+      case 'bug': return <Bug className="w-5 h-5 shrink-0" />;
     }
   };
 
   return (
-    <div className="h-dvh w-screen bg-[#0b0c0e] text-zinc-100 flex overflow-hidden">
+    <div className="h-dvh w-screen bg-(image:--fade) text-zinc-100 flex overflow-hidden">
       {/* Left Navigation Rail (YouTube TV / SmartTube style) */}
-      <aside className="w-60 shrink-0 bg-[#101217] border-r border-zinc-800/90 flex flex-col p-5 min-h-0">
-        <div className="flex items-center gap-3 px-2 mb-5 shrink-0">
-          <OmniVodsLogo className="w-8 h-8 shrink-0" />
-          <span className="text-xl font-bold tracking-tight">
-            Omni<span className="text-sky-400">VODs</span>
-          </span>
+      <aside className="w-60 shrink-0 flex flex-col pl-5 pr-3 py-6 min-h-0">
+        <div className="flex items-center gap-2 px-1 mb-6 shrink-0">
+          <Eye className="w-14 h-10 shrink-0" />
+          <span className="text-2xl font-extrabold leading-none tracking-tight text-white">OmniVODs</span>
         </div>
 
         <div className="relative flex-1 min-h-0 flex flex-col">
           {railScrollHint.up && (
-            <div className="pointer-events-none absolute top-0 inset-x-0 z-10 h-6 bg-gradient-to-b from-[#101217] via-[#101217]/85 to-transparent flex items-start justify-center">
-              <ChevronUp className="w-4 h-4 text-sky-400/90" />
+            <div className="pointer-events-none absolute top-0 inset-x-0 z-10 h-6 flex items-start justify-center">
+              <ChevronUp className="w-4 h-4 text-go" />
             </div>
           )}
           <nav
@@ -986,14 +980,14 @@ export function TvHomePage() {
                   else if (item.id === 'custom_vod') setZone('custom_vod');
                   else setZone('account');
                 }}
-                className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl text-left font-medium cursor-pointer ${
+                className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full text-left font-semibold cursor-pointer ${
                   focused
-                    ? 'bg-sky-500 text-white ring-2 ring-sky-200'
+                    ? tvFocus
                     : item.id === 'update'
-                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-200'
+                      ? 'bg-emerald-400/15 text-emerald-200'
                       : active
-                        ? 'bg-zinc-800/90 text-white'
-                        : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
+                        ? 'bg-white/10 text-white'
+                        : 'text-zinc-300'
                 }`}
               >
                 <span className="flex items-center gap-3 truncate">
@@ -1003,19 +997,19 @@ export function TvHomePage() {
                   </span>
                 </span>
                 {item.id === 'live' && dggIsLive && (
-                  <span className="px-1.5 py-0.5 rounded bg-red-600 text-[10px] font-bold text-white">
+                  <span className="px-2 py-0.5 rounded-full bg-red-600 text-[11px] font-bold text-white">
                     LIVE
                   </span>
                 )}
                 {item.id === 'update' && updateInfo?.available && (
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-[10px] font-bold text-white">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-[11px] font-bold text-white">
                     NEW
                   </span>
                 )}
                 {item.id === 'filters' && activeFilterCount > 0 && (
                   <span
                     className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                      focused ? 'bg-black/25 text-white' : 'bg-sky-500/25 text-sky-300'
+                      focused ? 'bg-black/15' : 'bg-go text-on-go'
                     }`}
                   >
                     {activeFilterCount}
@@ -1026,13 +1020,13 @@ export function TvHomePage() {
           })}
           </nav>
           {railScrollHint.down && (
-            <div className="pointer-events-none absolute bottom-0 inset-x-0 z-10 h-7 bg-gradient-to-t from-[#101217] via-[#101217]/90 to-transparent flex items-end justify-center pb-0.5">
-              <ChevronDown className="w-4 h-4 text-sky-400/90" />
+            <div className="pointer-events-none absolute bottom-0 inset-x-0 z-10 h-7 flex items-end justify-center pb-0.5">
+              <ChevronDown className="w-4 h-4 text-go" />
             </div>
           )}
         </div>
 
-        <div className="pt-4 border-t border-zinc-800/80 text-xs text-zinc-500 space-y-1 px-2">
+        <div className="pt-4 text-xs text-zinc-400 space-y-1 px-4">
           <div>D-pad: Navigate</div>
           <div>OK: Watch</div>
           <div>Hold OK / Menu: Options</div>
@@ -1045,7 +1039,7 @@ export function TvHomePage() {
         {/* Search Bar Header (Search Tab) */}
         {activeTab === 'search' && (
           <div className="mb-6">
-            <h1 className="text-2xl font-bold mb-4">Search VODs & Chapters</h1>
+            <h1 className="text-3xl font-extrabold tracking-tight mb-4">Search VODs & Chapters</h1>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1062,19 +1056,11 @@ export function TvHomePage() {
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
                 placeholder="Search titles or LWOD chapters…"
-                className={`flex-1 px-4 py-3 rounded-xl bg-[#151820] border text-base text-white placeholder:text-zinc-500 ${
-                  zone === 'search_bar' && searchBarIdx === 0
-                    ? 'border-sky-400 ring-2 ring-sky-300'
-                    : 'border-zinc-700'
-                }`}
+                className={`flex-1 min-w-0 ${tvField(zone === 'search_bar' && searchBarIdx === 0)}`}
               />
               <button
                 type="submit"
-                className={`px-5 py-3 rounded-xl font-semibold flex items-center gap-2 cursor-pointer ${
-                  zone === 'search_bar' && searchBarIdx === 1
-                    ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-105'
-                    : 'bg-zinc-800 text-zinc-200'
-                }`}
+                className={`${tvButton} ${zone === 'search_bar' && searchBarIdx === 1 ? tvFocus : tvRest}`}
               >
                 <Search className="w-4 h-4" />
                 Search
@@ -1086,11 +1072,7 @@ export function TvHomePage() {
                   setAppliedQuery('');
                   setPage(0);
                 }}
-                className={`px-4 py-3 rounded-xl font-medium flex items-center gap-1.5 cursor-pointer ${
-                  zone === 'search_bar' && searchBarIdx === 2
-                    ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-105'
-                    : 'bg-zinc-800 text-zinc-300'
-                }`}
+                className={`${tvButton} ${zone === 'search_bar' && searchBarIdx === 2 ? tvFocus : tvRest}`}
               >
                 <X className="w-4 h-4" />
                 Clear
@@ -1102,10 +1084,10 @@ export function TvHomePage() {
         {/* Filters View */}
         {activeTab === 'filters' && (
           <div className="space-y-6 max-w-4xl">
-            <h1 className="text-2xl font-bold">Filter Library</h1>
+            <h1 className="text-3xl font-extrabold tracking-tight">Filter Library</h1>
             {filterRows.map((row, rIdx) => (
               <div key={row.title}>
-                <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2.5">
+                <div className="font-semibold text-zinc-300 mb-2.5">
                   {row.title}
                 </div>
                 <div className="flex flex-wrap gap-2.5">
@@ -1116,13 +1098,7 @@ export function TvHomePage() {
                         key={opt.label}
                         type="button"
                         onClick={opt.onSelect}
-                        className={`px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
-                          focused
-                            ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-105 shadow-lg shadow-sky-500/25'
-                            : opt.active
-                              ? 'bg-sky-500/25 text-sky-200 border border-sky-400/50'
-                              : 'bg-zinc-800/90 text-zinc-300 border border-zinc-700/70'
-                        }`}
+                        className={`px-4 py-2.5 rounded-full font-semibold cursor-pointer ${focused ? tvFocus : opt.active ? tvOn : tvRest}`}
                       >
                         {opt.label}
                       </button>
@@ -1138,7 +1114,7 @@ export function TvHomePage() {
         {activeTab === 'custom_vod' && (
           <div className="max-w-2xl space-y-5">
             <div>
-              <h1 className="text-2xl font-bold">Watch Custom VOD</h1>
+              <h1 className="text-3xl font-extrabold tracking-tight">Watch Custom VOD</h1>
               <p className="text-sm text-zinc-400 mt-1">
                 Paste any YouTube, Kick, Twitch, or Rumble VOD link to watch with synchronized DGG chat replay.
               </p>
@@ -1149,25 +1125,21 @@ export function TvHomePage() {
                 customVodInputRef.current?.blur();
                 void submitCustomVod();
               }}
-              className="rounded-2xl bg-[#14171f] border border-zinc-800 p-6 space-y-4"
+              className="rounded-3xl bg-(--lid-surface) p-6 space-y-4"
             >
               <div>
-                <label className="block text-xs font-medium text-zinc-400 mb-1.5">VOD URL</label>
+                <label className="block text-sm font-semibold text-zinc-300 mb-1.5">VOD URL</label>
                 <input
                   ref={customVodInputRef}
                   type="url"
                   value={customVodUrl}
                   onChange={(e) => setCustomVodUrl(e.target.value)}
                   placeholder="https://kick.com/destiny/videos/... or https://youtu.be/..."
-                  className={`w-full px-4 py-3 rounded-xl bg-[#0e1016] border text-base text-white placeholder:text-zinc-500 ${
-                    zone === 'custom_vod' && customVodFocusIdx === 0
-                      ? 'border-sky-400 ring-2 ring-sky-300'
-                      : 'border-zinc-700'
-                  }`}
+                  className={`w-full ${tvField(zone === 'custom_vod' && customVodFocusIdx === 0)}`}
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-400 mb-1.5">
+                <label className="block text-sm font-semibold text-zinc-300 mb-1.5">
                   Optional Chat Start Date & Time (local, blank = auto-detect)
                 </label>
                 <input
@@ -1176,15 +1148,11 @@ export function TvHomePage() {
                   value={customVodStartText}
                   onChange={(e) => setCustomVodStartText(e.target.value)}
                   placeholder="YYYY-MM-DD HH:MM (e.g. 2026-12-12 18:30)"
-                  className={`w-full px-4 py-3 rounded-xl bg-[#0e1016] border text-base font-mono text-white placeholder:text-zinc-500 ${
-                    zone === 'custom_vod' && customVodFocusIdx === 1
-                      ? 'border-sky-400 ring-2 ring-sky-300'
-                      : 'border-zinc-700'
-                  }`}
+                  className={`w-full ${tvField(zone === 'custom_vod' && customVodFocusIdx === 1)}`}
                 />
               </div>
               {customVodError && (
-                <div className="text-sm text-red-400 bg-red-500/10 border border-red-500/25 rounded-xl px-4 py-2.5">
+                <div className="text-sm text-red-200 bg-red-400/15 rounded-2xl px-4 py-2.5">
                   {customVodError}
                 </div>
               )}
@@ -1192,11 +1160,7 @@ export function TvHomePage() {
                 <button
                   type="submit"
                   disabled={customVodLoading}
-                  className={`inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold cursor-pointer disabled:opacity-60 ${
-                    zone === 'custom_vod' && customVodFocusIdx === 2
-                      ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-105'
-                      : 'bg-sky-600 text-white'
-                  }`}
+                  className={`${tvButton} disabled:opacity-60 ${zone === 'custom_vod' && customVodFocusIdx === 2 ? tvFocus : tvOn}`}
                 >
                   {customVodLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
                   Watch VOD
@@ -1208,11 +1172,7 @@ export function TvHomePage() {
                     setCustomVodStartText('');
                     setCustomVodError(null);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-5 py-3 rounded-xl font-medium cursor-pointer ${
-                    zone === 'custom_vod' && customVodFocusIdx === 3
-                      ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-105'
-                      : 'bg-zinc-800 text-zinc-200'
-                  }`}
+                  className={`${tvButton} ${zone === 'custom_vod' && customVodFocusIdx === 3 ? tvFocus : tvRest}`}
                 >
                   <X className="w-4 h-4" />
                   Clear
@@ -1225,9 +1185,9 @@ export function TvHomePage() {
         {/* Account View */}
         {activeTab === 'account' && (
           <div className="max-w-xl space-y-6">
-            <h1 className="text-2xl font-bold">{user ? 'Account & Sync' : 'Sign in'}</h1>
+            <h1 className="text-3xl font-extrabold tracking-tight">{user ? 'Account & Sync' : 'Sign in'}</h1>
             {user ? (
-              <div className="rounded-2xl bg-[#14171f] border border-zinc-800 p-6 space-y-5">
+              <div className="rounded-3xl bg-(--lid-surface) p-6 space-y-5">
                 <div className="flex items-center gap-4">
                   {user.avatarUrl ? (
                     <img
@@ -1237,7 +1197,7 @@ export function TvHomePage() {
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <div className="w-14 h-14 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center">
+                    <div className="w-14 h-14 rounded-full bg-white/10 text-sky-200 flex items-center justify-center">
                       <UserIcon className="w-7 h-7" />
                     </div>
                   )}
@@ -1252,29 +1212,21 @@ export function TvHomePage() {
                 <button
                   type="button"
                   onClick={() => void logout()}
-                  className={`inline-flex items-center gap-2 px-5 py-3 rounded-xl font-semibold cursor-pointer ${
-                    zone === 'account' && accountBtnIdx === 0
-                      ? 'bg-red-500 text-white ring-2 ring-red-200 scale-105'
-                      : 'bg-zinc-800 text-zinc-200'
-                  }`}
+                  className={`${tvButton} ${zone === 'account' && accountBtnIdx === 0 ? tvFocus : tvRest}`}
                 >
                   <LogOut className="w-4 h-4" />
                   Sign Out
                 </button>
               </div>
             ) : (
-              <div className="rounded-2xl bg-[#14171f] border border-zinc-800 p-6 space-y-5">
+              <div className="rounded-3xl bg-(--lid-surface) p-6 space-y-5">
                 <p className="text-zinc-300">
                   Sign in with a quick QR code scan on your phone to sync watch progress and chat settings across all your devices (supports Destiny.gg, Discord, and Google).
                 </p>
                 <button
                   type="button"
                   onClick={() => setLoginModalOpen(true)}
-                  className={`inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl font-semibold cursor-pointer ${
-                    zone === 'account' && accountBtnIdx === 0
-                      ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-105'
-                      : 'bg-sky-600 text-white'
-                  }`}
+                  className={`${tvButton} ${zone === 'account' && accountBtnIdx === 0 ? tvFocus : tvOn}`}
                 >
                   <LogIn className="w-5 h-5" />
                   Sign In with QR Code
@@ -1290,7 +1242,7 @@ export function TvHomePage() {
             {activeTab === 'library' && (
               <div className="flex items-center justify-between gap-4 mb-5">
                 <div>
-                  <h1 className="text-2xl font-bold">
+                  <h1 className="text-3xl font-extrabold tracking-tight">
                     {appliedQuery ? `Results for “${appliedQuery}”` : 'VOD Library'}
                   </h1>
                   <div className="text-sm text-zinc-400 mt-0.5">
@@ -1305,132 +1257,25 @@ export function TvHomePage() {
             )}
 
             {loading ? (
-              <div className="py-24 flex flex-col items-center gap-3 text-zinc-400">
-                <Loader2 className="w-8 h-8 animate-spin text-sky-400" />
+              <div className="py-24 flex flex-col items-center gap-3 text-zinc-300">
+                <SearchingEye className="late-eye w-32 h-[92px]" />
                 <span>Loading VODs…</span>
               </div>
             ) : error ? (
-              <div className="py-20 text-center text-red-400">{error}</div>
+              <TvNothing text={error} />
             ) : items.length === 0 ? (
-              <div className="py-20 text-center text-zinc-400">
-                No VODs matched your search or filters.
-              </div>
+              <TvNothing text="No VODs matched your search or filters." />
             ) : (
               <>
-                <div className="grid grid-cols-3 gap-5">
-                  {items.map((vod, idx) => {
-                    const focused = zone === 'grid' && gridIdx === idx;
-                    const watched = isVodWatched(vod);
-                    const pct = progressPercent(vod);
-                    const fallbackThumb = vod.linkedKick?.thumbnailUrl;
-                    const thumb =
-                      vod.source === 'youtube' && !vod.fromYoutubeRss && !vod.isLive && fallbackThumb
-                        ? fallbackThumb
-                        : vod.thumbnailUrl || fallbackThumb;
-
-                    return (
-                      <button
-                        key={vod.id}
-                        ref={(el) => {
-                          cardRefs.current[idx] = el;
-                        }}
-                        type="button"
-                        onClick={() => openVod(vod)}
-                        className={`text-left rounded-2xl overflow-hidden bg-[#14171f] border flex flex-col cursor-pointer ${
-                          focused
-                            ? 'border-sky-400 ring-4 ring-sky-400/70 z-10'
-                            : vod.isLive
-                              ? 'border-red-500/60'
-                              : 'border-zinc-800/90'
-                        }`}
-                      >
-                        <div className="relative aspect-video w-full bg-zinc-900 overflow-hidden">
-                          {thumb && (
-                            <img
-                              src={thumb}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                if (fallbackThumb && e.currentTarget.src !== fallbackThumb) {
-                                  e.currentTarget.src = fallbackThumb;
-                                }
-                              }}
-                              onLoad={(e) => {
-                                if (
-                                  fallbackThumb &&
-                                  e.currentTarget.src !== fallbackThumb &&
-                                  e.currentTarget.naturalWidth === 120 &&
-                                  e.currentTarget.naturalHeight === 90
-                                ) {
-                                  e.currentTarget.src = fallbackThumb;
-                                }
-                              }}
-                            />
-                          )}
-                          {/* Top-left source / LIVE badge */}
-                          <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                            {vod.isLive && (
-                              <span className="px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold text-white">
-                                LIVE
-                              </span>
-                            )}
-                            <span className="p-1 rounded bg-black/75 backdrop-blur-sm flex items-center gap-1">
-                              {vod.source === 'kick' ? (
-                                <KickLogo className="w-3.5 h-3.5" />
-                              ) : (
-                                <>
-                                  <YouTubeLogo className="w-3.5 h-3.5" />
-                                  {vod.linkedKick && <KickLogo className="w-3.5 h-3.5" />}
-                                </>
-                              )}
-                            </span>
-                          </div>
-
-                          {/* Bottom-right duration or Watched badge */}
-                          <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5">
-                            {watched && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-600/90 text-[11px] font-semibold text-white">
-                                <CheckCircle2 className="w-3 h-3" />
-                                Watched
-                              </span>
-                            )}
-                            {runtimeSec(vod) > 0 && (
-                              <span className="px-2 py-0.5 rounded bg-black/80 font-mono text-xs text-white">
-                                {formatHMS(runtimeSec(vod))}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Progress bar */}
-                          {pct > 0 && (
-                            <div className="absolute inset-x-0 bottom-0 h-1.5 bg-white/20">
-                              <div className="h-full bg-sky-400" style={{ width: `${pct}%` }} />
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
-                          <div className="text-sm font-semibold line-clamp-2 leading-snug text-zinc-100">
-                            {vod.title}
-                          </div>
-                          <div className="flex items-center justify-between text-xs text-zinc-400">
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5" />
-                              {vod.date || 'Unknown date'}
-                            </span>
-                            {vod.chapterCount > 0 && (
-                              <span className="inline-flex items-center gap-1 text-sky-300/90">
-                                <ListVideo className="w-3.5 h-3.5" />
-                                {vod.chapterCount}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
+                <div className="grid grid-cols-3 gap-x-3 gap-y-4 -mx-2.5">
+                  {items.map((vod, idx) => (
+                    <TvVodCard
+                      key={vod.id}
+                      vod={vod}
+                      focused={zone === 'grid' && gridIdx === idx}
+                      onOpen={() => openVod(vod)}
+                    />
+                  ))}
                 </div>
 
                 {/* Pagination Row */}
@@ -1440,11 +1285,7 @@ export function TvHomePage() {
                       type="button"
                       disabled={!hasPrev}
                       onClick={() => setPage((p) => Math.max(0, p - 1))}
-                      className={`px-5 py-2.5 rounded-xl font-semibold transition-all cursor-pointer disabled:opacity-35 ${
-                        zone === 'pagination' && pageBtnIdx === 0
-                          ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-105'
-                          : 'bg-zinc-800 text-zinc-200'
-                      }`}
+                      className={`${tvButton} disabled:opacity-35 ${zone === 'pagination' && pageBtnIdx === 0 ? tvFocus : tvRest}`}
                     >
                       ◀ Previous Page
                     </button>
@@ -1455,11 +1296,7 @@ export function TvHomePage() {
                       type="button"
                       disabled={!hasNext}
                       onClick={() => setPage((p) => p + 1)}
-                      className={`px-5 py-2.5 rounded-xl font-semibold transition-all cursor-pointer disabled:opacity-35 ${
-                        zone === 'pagination' && pageBtnIdx === 1
-                          ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-105'
-                          : 'bg-zinc-800 text-zinc-200'
-                      }`}
+                      className={`${tvButton} disabled:opacity-35 ${zone === 'pagination' && pageBtnIdx === 1 ? tvFocus : tvRest}`}
                     >
                       Next Page ▶
                     </button>
@@ -1476,14 +1313,14 @@ export function TvHomePage() {
       {/* Long-press / Menu VOD Context Modal */}
       {contextVod && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-6"
+          className={tvBackdrop}
           role="dialog"
           aria-modal="true"
           aria-label="VOD Options"
         >
-          <div className="w-full max-w-lg max-h-[82vh] rounded-2xl bg-[#12151c] border border-zinc-700/80 shadow-2xl p-6 flex flex-col">
+          <div className={`${tvDialog} w-full max-w-lg max-h-[82vh] p-6 flex flex-col`}>
             <div className="mb-4">
-              <div className="text-lg font-semibold line-clamp-2 text-white">{contextVod.title}</div>
+              <div className="text-xl font-bold line-clamp-2 text-white">{contextVod.title}</div>
               <div className="text-xs text-zinc-400 mt-1 flex items-center gap-3">
                 <span>{contextVod.date}</span>
                 {runtimeSec(contextVod) > 0 && <span>{formatHMS(runtimeSec(contextVod))}</span>}
@@ -1514,15 +1351,15 @@ export function TvHomePage() {
                           closeContextMenu();
                           navigate(`${buildVodPath(contextVod, Boolean(contextVod.linkedKick))}?t=${ch.startSec}`);
                         }}
-                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition-all ${
+                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-left ${
                           focused
-                            ? 'bg-sky-500 text-white ring-2 ring-sky-200'
-                            : 'bg-zinc-800/80 text-zinc-200'
+                            ? tvFocus
+                            : tvRest
                         }`}
                       >
                         <span
-                          className={`font-mono text-xs px-2 py-0.5 rounded shrink-0 ${
-                            focused ? 'bg-black/25 text-white' : 'bg-black/40 text-sky-300'
+                          className={`w-16 tabular-nums font-semibold shrink-0 ${
+                            focused ? '' : 'text-sky-200'
                           }`}
                         >
                           {formatHMS(ch.startSec)}
@@ -1544,15 +1381,15 @@ export function TvHomePage() {
                       key={opt.id}
                       type="button"
                       onClick={opt.onSelect}
-                      className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl text-left font-medium transition-all cursor-pointer ${
+                      className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl text-left font-semibold cursor-pointer ${
                         focused
-                          ? 'bg-sky-500 text-white ring-2 ring-sky-200 scale-[1.02]'
-                          : 'bg-zinc-800/90 text-zinc-200'
+                          ? tvFocus
+                          : tvRest
                       }`}
                     >
                       <span className="flex items-center gap-3">
-                        {opt.id === 'yt' && <YouTubeLogo className="w-4 h-4 shrink-0" />}
-                        {opt.id === 'kick' && <KickLogo className="w-4 h-4 shrink-0" />}
+                        {opt.id === 'yt' && <YouTubeMark className="w-5 h-4 shrink-0" />}
+                        {opt.id === 'kick' && <KickMark className="w-4 h-4 shrink-0" />}
                         {opt.id === 'play' && <Play className="w-4 h-4 shrink-0" />}
                         {opt.id === 'chapters' && <ListVideo className="w-4 h-4 shrink-0" />}
                         {opt.id === 'reset' && <RotateCcw className="w-4 h-4 shrink-0" />}
@@ -1560,7 +1397,7 @@ export function TvHomePage() {
                         <span>{opt.label}</span>
                       </span>
                       {opt.sublabel && (
-                        <span className={`text-xs ${focused ? 'text-sky-100' : 'text-zinc-400'}`}>
+                        <span className={`text-xs ${focused ? 'opacity-80' : 'text-zinc-400'}`}>
                           {opt.sublabel}
                         </span>
                       )}
@@ -1576,19 +1413,19 @@ export function TvHomePage() {
       {/* In-App Update Modal */}
       {updateModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-8"
+          className={tvBackdrop}
           onClick={() => setUpdateModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl bg-[#13161e] border border-zinc-700 p-7 shadow-2xl"
+            className={`${tvDialog} w-full max-w-lg p-7`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2.5">
                 <Download className="w-6 h-6 text-emerald-400" />
-                <h2 className="text-2xl font-bold text-white">OmniVODs TV Updates</h2>
+                <h2 className="text-3xl font-extrabold tracking-tight text-white">OmniVODs TV Updates</h2>
               </div>
-              <span className="text-xs font-mono text-zinc-400">
+              <span className="text-xs tabular-nums text-zinc-400">
                 v{updateInfo?.currentVersion || window.OmniVodsTV?.getAppVersion?.() || '0.0.1'}
               </span>
             </div>
@@ -1600,21 +1437,21 @@ export function TvHomePage() {
               </div>
             ) : updateInfo?.available ? (
               <div className="space-y-4">
-                <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-sm">
+                <div className="p-3.5 rounded-2xl bg-emerald-400/15 text-emerald-200 text-sm">
                   New version available: <strong>v{updateInfo.latestVersion}</strong>
                 </div>
                 {updateInfo.notes && (
-                  <pre className="max-h-40 overflow-y-auto p-3 rounded-xl bg-zinc-900/90 border border-zinc-800 text-xs text-zinc-300 whitespace-pre-wrap font-sans">
+                  <pre className="max-h-40 overflow-y-auto p-3 rounded-2xl bg-black/25 text-xs text-zinc-300 whitespace-pre-wrap font-sans">
                     {updateInfo.notes}
                   </pre>
                 )}
                 {updateProgress !== null && (
                   <div className="space-y-1.5">
-                    <div className="flex justify-between text-xs text-sky-300 font-mono">
+                    <div className="flex justify-between text-xs text-sky-300 tabular-nums">
                       <span>{updateProgress >= 100 ? 'Opening Android installer…' : 'Downloading update…'}</span>
                       <span>{updateProgress}%</span>
                     </div>
-                    <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
+                    <div className="h-2 rounded-full bg-black/30 overflow-hidden">
                       <div
                         className="h-full bg-sky-400"
                         style={{ width: `${updateProgress}%` }}
@@ -1629,7 +1466,7 @@ export function TvHomePage() {
                     type="button"
                     disabled={updateProgress !== null}
                     onClick={triggerInstallUpdate}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-500 text-white font-semibold ring-2 ring-emerald-200 cursor-pointer disabled:opacity-50"
+                    className={`${tvButton} ${tvFocus} disabled:opacity-50`}
                   >
                     {updateProgress !== null ? 'Downloading…' : `Install v${updateInfo.latestVersion}`}
                   </button>
@@ -1647,7 +1484,7 @@ export function TvHomePage() {
                   <button
                     type="button"
                     onClick={triggerUpdateCheck}
-                    className="px-5 py-2.5 rounded-xl bg-sky-500 text-white font-semibold ring-2 ring-sky-200 cursor-pointer"
+                    className={`${tvButton} ${tvFocus}`}
                   >
                     Check Again
                   </button>
@@ -1661,16 +1498,16 @@ export function TvHomePage() {
       {/* Report Bug / Feedback QR Modal */}
       {bugModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-8"
+          className={tvBackdrop}
           onClick={() => setBugModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl bg-[#13161e] border border-zinc-700 p-7 shadow-2xl text-center"
+            className={`${tvDialog} w-full max-w-lg p-7 text-center`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-center gap-2.5 mb-2">
-              <Bug className="w-6 h-6 text-amber-400" />
-              <h2 className="text-2xl font-bold text-white">Report a Bug / Feedback</h2>
+              <Bug className="w-6 h-6 text-go" />
+              <h2 className="text-3xl font-extrabold tracking-tight text-white">Report a Bug / Feedback</h2>
             </div>
             <p className="text-sm text-zinc-400 mb-6">
               Scan with your phone to open a GitHub issue for OmniVODs TV.
@@ -1685,19 +1522,28 @@ export function TvHomePage() {
                 <path d={bugQr.path} fill="currentColor" />
               </svg>
             </div>
-            <div className="text-xs font-mono text-sky-300 mb-5 break-all">
+            <div className="text-xs tabular-nums text-sky-300 mb-5 break-all">
               github.com/Qwal-1/OmniVODs-TV/issues
             </div>
             <button
               type="button"
               onClick={() => setBugModalOpen(false)}
-              className="px-6 py-2.5 rounded-xl bg-sky-500 text-white font-semibold ring-2 ring-sky-200 cursor-pointer"
+              className={`${tvButton} ${tvFocus}`}
             >
               Close
             </button>
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function TvNothing({ text }: { text: string }) {
+  return (
+    <div className="py-20 flex flex-col items-center gap-4 text-center text-lg text-zinc-300">
+      <SleepyEye className="w-[98px] h-[70px]" />
+      <p>{text}</p>
     </div>
   );
 }

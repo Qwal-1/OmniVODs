@@ -5,7 +5,7 @@ import { ChapterList } from '../chapters/ChapterList';
 import { ActiveChapterBar, type detectIncompleteLwod } from '../chapters/ChapterPanel';
 import { ChatReplay, type ChatTimeGap } from '../chat/ChatReplay';
 import { Icon } from '../Icon';
-import { TV_CHAT_FONT_OPTIONS, computeTvOverlayBoxStyle, type TvChatLayoutSettings } from '../tv/TvWatchOverlay';
+import { TV_CHAT_FONT_OPTIONS, computeTvOverlayBoxStyle, type TvChatLayoutSettings } from '../tv/tvChatLayout';
 
 export function WatchSidebar({
   vod,
@@ -114,10 +114,10 @@ export function WatchSidebar({
         isTvMode
           ? tvChatLayout.mode === 'overlay'
             ? `tv-chat-pane tv-chat-overlay pointer-events-none fixed z-30 min-w-[200px] overflow-hidden ${
-                tvChatEditing ? 'ring-4 ring-sky-400 shadow-2xl shadow-sky-500/30' : ''
+                tvChatEditing ? 'ring-4 ring-go' : ''
               }`
             : `tv-chat-pane min-w-[200px] ${
-                tvChatEditing ? 'ring-4 ring-sky-400 ring-inset' : ''
+                tvChatEditing ? 'ring-4 ring-go ring-inset' : ''
               }`
           : `w-full max-lg:landscape:w-[250px] md:max-lg:landscape:w-[300px] ${
               chatWidth !== null ? 'lg:max-w-[calc(100%-160px)]' : ''

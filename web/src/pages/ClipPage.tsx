@@ -9,7 +9,7 @@ import { clipButton, clipSoftButton } from '../components/clip/clipStyles';
 import { ClipPlayer } from '../components/clip/ClipPlayer';
 import type { PlayerHandle } from '../components/player/types';
 import { ErrorPage, LoadFailedPage } from '../components/ErrorPage';
-import { readTvChatLayout } from '../components/tv/TvWatchOverlay';
+import { readTvChatLayout } from '../components/tv/tvChatLayout';
 import { WatchSidebar } from '../components/watch/WatchSidebar';
 import { WatchSkeleton } from '../components/watch/WatchSkeleton';
 import { WatchTopBar } from '../components/watch/WatchTopBar';

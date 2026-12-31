@@ -71,12 +71,20 @@ test('nothing in a poll overlaps in a chat of 300px', async t => {
   }
 });
 
-test('polls keep their old look on Android TV', async t => {
+test('polls look the same on Android TV and keep their bars over the video', async t => {
   const { widget } = await openWithPoll(t, { fromSec: 500, toSec: 700, options: ['Chess', 'Factorio'], votes: [120, 80], query: '&tv=1' });
-  // Its floating chat has no backgrounds, so the text colour and the shape have to tell.
+  // The floating chat clears the backgrounds of everything else in it.
   const look = await widget.evaluate(el => {
     const { color, borderRadius } = getComputedStyle(el);
-    return { color, borderRadius, option: getComputedStyle(el.querySelector('.poll-option')).borderRadius };
+    const fill = part => getComputedStyle(el.querySelector(part)).backgroundColor;
+    return {
+      floating: el.closest('.tv-chat-overlay') !== null, color, borderRadius,
+      option: getComputedStyle(el.querySelector('.poll-option')).borderRadius,
+      fills: [getComputedStyle(el).backgroundColor, fill('.poll-track'), fill('.poll-bar')],
+    };
   });
-  assert.deepEqual(look, { color: 'rgb(222, 222, 222)', borderRadius: '4px', option: '5px' });
+  const { fills, ...rest } = look;
+  assert.deepEqual(rest, { floating: true, color: 'rgb(247, 251, 255)', borderRadius: '14px', option: '9px' });
+  assert.equal(new Set(fills).size, 3, fills.join());
+  assert.ok(!fills.includes('rgba(0, 0, 0, 0)'), fills.join());
 });

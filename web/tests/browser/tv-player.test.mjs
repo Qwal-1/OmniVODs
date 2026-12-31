@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openApp } from './app-page.mjs';
 
@@ -80,4 +81,56 @@ test('the TV control bar jumps to a chapter, switches chat and goes back', async
   await page.getByRole('button', { name: 'Library' }).waitFor({ state: 'detached' });
   await page.keyboard.press('Escape');
   await page.waitForURL(url => url.pathname === '/');
+});
+
+/** Sends keys the way the Android app does. Between them the page has no time to draw. */
+const sendKeys = (page, keys) => page.evaluate(list => {
+  for (const [action, held] of list) window.__omnivodsTvKey(action, held);
+}, keys);
+
+/** Notes every place the player is sent to. */
+const recordSeeks = page => page.evaluate(() => {
+  window.seeks = [];
+  const seekTo = window.fakePlayer.seekTo.bind(window.fakePlayer);
+  window.fakePlayer.seekTo = sec => { window.seeks.push(sec); seekTo(sec); };
+});
+
+test('the first TV skip moves the video at once and quick ones after it move it together', async t => {
+  const page = await openPlayer(t);
+  await recordSeeks(page);
+  await sendKeys(page, [['right', false]]);
+  assert.deepEqual(await page.evaluate(() => window.seeks), [610]);
+  await sendKeys(page, [['right', false], ['right', false], ['right', false]]);
+  await waitForPosition(page, 640);
+  assert.deepEqual(await page.evaluate(() => window.seeks), [610, 640]);
+});
+
+test('quick presses on the TV seek bar all count, and holding gets faster', async t => {
+  const page = await openPlayer(t);
+  await page.keyboard.press('ArrowUp');
+  await page.getByText('10:00 / 2:00:00').waitFor();
+  await sendKeys(page, Array(4).fill(['right', false]));
+  await waitForPosition(page, 660);
+
+  await page.getByText('+60s', { exact: true }).waitFor({ state: 'detached' });
+  await sendKeys(page, [['right', false], ...Array(20).fill(['right', true])]);
+  // 15 seconds for the press and the first 7 repeats, then 30 seconds for each of the other 13.
+  await waitForPosition(page, 660 + 8 * 15 + 13 * 30);
+});
+
+test('two quick TV play presses pause and play, and a held OK presses once', async t => {
+  const page = await openPlayer(t);
+  await page.keyboard.press('Enter');
+  await waitForButton(page, 'Pause');
+  await page.evaluate(() => {
+    window.calls = [];
+    window.fakePlayer.pauseVideo = () => { window.calls.push('pause'); };
+    window.fakePlayer.playVideo = () => { window.calls.push('play'); };
+  });
+  await sendKeys(page, [['play_pause', false], ['play_pause', false]]);
+  assert.deepEqual(await page.evaluate(() => window.calls), ['pause', 'play']);
+  await sendKeys(page, [['select', false], ['select', true], ['select', true]]);
+  assert.deepEqual(await page.evaluate(() => window.calls), ['pause', 'play', 'pause']);
+  // The button doesn't wait for the player's report.
+  await waitForButton(page, 'Play');
 });

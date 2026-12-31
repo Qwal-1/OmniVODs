@@ -1,22 +1,75 @@
 /* 10-foot Android TV styling — strictly scoped to html.tv-mode so desktop/mobile is untouched. */
 
+/* The dark "Blue-violet" theme of palettes.css and theme.css, which don't apply here. TV has no colour picker.
+   The sky colours are the highlight, because the TV screens use them for what stands out. */
 html.tv-mode {
+  --highlight: #aebcff;
+  --on-highlight: #0c1546;
+  --highlight-second: #ffc46b;
+  --fade: linear-gradient(172deg, #10375a 0%, #182f58 38%, #222852 72%, #2c2350 100%);
+  --lid-surface: #273c6b;
+  --lid-hover: #314a80;
+  --lid-field: #35497c;
+  --menu-surface: #223660;
+  --menu-ink: #f7fbff;
+  --menu-accent: var(--highlight);
+  --menu-on-accent: var(--on-highlight);
+  --backdrop: rgb(10 6 24 / 0.75);
+  --tv-shade: 8 22 44;
+  --color-page: #103457;
+  --color-field: #0b2743;
+  --color-pane: #0d1831;
+  --color-bar: #1b2b52;
+  --color-raised: #223660;
+  --color-menu: #223660;
+  --color-ink: #f7fbff;
+  --color-go: var(--highlight);
+  --color-go-hover: #c8d2ff;
+  --color-on-go: var(--on-highlight);
+  --color-progress: var(--highlight);
+  --color-youtube-fill: var(--highlight);
+  --color-kick-fill: var(--highlight);
+  --color-eye-line: #0b2743;
+  --color-eye-iris: #1d8fe0;
+  --color-eye-lid: #3d7fb8;
+  --color-zinc-50: #f7fbff;
+  --color-zinc-100: #eef6fd;
+  --color-zinc-200: #d9e9f7;
+  --color-zinc-300: #c3d9ee;
+  --color-zinc-400: #a9c8e4;
+  --color-zinc-500: #8fb4d6;
+  --color-zinc-600: #5c87b0;
+  --color-zinc-700: #2b6194;
+  --color-zinc-800: #1f5080;
+  --color-zinc-900: #0d2c4d;
+  --color-zinc-950: #0b2743;
+  --color-sky-100: #e4e9ff;
+  --color-sky-200: #d3dbff;
+  --color-sky-300: #c1ccff;
+  --color-sky-400: #aebcff;
+  --color-sky-500: #8c9cf0;
+  --color-sky-600: #5463d2;
+  --radius-lg: 12px;
+  --radius-xl: 18px;
+  --radius-2xl: 20px;
+  --default-font-family: Gabarito, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
   font-size: 18px;
   scroll-behavior: auto;
   overscroll-behavior: none;
 }
 
 html.tv-mode body {
+  font-family: var(--default-font-family);
   user-select: none;
   -webkit-user-select: none;
 }
 
 html.tv-mode :is(a, button, input, select, [data-tv-focusable]):focus,
 html.tv-mode :is(a, button, input, select, [data-tv-focusable]):focus-visible {
-  outline: 3px solid #38bdf8 !important;
+  outline: 3px solid var(--highlight) !important;
   outline-offset: 3px !important;
-  box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.25) !important;
-  transition: transform 120ms ease, box-shadow 120ms ease;
+  transition: transform 120ms ease;
 }
 
 html.tv-mode [data-tv-card]:focus,
@@ -53,15 +106,16 @@ html.tv-mode .tv-chat-pane [class*="text-sm"] {
 
 /* S0undTV-style transparent floating chat overlay over 100% fullscreen video */
 html.tv-mode .tv-chat-overlay {
-  background-color: rgba(10, 12, 16, var(--tv-chat-bg-opacity, 0.45)) !important;
+  background-color: rgb(var(--tv-shade) / var(--tv-chat-bg-opacity, 0.45)) !important;
   border-color: transparent !important;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
   transform: translateZ(0);
 }
 
+/* Polls keep their colours, because their bars are nothing else. */
 html.tv-mode .tv-chat-overlay > div,
-html.tv-mode .tv-chat-overlay [class*="bg-zinc-"],
-html.tv-mode .tv-chat-overlay [class*="bg-[#"] {
+html.tv-mode .tv-chat-overlay [class*="bg-zinc-"]:not(.poll-widget, .poll-widget *),
+html.tv-mode .tv-chat-overlay [class*="bg-[#"]:not(.poll-widget, .poll-widget *) {
   background-color: transparent !important;
   border-color: transparent !important;
 }
@@ -82,4 +136,87 @@ html.tv-mode .tv-chat-overlay [class*="overflow-y-auto"]::-webkit-scrollbar {
 /* Hide any slim status bar inside overlay mode so no blank header strip eats overlay background */
 html.tv-mode .tv-chat-overlay > div > div.h-8 {
   display: none !important;
+}
+
+html.tv-mode .tv-chat-overlay .poll-widget {
+  text-shadow: none;
+}
+
+/* The control bar over the video. It is a gradient, not glass. */
+.tv-bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 40;
+  padding: 90px 40px 28px;
+  color: #fff;
+  background: linear-gradient(transparent, rgb(var(--tv-shade) / 0.88) 80px, rgb(var(--tv-shade) / 0.97));
+}
+.tv-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--lid-surface);
+}
+.tv-button-name {
+  position: absolute;
+  bottom: calc(100% + 13px);
+  max-width: 60vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-sky-200);
+  pointer-events: none;
+}
+.tv-line {
+  position: relative;
+  padding: 8px 0;
+}
+.tv-line-track {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.3);
+}
+.tv-line[data-focused] .tv-line-track {
+  height: 12px;
+  margin: -3px 0;
+}
+.tv-line-gap {
+  position: absolute;
+  inset-block: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  background: rgb(var(--tv-shade));
+}
+.tv-line-knob {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: #fff;
+}
+.tv-line[data-focused] .tv-line-knob {
+  width: 26px;
+  height: 26px;
+  border: 5px solid var(--highlight);
+}
+
+/* The notice for a video that won't play. Only the button the remote is on stands out. */
+html.tv-mode .player-notice-buttons > * {
+  background: var(--lid-surface);
+  color: var(--menu-ink);
+}
+html.tv-mode .player-notice-buttons > [data-focused] {
+  background: var(--color-go);
+  color: var(--color-on-go);
+  box-shadow: 0 0 0 2px var(--color-sky-200);
 }

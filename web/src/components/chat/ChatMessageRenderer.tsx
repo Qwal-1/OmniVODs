@@ -134,27 +134,27 @@ export function isGreentextMessage(text: string): boolean {
 const DGG_SHORTHAND_RE =
   /^([(\["']*)#(twitch|kick|youtube|rumble|twitter|x|reddit|facebook|odysee)\/([A-Za-z0-9_.\-/@?=&%]+)([)\]"'.,!?;:]*)$/i;
 
-function resolveDggShorthand(platform: string, slug: string): { href: string; colorClass: string } {
+function resolveDggShorthand(platform: string, slug: string): string {
   switch (platform.toLowerCase()) {
     case 'twitch':
-      return { href: `https://www.twitch.tv/${slug}`, colorClass: 'text-purple-600 dark:text-purple-400' };
+      return `https://www.twitch.tv/${slug}`;
     case 'kick':
-      return { href: `https://kick.com/${slug}`, colorClass: 'text-emerald-600 dark:text-[#53FC18]' };
+      return `https://kick.com/${slug}`;
     case 'youtube':
-      return { href: `https://youtu.be/${slug}`, colorClass: 'text-red-600 dark:text-red-400' };
+      return `https://youtu.be/${slug}`;
     case 'rumble':
-      return { href: `https://rumble.com/${slug}`, colorClass: 'text-emerald-600 dark:text-emerald-400' };
+      return `https://rumble.com/${slug}`;
     case 'twitter':
     case 'x':
-      return { href: `https://x.com/${slug}`, colorClass: 'text-sky-600 dark:text-sky-400' };
+      return `https://x.com/${slug}`;
     case 'reddit':
-      return { href: `https://www.reddit.com/${slug}`, colorClass: 'text-orange-600 dark:text-orange-400' };
+      return `https://www.reddit.com/${slug}`;
     case 'facebook':
-      return { href: `https://www.facebook.com/${slug}`, colorClass: 'text-blue-600 dark:text-blue-400' };
+      return `https://www.facebook.com/${slug}`;
     case 'odysee':
-      return { href: `https://odysee.com/${slug}`, colorClass: 'text-pink-600 dark:text-pink-400' };
+      return `https://odysee.com/${slug}`;
     default:
-      return { href: `https://${platform}/${slug}`, colorClass: 'text-sky-600 dark:text-sky-400' };
+      return `https://${platform}/${slug}`;
   }
 }
 
@@ -280,7 +280,7 @@ function renderMessageTokens(
     const shorthand = DGG_SHORTHAND_RE.exec(tok);
     if (shorthand) {
       const [, prefix, platform, slug, suffix] = shorthand;
-      const { href, colorClass } = resolveDggShorthand(platform, slug);
+      const href = resolveDggShorthand(platform, slug);
       return (
         <Fragment key={i}>
           {prefix}
@@ -289,7 +289,6 @@ function renderMessageTokens(
             label={`#${platform}/${slug}`}
             linkFlag={linkFlag}
             interactive={interactive}
-            tvColorClass={`${colorClass} font-medium`}
           />
           {suffix}
         </Fragment>

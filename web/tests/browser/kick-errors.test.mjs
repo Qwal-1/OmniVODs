@@ -108,6 +108,19 @@ test('a missing Kick recording can be watched on YouTube from the same moment', 
   await page.waitForURL('**/watch/youtube/video5**');
 });
 
+test('the TV remote reaches the buttons of the message about a missing Kick recording', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video5?tv=1&t=600');
+  await page.waitForFunction(() => window.fakePlayer?.position === 600);
+  await page.evaluate(() => window.fakePlayer.events.onError({ target: window.fakePlayer, data: 150 }));
+  await page.getByRole('button', { name: /Continue with Kick/ }).waitFor();
+  await page.keyboard.press('Enter');
+  await page.getByText('This Kick recording is no longer available').waitFor();
+  await page.locator('[data-focused]', { hasText: 'Watch on YouTube instead' }).waitFor();
+  await page.evaluate(() => { window.fakePlayer = null; });
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.fakePlayer?.position === 600);
+});
+
 test('a YouTube video that fails shows a plain message without its code', async t => {
   const { page } = await openApp(t, '/watch/youtube/video5?t=600');
   await page.waitForFunction(() => window.fakePlayer?.position === 600);

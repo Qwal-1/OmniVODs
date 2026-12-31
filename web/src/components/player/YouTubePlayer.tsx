@@ -14,6 +14,7 @@ import {
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { formatHMS } from '../../lib/format';
 import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
+import { tvFocus, tvRest } from '../tv/tvStyles';
 import { KickLogo } from '../BrandLogos';
 import { Icon } from '../Icon';
 import { LIVE_TOLERANCE_SEC, timelinePosition, YouTubeLiveEnd } from '../../lib/livePlayback';
@@ -1076,17 +1077,17 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             aria-modal="true"
             aria-label="YouTube playback unavailable"
             onClick={(e) => e.stopPropagation()}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-6"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6"
           >
-            <div className="w-full max-w-lg rounded-2xl bg-raised border border-zinc-700/80 shadow-2xl p-6 text-center space-y-4">
-              <div className="w-14 h-14 mx-auto rounded-full bg-zinc-800/90 border border-zinc-700/80 text-zinc-200 flex items-center justify-center shadow-lg">
+            <div className="w-full max-w-lg rounded-3xl bg-raised shadow-2xl p-6 text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-full bg-white/10 text-sky-200 flex items-center justify-center">
                 <Lock className="w-6 h-6" />
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-lg font-semibold text-white">
                   {embedError === 100 || embedError === 101 || embedError === 150 || embedError === 5
                     ? 'This YouTube VOD is unavailable'
-                    : `YouTube playback unavailable (error ${embedError})`}
+                    : "The YouTube video couldn't be loaded"}
                 </h3>
                 <p className="text-sm leading-relaxed night text-zinc-400">
                   Live YouTube VODs are often privated after the stream ends, or blocked from embedding.
@@ -1101,14 +1102,8 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                       key={act.id}
                       type="button"
                       onClick={act.onSelect}
-                      className={`w-full py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                        focused
-                          ? act.primary
-                            ? 'bg-[#53FC18] text-black ring-4 ring-white/80 scale-[1.02] shadow-xl'
-                            : 'bg-sky-500 text-white ring-2 ring-sky-200 scale-[1.02] shadow-xl'
-                          : act.primary
-                            ? 'bg-[#53FC18]/20 text-[#53FC18] border border-[#53FC18]/40'
-                            : 'bg-zinc-800/90 text-zinc-200 border border-zinc-700/70'
+                      className={`w-full py-3 px-4 rounded-full font-semibold flex items-center justify-center gap-2 cursor-pointer ${
+                        focused ? tvFocus : tvRest
                       }`}
                     >
                       {act.id === 'kick' && <KickLogo className="w-4 h-4 shrink-0" />}

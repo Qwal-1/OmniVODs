@@ -1,6 +1,5 @@
-/* Polls in the look of the chat panel, still laid out like the ones in DGG chat.
-   Android TV mode keeps the plain classes in the markup. */
-html:not(.tv-mode) .poll-widget {
+/* Polls in the look of the chat panel, still laid out like the ones in DGG chat. */
+html .poll-widget {
   --poll-muted: color-mix(in srgb, var(--menu-ink) 78%, transparent);
   --poll-track: color-mix(in srgb, var(--menu-ink) 8%, var(--lid-field));
   --poll-open: #c5525a;
@@ -86,12 +85,12 @@ html:not(.tv-mode) .poll-widget {
     box-shadow: none;
   }
 }
-html.dark:not(.tv-mode) .poll-widget {
+html.dark .poll-widget {
   --poll-track: color-mix(in srgb, #000 30%, var(--lid-surface));
   --poll-open: #f09a9f;
   --poll-won: #98dba6;
 }
-html:not(.tv-mode) .poll-widget[data-dense] {
+html .poll-widget[data-dense] {
   padding: 9px 11px;
 
   .poll-header {
@@ -117,7 +116,7 @@ html:not(.tv-mode) .poll-widget[data-dense] {
   }
 }
 @media (max-width: 1023px) {
-  html:not(.tv-mode) .poll-widget {
+  html .poll-widget {
     margin: 6px;
   }
 }

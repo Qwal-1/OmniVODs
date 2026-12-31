@@ -59,7 +59,7 @@ Rejected: Short links saved on the server. They would allow a list of clips, vie
 Consequences: Links are longer, can't be listed or taken back, and anyone can edit the title in one. Links already shared must keep working when the format changes. A corrected chat timing is copied into the link and doesn't follow later corrections.
 
 ## D-009: "The eye" look replaces Tailwind's colours through CSS variables
-Date: 2026-12-31 | Status: Accepted
+Date: 2026-12-31 | Status: Accepted (Android TV part replaced by D-019)
 Decision: `web/src/theme.css` gives Tailwind's zinc and sky colours new values, and adds names such as `page`, `raised` and `go`. Android TV mode (`html.tv-mode`) keeps the old values. The Gabarito font is served from `web/public/fonts` (SIL Open Font License).
 Why: The owner found the old look busy and soulless and picked this direction from mockups (owner, 2026-12-31). Variables restyle every part without rewriting its classes, and TV shares the chat and player components.
 Rejected: Loading the font from Google Fonts, which would send every visitor's address to Google.
@@ -99,12 +99,12 @@ Why: The owner changes speed often on a phone and seldom changes the heatmap (ow
 Rejected: Fixed widths per screen size, because the time and the live buttons vary in length.
 
 ## D-015: Polls keep the layout of DGG chat but take the theme's colours
-Date: 2026-12-31 | Status: Accepted
+Date: 2026-12-31 | Status: Accepted (Android TV part replaced by D-019)
 Decision: Order, texts and bars stay as in DGG chat. Panel, boxes and time bar follow the colour theme. Red while voting and green for the winner are the same two pastels in every theme. Android TV keeps the DGG colours.
 Why: The grey and bright blue boxes were left over from the old design, but viewers know the layout (owner, 2026-12-31).
 
 ## D-016: Chat links look like on destiny.gg
-Date: 2026-12-31 | Status: Accepted
+Date: 2026-12-31 | Status: Accepted (Android TV part replaced by D-019)
 Decision: Links in chat are plain coloured text. NSFW, NSFL and spoiler links only get round dots below them, in about the colour of DGG's dashed line for that tag, without badges. Light themes use darker versions of these colours and of name colours that are too light. Android TV keeps the badges.
 Why: The badges and boxes were too busy, and viewers know the lines from DGG chat. The owner tried DGG's dashed line, thin and thick, and picked round dots from mockups (2026-12-31).
 
@@ -118,3 +118,10 @@ Why: The page got the buttons of the player, and a line needs a start and an end
 Date: 2026-12-31 | Status: Accepted
 Decision: The card is dark glass like the pill bar in every theme. It no longer shows the number of messages, the top emotes or a second time. An emote filter and a heatmap marker each add a short line. Screen readers still hear the counts. The chapter under the pointer only stands out on the line itself.
 Why: The old card held too much and looked clunky, and the lit box around the chapter looked odd (owner, picked from mockups, 2026-12-31).
+
+## D-019: Android TV has the design of the website, without blur or themes
+Date: 2026-12-31 | Status: Accepted (changes what D-009, D-015 and D-016 say about Android TV)
+Decision: `html.tv-mode` in `web/src/tv.css` sets the colours of the dark Blue-violet theme and the Gabarito font. Panels are solid. The library has the website's split cards, but they don't blink. Polls look like on the website. Tagged links have the website's colours and keep a written label. The first press of an arrow key moves the video at once, more presses add up and move it 300 ms after the last one, and holding the key gets faster (`useTvSeek.ts`). The control bar opens on play and pause unless another button was used in the last 10 seconds.
+Why: The owner wants the same design on TV and found the controls sluggish and unintuitive (owner, 2026-12-31). Blur over video is slow in Android TV WebViews (`AGENTS.md`). Dots under links are too small to see from a couch, and a remote has no tooltip.
+Rejected: The colour themes on TV, because nobody asked for a picker there.
+Consequences: The TV colours repeat those of `palettes.css` and `theme.css`, so a change to the default theme needs both. The split cards load a second picture per VOD.

@@ -4,6 +4,7 @@ import { CheckCircle2, Loader2, RefreshCw, Smartphone, X } from 'lucide-react';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
+import { tvButton, tvDialog, tvRest } from './tvStyles';
 import { generateQrMatrix, qrToSvgPath } from '../../lib/qrSvg';
 
 interface DeviceSession {
@@ -129,25 +130,25 @@ export function TvLoginModal({ open, onClose }: { open: boolean; onClose: () => 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6"
+      className="fixed inset-0 z-[100] bg-(--backdrop) flex items-center justify-center p-6"
       role="dialog"
       aria-modal="true"
       aria-label="Sign in to OmniVODs TV"
     >
       <div
         ref={modalRef}
-        className="w-full max-w-2xl rounded-2xl bg-[#13161c] border border-zinc-700/80 shadow-2xl p-6 text-zinc-100"
+        className={`${tvDialog} w-full max-w-2xl p-7`}
       >
         <div className="flex items-center justify-between gap-4 mb-5">
           <div className="flex items-center gap-2.5">
             <Smartphone className="w-6 h-6 text-sky-400" />
-            <h2 className="text-xl font-semibold">Sign in with your phone</h2>
+            <h2 className="text-2xl font-extrabold tracking-tight">Sign in with your phone</h2>
           </div>
           <button
             type="button"
             data-tv-focusable
             onClick={onClose}
-            className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
+            className="p-2.5 rounded-full bg-white/10 cursor-pointer"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
@@ -180,7 +181,7 @@ export function TvLoginModal({ open, onClose }: { open: boolean; onClose: () => 
               data-tv-focusable
               data-tv-autofocus
               onClick={() => void startPairing()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-medium cursor-pointer"
+              className={`${tvButton} bg-go text-on-go`}
             >
               <RefreshCw className="w-4 h-4" />
               Generate new code
@@ -190,7 +191,7 @@ export function TvLoginModal({ open, onClose }: { open: boolean; onClose: () => 
 
         {status === 'pending' && session && (
           <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-6 items-center">
-            <div className="bg-white rounded-xl p-3 flex items-center justify-center mx-auto">
+            <div className="bg-white rounded-2xl p-3 flex items-center justify-center mx-auto">
               {qrSvg ? (
                 <svg
                   viewBox={qrSvg.viewBox}
@@ -217,9 +218,9 @@ export function TvLoginModal({ open, onClose }: { open: boolean; onClose: () => 
                 </li>
               </ol>
 
-              <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-3.5">
+              <div className="rounded-2xl bg-black/25 p-4">
                 <div className="text-xs text-zinc-400 mb-1">Or open omnivods.com/tv-login and enter:</div>
-                <div className="text-2xl font-mono font-bold tracking-widest text-sky-400">
+                <div className="text-3xl font-bold tracking-widest text-sky-200">
                   {session.userCode}
                 </div>
               </div>
@@ -240,7 +241,7 @@ export function TvLoginModal({ open, onClose }: { open: boolean; onClose: () => 
                   data-tv-focusable
                   data-tv-autofocus
                   onClick={() => void startPairing()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm text-zinc-200 cursor-pointer"
+                  className={`${tvButton} ${tvRest}`}
                 >
                   <RefreshCw className="w-4 h-4" />
                   New code
@@ -249,7 +250,7 @@ export function TvLoginModal({ open, onClose }: { open: boolean; onClose: () => 
                   type="button"
                   data-tv-focusable
                   onClick={onClose}
-                  className="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm text-zinc-200 cursor-pointer"
+                  className={`${tvButton} ${tvRest}`}
                 >
                   Continue as guest
                 </button>
