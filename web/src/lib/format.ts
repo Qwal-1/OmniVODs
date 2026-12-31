@@ -43,6 +43,17 @@ export function subjectColor(subject: string): string {
   return 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/30';
 }
 
+/** The dot of a category on the dark card over the seek bar. The same groups as in subjectColor. */
+export function subjectDot(subject: string): string {
+  const s = subject.toLowerCase();
+  if (s.includes('convo') || s.includes('talking') || s.includes('debate')) return '#9fd0ff';
+  if (s.includes('watch')) return '#e3b5f5';
+  if (s.includes('afk')) return '#c3c8d4';
+  if (s.includes('slop') || s.includes('drama')) return '#ffd08a';
+  if (s.includes('chat') || s.includes('link')) return '#9fe0c4';
+  return '#b9c3ff';
+}
+
 /** Reads `1:02:03`, `2:03` or plain seconds. Returns null for anything else. */
 export function parseHMS(text: string): number | null {
   const trimmed = text.trim();

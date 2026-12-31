@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
-import { formatHMS, subjectColor } from '../../lib/format';
-import { spriteStyle, useThumbnailSprite, type StoryboardSegment } from './thumbnailSprites';
+import { formatHMS, subjectDot } from '../../lib/format';
+import { useThumbnailSprite, type StoryboardSegment, type ThumbnailSprite } from './thumbnailSprites';
+import './seek-tooltip.css';
 
 interface SeekbarTooltipProps {
+  /** One quiet line at the bottom. */
   children?: ReactNode;
   hoverPct: number;
   hoverTimeSec: number;
@@ -15,6 +17,21 @@ interface SeekbarTooltipProps {
   thumbnailDurationSec?: number;
 }
 
+/** The space between the card and the top of the player. */
+const TOP_GAP = 6;
+/** A lower picture shows nothing useful. */
+const MIN_PICTURE = 36;
+
+/** The picture in any width, which the style sheet sets as --w. */
+function pictureStyle({ url, col, row, tileW, tileH, sheetW, status }: ThumbnailSprite): CSSProperties {
+  return {
+    backgroundImage: status === 'loaded' ? `url("${url}")` : undefined,
+    backgroundSize: `calc(var(--w) * ${sheetW / tileW}) auto`,
+    backgroundPosition: `calc(var(--w) * ${-col}) calc(var(--w) * ${(-row * tileH) / tileW})`,
+  };
+}
+
+/** The card over the seek bar: picture, chapter, category and time. */
 export function SeekbarTooltip({
   children,
   hoverPct,
@@ -26,44 +43,47 @@ export function SeekbarTooltip({
   thumbnailTemplate,
   thumbnailDurationSec,
 }: SeekbarTooltipProps) {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const textRef = useRef<HTMLDivElement | null>(null);
   const sprite = useThumbnailSprite(hoverTimeSec, duration, {
     storyboard, storyboardSegments, thumbnailTemplate, thumbnailDurationSec,
   });
 
+  // The card grows upwards. In a low player the picture gives way, so the text stays inside.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const text = textRef.current;
+    const player = card?.closest('.player-panel')?.parentElement;
+    if (!card || !text || !player) return;
+    const room = card.getBoundingClientRect().bottom - player.getBoundingClientRect().top - TOP_GAP - 10;
+    const inRow = getComputedStyle(card).flexDirection === 'row';
+    const height = inRow ? room : room - text.offsetHeight;
+    card.style.setProperty('--room', `${Math.max(0, Math.floor(height))}px`);
+    card.toggleAttribute('data-low', height < MIN_PICTURE);
+    card.style.setProperty('--half', `${card.offsetWidth / 2}px`);
+  });
+
+  const at = `${(hoverPct * 100).toFixed(3)}%`;
   return (
-    <div
-      style={{
-        left: `clamp(112px, ${(hoverPct * 100).toFixed(3)}%, calc(100% - 112px))`,
-      }}
-      className="seek-preview pointer-events-none absolute bottom-7 -translate-x-1/2 z-30 flex flex-col items-center"
-    >
-      <div className="seek-card w-[224px] rounded-lg night bg-field/95 p-1.5 shadow-2xl text-center flex flex-col items-center">
-        {sprite && (
-          <div
-            style={spriteStyle(sprite)}
-            className="seek-thumbnail rounded overflow-hidden bg-zinc-900 mb-1.5 shrink-0"
-          />
-        )}
-        <div className="seek-details px-1">
-          {hoverChapter && (
-            <div className="seek-chapter mb-0.5 space-y-0.5">
-              {hoverChapter.subject && (
-                <span
-                  className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${subjectColor(
-                    hoverChapter.subject
-                  )}`}
-                >
-                  {hoverChapter.subject}
-                </span>
-              )}
-              <p className="text-sm font-medium text-white leading-snug">
-                {hoverChapter.topic}
-              </p>
-            </div>
-          )}
-          <span className="text-sm tabular-nums text-zinc-200 font-semibold">
-            {formatHMS(hoverTimeSec)}
-          </span>
+    <div className="seek-preview" style={{ '--at': at } as CSSProperties}>
+      <div
+        ref={cardRef}
+        className="seek-card"
+        data-picture={sprite ? '' : undefined}
+        style={sprite ? ({ '--ratio': sprite.tileH / sprite.tileW } as CSSProperties) : undefined}
+      >
+        {sprite && <div style={pictureStyle(sprite)} className="seek-thumbnail" />}
+        <div ref={textRef} className="seek-details">
+          {hoverChapter && <p className="seek-title">{hoverChapter.topic}</p>}
+          <div className="seek-meta">
+            {hoverChapter?.subject && (
+              <span className="seek-subject">
+                <i style={{ background: subjectDot(hoverChapter.subject) }} />
+                <span>{hoverChapter.subject}</span>
+              </span>
+            )}
+            <b data-alone={hoverChapter ? undefined : ''}>{formatHMS(hoverTimeSec)}</b>
+          </div>
           {children}
         </div>
       </div>

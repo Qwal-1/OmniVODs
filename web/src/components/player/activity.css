@@ -30,15 +30,6 @@
 .player-timeline:has(.activity-plot) .seek-preview {
   bottom: var(--preview-bottom, calc(100% + 4px));
 }
-.activity-preview {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.activity-preview .emote {
-  max-width: 72px;
-  zoom: 0.45;
-  vertical-align: middle;
-}
 .activity-plot {
   position: relative;
   background: transparent;
@@ -120,59 +111,15 @@
     transition: none !important;
   }
   .activity-control .emote,
-  .activity-settings .emote,
-  .activity-preview .emote {
+  .activity-settings .emote {
     animation: none !important;
     background-position: 0 0 !important;
   }
 }
 
-/* Center the card so it stays still as a thumb moves across the timeline. */
 @media (max-width: 1023px), (max-height: 500px) {
   .activity-overlay:has(.seek-preview) {
     --shown: 1 !important;
-  }
-  .player-timeline .seek-preview {
-    left: 50% !important;
-    max-width: 100%;
-  }
-  .seek-card {
-    flex-direction: row;
-    width: 320px;
-    max-width: 100%;
-    gap: 8px;
-    text-align: left;
-    justify-content: center;
-  }
-  .seek-thumbnail {
-    zoom: 0.55;
-    margin: 0;
-  }
-  .seek-details {
-    min-width: 0;
-    padding: 0;
-    flex: 1;
-  }
-  .seek-chapter > span,
-  .activity-start {
-    display: none;
-  }
-  .seek-chapter p {
-    font-size: 13px;
-  }
-  .activity-preview,
-  .activity-total {
-    display: inline;
-  }
-  .activity-total {
-    margin-left: 7px;
-  }
-  .activity-preview > .flex {
-    justify-content: flex-start;
-    margin-top: 2px;
-  }
-  .activity-preview .emote {
-    zoom: 0.5;
   }
 }
 
@@ -222,12 +169,6 @@
     display: none;
   }
 }
-@media (max-width: 365px) and (orientation: portrait) {
-  .seek-thumbnail {
-    zoom: 0.42;
-  }
-}
-
 /* Theater mode only affects the windowed layout. */
 :fullscreen .theater-toggle {
   display: none;

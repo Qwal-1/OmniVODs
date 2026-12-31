@@ -1,0 +1,118 @@
+/* The card over the seek bar, in the glass of the pill bar. It is dark in every theme. */
+.seek-preview {
+  position: absolute;
+  z-index: 30;
+  bottom: 28px;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.seek-card {
+  --w: min(202px, 130px / var(--ratio, 0.5625), var(--room, 130px) / var(--ratio, 0.5625));
+  position: relative;
+  left: clamp(var(--half, 106px), var(--at), 100% - var(--half, 106px));
+  width: max-content;
+  min-width: 96px;
+  max-width: min(212px, 100%);
+  padding: 5px;
+  translate: -50% 0;
+  border-radius: 18px;
+  /* Light enough to see the video through, dark enough for the text over a white one. */
+  background: rgb(8 22 44 / 0.78);
+  backdrop-filter: blur(9px) saturate(1.3);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
+  color: #fff;
+}
+.seek-card[data-picture] {
+  width: 212px;
+}
+.seek-thumbnail {
+  flex: none;
+  width: var(--w);
+  height: calc(var(--w) * var(--ratio));
+  margin-inline: auto;
+  border-radius: 13px;
+  background-color: rgb(255 255 255 / 0.08);
+  background-repeat: no-repeat;
+}
+.seek-card[data-low] .seek-thumbnail {
+  display: none;
+}
+.seek-details {
+  padding: 7px 7px 5px;
+}
+.seek-title {
+  margin-bottom: 3px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.seek-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.seek-subject {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #cfdaf0;
+}
+.seek-subject i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.seek-subject > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seek-meta b {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.seek-meta b[data-alone] {
+  margin-inline: auto;
+}
+.seek-note {
+  margin-top: 2px;
+  color: #cfdaf0;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+/* One row in the middle, so it stays still as a thumb moves across the line. */
+@media (max-width: 1023px), (max-height: 500px) {
+  .seek-card,
+  .seek-card[data-picture] {
+    --w: min(110px, 66px / var(--ratio, 0.5625), var(--room, 66px) / var(--ratio, 0.5625));
+    left: 50%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: max-content;
+    max-width: min(320px, 100%);
+  }
+  .seek-card[data-picture] {
+    width: 320px;
+  }
+  .seek-details {
+    flex: 1;
+    min-width: 0;
+    padding: 3px 9px;
+  }
+  .seek-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}

@@ -113,3 +113,8 @@ Date: 2026-12-31 | Status: Accepted
 Decision: Chat without a video has no length, so its seek line covers the day of the playhead on the viewer's clock, up to now. Another day is picked in the date and time window.
 The controls stand above chat. They jump by 10 seconds and 1 minute, and the position of chat has buttons of its own.
 Why: The page got the buttons of the player, and a line needs a start and an end. A day matches how people look up a moment. The owner wants the controls on top (2026-12-31).
+
+## D-018: The card over the seek bar shows picture, chapter, category and time
+Date: 2026-12-31 | Status: Accepted
+Decision: The card is dark glass like the pill bar in every theme. It no longer shows the number of messages, the top emotes or a second time. An emote filter and a heatmap marker each add a short line. Screen readers still hear the counts. The chapter under the pointer only stands out on the line itself.
+Why: The old card held too much and looked clunky, and the lit box around the chapter looked odd (owner, picked from mockups, 2026-12-31).

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from 'react';
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { findActiveChapterIndex } from '../chapters/ChapterPanel';
-import { ActivityControl, ActivityPreview, type useTimelineHover } from './ChatActivity';
+import { ActivityControl, ActivityNote, ActivityStatus, type useTimelineHover } from './ChatActivity';
 import { ACCENT, type PlayerAccent } from './playerAccent';
 import { SeekbarTooltip } from './SeekbarTooltip';
 import type { StoryboardSegment } from './thumbnailSprites';
@@ -133,9 +133,10 @@ export function PlayerSeekbar({
           thumbnailTemplate={thumbnailTemplate}
           thumbnailDurationSec={thumbnailDurationSec}
         >
-          <ActivityPreview hover={hover} />
+          <ActivityNote hover={hover} />
         </SeekbarTooltip>
       )}
+      <ActivityStatus hover={hover} />
 
       <ActivityControl hover={hover} visible={activityVisible} />
       {/* Interactive Chapter-Segmented Seekbar */}

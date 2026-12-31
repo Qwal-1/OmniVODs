@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { formatHMS } from '../../lib/format';
 import { X } from 'lucide-react';
 import { ensureEmotesStylesheet } from '../chat/dggAssets';
 import {
@@ -22,7 +23,6 @@ import {
   wave,
   type Gap,
   type Interval,
-  type Reaction,
   type Bin,
 } from './activity';
 import './activity.css';
@@ -268,17 +268,6 @@ export function ActivityProvider({ children, ...props }: Props & { children: Rea
   return <Context.Provider value={props.id ? data : null}>{children}</Context.Provider>;
 }
 
-function Emote({ reaction: r }: { reaction: Reaction }) {
-  return (
-    <span className="whitespace-nowrap" aria-label={r.name + ' ×' + r.count}>
-      <span className={'emote ' + r.name} aria-hidden="true">
-        {r.name}
-      </span>{' '}
-      ×{r.count}
-    </span>
-  );
-}
-
 function Filters({ data: d }: { data: State }) {
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
@@ -522,39 +511,46 @@ export function useTimelineHover() {
 }
 type Hover = ReturnType<typeof useTimelineHover>;
 
-export function ActivityPreview({ hover }: { hover: Hover }) {
+/** What the heatmap counts at the pointer, or null where it shows nothing. */
+function useHoveredActivity({ width, hoverPct, peak }: Hover) {
   const d = useContext(Context);
   const bins = d?.bins;
   const duration = d?.duration;
-  const { width, hoverPct, peak } = hover;
   const filled = useMemo(
     () => (bins && duration ? columns(bins, width, duration) : []),
     [bins, width, duration]
   );
   if (!d?.hasCoverage || !d.visible || hoverPct === null) return null;
   const active = peak ?? filled[Math.min(width - 1, Math.floor(hoverPct * width))];
-  if (!active) return null;
+  return active ? { active, peak, filtered: d.selected.length > 0 } : null;
+}
+
+/** The line in the card over the seek bar for an emote filter or a marker. */
+export function ActivityNote({ hover }: { hover: Hover }) {
+  const at = useHoveredActivity(hover);
+  if (!at) return null;
+  const { active, peak, filtered } = at;
+  const notes = [
+    filtered && active.reactions && `${active.selected} ${active.selected === 1 ? 'chatter' : 'chatters'}`,
+    peak && `Plays from ${formatHMS(Math.max(0, peak.sec - 15))}`,
+  ].filter(Boolean);
+  return notes.length > 0 ? <p className="seek-note" aria-hidden="true">{notes.join(' · ')}</p> : null;
+}
+
+/** Tells screen readers what the graph shows at the pointer, or where the arrow keys have moved to. */
+export function ActivityStatus({ hover }: { hover: Hover }) {
+  const at = useHoveredActivity(hover);
+  if (!at) return null;
+  const { active, peak, filtered } = at;
   return (
-    <div className="activity-preview text-[11px] text-zinc-200" role="status">
-      <div className="activity-total">
-        <span className="activity-start">{stamp(active.sec)} · </span>
-        {active.messages} messages / 15s
-      </div>
-      {!active.reactions ? (
-        'Reactions pending'
-      ) : (
-        <>
-          {!!d.selected.length && <div>{active.selected} distinct chatters</div>}
-          {!!active.top.length && (
-            <div className="flex items-center justify-center gap-2">
-              {active.top.slice(0, 3).map((r) => (
-                <Emote key={r.name} reaction={r} />
-              ))}
-            </div>
-          )}
-        </>
-      )}
-      {peak && <div>Play setup at {stamp(Math.max(0, peak.sec - 15))}</div>}
+    <div className="sr-only" role="status">
+      {[
+        `${stamp(active.sec)} · ${active.messages} messages / 15s`,
+        !active.reactions && 'Reactions pending',
+        active.reactions && filtered && `${active.selected} distinct chatters`,
+        active.reactions && active.top.slice(0, 3).map((r) => `${r.name} ×${r.count}`).join(', '),
+        peak && `Play setup at ${stamp(Math.max(0, peak.sec - 15))}`,
+      ].filter(Boolean).join('. ')}
     </div>
   );
 }
