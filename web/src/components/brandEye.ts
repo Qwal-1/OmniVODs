@@ -98,7 +98,7 @@ export function animateBrandEye(svg: SVGSVGElement): () => void {
         start('blink', Math.random() < 0.25 ? [...BLINK, { ms: 120 }, ...BLINK] : BLINK, rest);
       }
       planBlink();
-    }, 12000 + Math.random() * 18000);
+    }, 5000 + Math.random() * 7000);
   };
   planBlink();
 
