@@ -1,14 +1,14 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Bug, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { api, type BackfillStatus, type SyncTarget, type VODListItem, type WatchStatusFilter } from '../api/client';
-import { GitHubLogo } from '../components/BrandLogos';
 import { resetDggAssetsCache } from '../components/chat/dggAssets';
 import { ActiveFilterPills } from '../components/library/ActiveFilterPills';
 import { chapterPreviewCache } from '../components/library/chapterPreview';
 import { ChapterPreviewModal } from '../components/library/ChapterPreviewModal';
 import { FilterPanel } from '../components/library/FilterPanel';
 import type { LibraryFilters, SortOption } from '../components/library/libraryFilters';
+import { LibraryFooter } from '../components/library/LibraryFooter';
 import { LibraryHeader } from '../components/library/LibraryHeader';
 import { LibraryPagination } from '../components/library/LibraryPagination';
 import { TvAppModal } from '../components/library/TvAppModal';
@@ -674,47 +674,12 @@ export function HomePage() {
         <LibraryPagination className="mt-6 flex flex-wrap items-center justify-center gap-1.5 text-xs" page={page} totalPages={totalPages} goToPage={goToPage} />
       </main>
 
-      <footer className="max-w-7xl w-full mx-auto px-4 py-4 border-t border-zinc-200 dark:border-zinc-800/60 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-500">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <a
-            href={repoUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
-          >
-            <GitHubLogo className="w-3.5 h-3.5" />
-            GitHub
-          </a>
-          <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">·</span>
-          <a
-            href={issuesUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
-          >
-            <Bug className="w-3 h-3" />
-            Report Bug / Feedback
-          </a>
-          {siteContact && (
-            <>
-              <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">·</span>
-              {safeContactUrl ? (
-                <a
-                  href={safeContactUrl}
-                  target={safeContactUrl.startsWith('mailto:') ? undefined : '_blank'}
-                  rel={safeContactUrl.startsWith('mailto:') ? undefined : 'noreferrer'}
-                  className="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
-                >
-                  {siteContact}
-                </a>
-              ) : (
-                <span>{siteContact}</span>
-              )}
-            </>
-          )}
-        </div>
-        {import.meta.env.VITE_APP_VERSION && <span>OmniVODs {import.meta.env.VITE_APP_VERSION}</span>}
-      </footer>
+      <LibraryFooter
+        repoUrl={repoUrl}
+        issuesUrl={issuesUrl}
+        siteContact={siteContact}
+        safeContactUrl={safeContactUrl}
+      />
 
       <Suspense fallback={null}>
         {showSyntaxModal && (
