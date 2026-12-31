@@ -37,6 +37,10 @@ export function usePlayerControls(playing: boolean, interacting: boolean) {
 
   const showControls = useCallback(() => show('desktop'), [show]);
   const showTouchOverlay = useCallback(() => show('touch'), [show]);
+  /** Call before a button starts or pauses the video. A finger that starts it leaves the picture free. */
+  const hideOnTouchPlay = () => {
+    if (!playing && lastPointerTypeRef.current === 'touch') hideControls();
+  };
   const pointerHandlers: HTMLAttributes<HTMLDivElement> = {
     onPointerDownCapture: event => {
       lastPointerTypeRef.current = event.pointerType;
@@ -58,7 +62,7 @@ export function usePlayerControls(playing: boolean, interacting: boolean) {
   };
 
   return {
-    pointerHandlers, controlsRef, lastPointerTypeRef, showControls, showTouchOverlay, hideControls,
+    pointerHandlers, controlsRef, lastPointerTypeRef, showControls, showTouchOverlay, hideControls, hideOnTouchPlay,
     touchOverlayVisible: mode === 'touch',
     showOverlayBar: !playing || interacting || mode !== null,
   };

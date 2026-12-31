@@ -1,11 +1,12 @@
 import { ActivityProvider } from '../components/player/ChatActivity';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
 import { detectIncompleteLwod, findActiveChapterIndex } from '../components/chapters/ChapterPanel';
 import { Icon } from '../components/Icon';
 import { loadDggAssets } from '../components/chat/dggAssets';
+import { KickPlayerFallback } from '../components/player/PlayerScreens';
 import { RumblePlayer } from '../components/player/RumblePlayer';
 import { preloadThumbnailSheet, resolveKickSpriteUrl, type StoryboardSegment } from '../components/player/thumbnailSprites';
 import { TwitchPlayer } from '../components/player/TwitchPlayer';
@@ -786,6 +787,7 @@ export function WatchPage() {
     updatePreferences,
   });
 
+  const posterUrl = vod?.linkedKick?.thumbnailUrl || vod?.thumbnailUrl;
   const { useKickPlayer, kickUUID, kickParts, kickPlaybackUrl } = resolvePlaybackSource(vod, preferKick);
   const chatTimeGaps = useMemo(() => findChatTimeGaps(kickParts), [kickParts]);
   const needsSeekbarThumbnails = Boolean(
@@ -1077,6 +1079,7 @@ export function WatchPage() {
                 storyboardSegments={kickStoryboardSegments}
                 thumbnailTemplate={kickThumbTemplate}
                 thumbnailDurationSec={kickThumbDurationSec}
+                posterUrl={vod.thumbnailUrl}
                 onSwitchToKick={
                   vod.source === 'youtube' && vod.linkedKick ? handleSwitchToKick : undefined
                 }
@@ -1085,13 +1088,7 @@ export function WatchPage() {
                 onIntentionalSkip={handleIntentionalSkip}
               />
             ) : kickPlaybackUrl ? (
-              <Suspense
-                fallback={
-                  <div className="w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black flex items-center justify-center">
-                    <Loader2 className="w-6 h-6 text-zinc-400 animate-spin" />
-                  </div>
-                }
-              >
+              <Suspense fallback={<KickPlayerFallback posterUrl={posterUrl} />}>
                 <KickHlsPlayer
                   theaterToggle={theaterToggle}
                   shortcutsDisabled={clipping !== null}
@@ -1105,7 +1102,7 @@ export function WatchPage() {
                   thumbnailDurationSec={kickThumbDurationSec}
                   storyboard={kickStoryboardSegments ? undefined : kickStoryboard}
                   storyboardSegments={kickStoryboardSegments}
-                  posterUrl={vod.linkedKick?.thumbnailUrl || vod.thumbnailUrl}
+                  posterUrl={posterUrl}
                   onTimeUpdate={handleTimeUpdate}
                   onDuration={handleDuration}
                   onIntentionalSkip={handleIntentionalSkip}

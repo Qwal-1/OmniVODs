@@ -20,6 +20,7 @@ import { Icon } from '../Icon';
 import { LIVE_TOLERANCE_SEC, timelinePosition, YouTubeLiveEnd } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
 import { PlayerPanel } from './PlayerPanel';
+import { PlayerLoading } from './PlayerScreens';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import { PlayerTransport } from './PlayerTransport';
 import type { StoryboardSegment } from './thumbnailSprites';
@@ -82,6 +83,7 @@ interface YouTubePlayerProps extends PlayerProps {
   storyboardSegments?: StoryboardSegment[];
   thumbnailTemplate?: string;
   thumbnailDurationSec?: number;
+  posterUrl?: string;
   onSwitchToKick?: () => void;
 }
 
@@ -98,6 +100,9 @@ const YT_LIVE_HOLD_SEC = 10;
 const YT_LIVE_SETTLE_MS = 4000;
 const RESUME_SEEK_TIMEOUT_MS = 10_000;
 const SKIP_SETTLE_TIMEOUT_MS = 2000;
+// The loading screen goes even if nothing plays by then, because YouTube may be waiting for a click or showing a message.
+const LOADING_LIMIT_MS = 12_000;
+const LOADING_LIMIT_READY_MS = 2500;
 const LS_YT_BG_TIP_DISMISSED = 'omnivods:yt-bg-tip-dismissed';
 
 function isYtBgTipDismissed(): boolean {
@@ -198,6 +203,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     storyboardSegments,
     thumbnailTemplate,
     thumbnailDurationSec,
+    posterUrl,
     onSwitchToKick,
     onTimeUpdate,
     onDuration,
@@ -223,6 +229,10 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const rangeStart = range?.start ?? 0;
 
   const [playing, setPlaying] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [loading, setLoading] = useState(true);
+  // YouTube also stops playing for a moment after every seek.
+  const paused = !playing && !buffering;
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(100);
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
@@ -355,7 +365,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const { hoverPct } = hover;
   const {
     pointerHandlers, controlsRef, lastPointerTypeRef, showControls, showTouchOverlay,
-    hideControls, touchOverlayVisible, showOverlayBar,
+    hideControls, hideOnTouchPlay, touchOverlayVisible, showOverlayBar,
   } = usePlayerControls(playing, openMenu !== null || hoverPct !== null);
 
   useEffect(() => {
@@ -447,6 +457,9 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     let pollTimer: number | null = null;
     let liveRecoveryTimer: number | null = null;
     let playerReady = false;
+    setLoading(true);
+    setBuffering(false);
+    let loadingTimer = window.setTimeout(() => setLoading(false), LOADING_LIMIT_MS);
     embedErrorRef.current = null;
     setEmbedError(null);
     const isRetry =
@@ -513,6 +526,9 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             onReady: (e) => {
               if (cancelled) return;
               playerReady = true;
+              window.clearTimeout(loadingTimer);
+              // Nothing starts by itself on a touch screen.
+              loadingTimer = window.setTimeout(() => setLoading(false), isCoarsePointer && !isTv ? 0 : LOADING_LIMIT_READY_MS);
               if (isLiveRef.current && startSec > 0) {
                 const now = Date.now();
                 resumeSeekRef.current = { sec: startSec, until: now + RESUME_SEEK_TIMEOUT_MS, retryAt: now + 2000 };
@@ -568,6 +584,8 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             if (cancelled || embedErrorRef.current !== null) return;
             const isPlaying = e.data === 1;
             setPlaying(isPlaying);
+            setBuffering(e.data === 3);
+            if (e.data !== -1 && e.data !== 3) setLoading(false);
             if (isPlaying && !selectedCaptionRef.current) {
               e.target.setOption?.('captions', 'track', {});
               e.target.unloadModule?.('captions');
@@ -636,6 +654,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         const cur = playerRef.current.getCurrentTime?.();
         const state = playerRef.current.getPlayerState?.();
         const isPlaying = state === 1;
+        if (isPlaying) setLoading(false);
         if (typeof cur === 'number' && !Number.isNaN(cur)) {
           if (!waitingForResume(cur) && !waitingForSkip(cur) && !(cur === 0 && lastValidTimeRef.current > 10 && !isPlaying)) {
             lastValidTimeRef.current = cur;
@@ -697,6 +716,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
 
     return () => {
       cancelled = true;
+      window.clearTimeout(loadingTimer);
       if (pollTimer !== null) window.clearInterval(pollTimer);
       if (liveRecoveryTimer !== null) window.clearTimeout(liveRecoveryTimer);
       playerRef.current?.destroy?.();
@@ -1164,20 +1184,23 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
           </div>
         )}
 
-        {/* Mobile / Touch 3-button overlay (-10s, Play/Pause, +10s) */}
-        {!isTvMode && embedError === null && (touchOverlayVisible || !playing) && (
+        {!isTvMode && embedError === null && (touchOverlayVisible || paused) && (
           <TouchControls
             layer="z-15"
             visible={touchOverlayVisible}
             playing={playing}
             pendingSkipSec={pendingSkipSec}
             lastPointerTypeRef={lastPointerTypeRef}
-            onTogglePlay={togglePlay}
+            onTogglePlay={() => {
+              togglePlay();
+              focusYouTubeIframe();
+            }}
             onSkip={queueSkip}
             onShow={showTouchOverlay}
             onHide={hideControls}
           />
         )}
+        {!isTvMode && embedError === null && <PlayerLoading loading={loading} source="YouTube" posterUrl={posterUrl} />}
       </div>
 
       {/* Custom Controls Overlay (sits below video on mobile portrait; omitted on TV) */}
@@ -1186,7 +1209,10 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         panelRef={controlsRef}
         visible={showOverlayBar}
         playing={playing}
-        onTogglePlay={togglePlay}
+        onTogglePlay={() => {
+          hideOnTouchPlay();
+          togglePlay();
+        }}
         onClick={(e) => {
           e.stopPropagation();
           if (e.detail > 0) focusYouTubeIframe();
@@ -1203,7 +1229,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
               storyboardSegments={storyboardSegments}
               thumbnailTemplate={thumbnailTemplate}
               thumbnailDurationSec={thumbnailDurationSec}
-              activityVisible={!playing || touchOverlayVisible}
+              activityVisible={paused || touchOverlayVisible}
               draggingRef={draggingRef}
               onScrub={scrubTo}
               onScrubEnd={endScrub}

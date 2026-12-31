@@ -14,7 +14,7 @@ async function openPlayer(t, player, query = '', options = { viewport: { width: 
   // Never answered, so only the stand-in decides what the Kick player sees.
   await page.route('**/kick-test/**', () => {});
   await page.goto(`${server.resolvedUrls.local[0]}tests/browser/shared-controls.html?player=${player}${query}`);
-  await page.waitForSelector('body[data-ready="true"]');
+  if (!query.includes('slow')) await page.waitForSelector('body[data-ready="true"]');
   return page;
 }
 
@@ -159,6 +159,26 @@ for (const player of ['youtube', 'kick']) {
     near(time, 7200);
   });
 
+  test(`${player}: a paused video shows the play eye, and a click on it plays`, async t => {
+    const page = await openPlayer(t, player);
+    const eye = page.getByLabel('Play video').and(page.locator(':visible'));
+    assert.equal(await eye.count(), 0);
+    await page.mouse.click(200, 100);
+    assert.equal((await media(page)).paused, true);
+    await eye.click();
+    assert.equal((await media(page)).paused, false);
+    await eye.waitFor({ state: 'detached' });
+  });
+
+  test(`${player}: the loading screen goes when the video starts`, async t => {
+    const page = await openPlayer(t, player, '&slow');
+    const loading = page.getByText(player === 'kick' ? 'Loading Kick…' : 'Loading YouTube…');
+    await loading.waitFor();
+    await page.evaluate(() => window.startVideo());
+    // Well before the time limit that ends it when nothing starts.
+    await loading.waitFor({ state: 'detached', timeout: 1500 });
+  });
+
   test(`${player}: touch shows the large buttons`, async t => {
     const page = await openPlayer(t, player, '', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
     await page.touchscreen.tap(200, 100);
@@ -167,7 +187,14 @@ for (const player of ['youtube', 'kick']) {
     assert.equal((await media(page)).paused, true);
     await page.getByLabel('Play video').first().tap();
     assert.equal((await media(page)).paused, false);
+    // Starting the video clears the picture, sooner than the 3 seconds after which they hide by themselves.
+    await pause.waitFor({ state: 'detached', timeout: 1000 });
+    await page.touchscreen.tap(200, 100);
     await pause.waitFor();
+    // Skipping keeps them up.
+    await page.getByLabel('Forward 10 seconds').first().tap();
+    await page.waitForTimeout(1000);
+    assert.equal(await pause.count(), 1);
     await page.touchscreen.tap(200, 100);
     // Sooner than the 3 seconds after which they hide by themselves.
     await pause.waitFor({ state: 'detached', timeout: 1500 });

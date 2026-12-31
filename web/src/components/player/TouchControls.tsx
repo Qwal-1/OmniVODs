@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import type { RefObject } from 'react';
 import { PlayEye } from '../Eye';
 import { Icon } from '../Icon';
 import { formatSkipDelta, SEEK_STEP_SEC } from './usePendingSkip';
@@ -15,12 +15,11 @@ interface TouchControlsProps {
   onSkip: (deltaSec: number) => void;
   onShow: () => void;
   onHide: () => void;
-  children?: ReactNode;
 }
 
-/** The large skip and play buttons over the video on touch screens. */
+/** The large skip and play buttons over the video on touch screens, and the play eye over a paused video elsewhere. */
 export function TouchControls({
-  layer, visible, playing, pendingSkipSec, lastPointerTypeRef, onTogglePlay, onSkip, onShow, onHide, children,
+  layer, visible, playing, pendingSkipSec, lastPointerTypeRef, onTogglePlay, onSkip, onShow, onHide,
 }: TouchControlsProps) {
   return (
     <div
@@ -67,9 +66,8 @@ export function TouchControls({
           onClick={(e) => {
             e.stopPropagation();
             onTogglePlay();
-            if (lastPointerTypeRef.current === 'touch') {
-              onShow();
-            }
+            // Whoever starts the video wants to see it, so the buttons go at once.
+            if (lastPointerTypeRef.current === 'touch') (playing ? onShow : onHide)();
           }}
           aria-label={playing ? 'Pause video' : 'Play video'}
           className="w-24 h-[68px] active:scale-95 transition-transform cursor-pointer drop-shadow-lg"
@@ -97,7 +95,19 @@ export function TouchControls({
           )}
         </div>
       </div>
-      {children}
+      {!visible && !playing && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onTogglePlay();
+          }}
+          aria-label="Play video"
+          className="hidden lg:block pointer-events-auto w-28 h-20 transition-transform hover:scale-105 cursor-pointer drop-shadow-lg"
+        >
+          <PlayEye playing={false} className="w-full h-full" />
+        </button>
+      )}
     </div>
   );
 }

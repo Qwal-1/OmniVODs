@@ -1,9 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import type { VODDetail } from '../../api/client';
-import { useTheme } from '../../context/ThemeContext';
 import { useDismiss } from '../../hooks/useDismiss';
+import { KickMark, YouTubeMark } from '../BrandLogos';
 import { Icon, type IconName } from '../Icon';
-import { PaletteSwatches } from '../PaletteSwatches';
 
 const REPO_URL = (import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '');
 const LWOD_ARCHIVE = 'https://drive.google.com/drive/folders/1aRv251i5bZIk223SDssmdvksKvrEYHdK';
@@ -38,7 +37,7 @@ function platformLinks(vod: VODDetail, useKickPlayer: boolean, kickUUID: string,
 }
 
 /** The buttons of the watch page that are seldom needed. */
-export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTimeSec, chatSide, toggleChatSide }: {
+export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTimeSec, chatSide, toggleChatSide, preferKick, switchPlayer }: {
   vod: VODDetail;
   isCustomVod: boolean;
   useKickPlayer: boolean;
@@ -46,8 +45,9 @@ export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTi
   currentTimeSec: number;
   chatSide: 'left' | 'right';
   toggleChatSide: () => void;
+  preferKick: boolean;
+  switchPlayer: (toKick: boolean) => void;
 }) {
-  const { theme, toggleTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -92,15 +92,17 @@ export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTi
               {link.label}
             </a>
           ))}
-          <button type="button" className="max-lg:portrait:hidden" onClick={act(toggleChatSide)}>
+          {/* The top bar of a phone has no room for it. */}
+          {vod.source === 'youtube' && vod.linkedKick && (
+            <button type="button" className="min-[480px]:!hidden" onClick={act(() => switchPlayer(!preferKick))}>
+              {preferKick ? <YouTubeMark className="shrink-0" /> : <KickMark className="shrink-0" />}
+              Switch to {preferKick ? 'YouTube' : 'Kick'}
+            </button>
+          )}
+          <button type="button" className="max-lg:portrait:!hidden" onClick={act(toggleChatSide)}>
             <Icon name="otherSide" className={`w-6 h-6 ${chatSide === 'left' ? 'rotate-180' : ''}`} />
             {chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
           </button>
-          <button type="button" onClick={toggleTheme}>
-            <Icon name="sun" />
-            {theme === 'dark' ? 'Light theme' : 'Dark theme'}
-          </button>
-          <PaletteSwatches />
           <a href={`${REPO_URL}/issues/new/choose`} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
             <Icon name="bug" />
             Report a bug or send feedback

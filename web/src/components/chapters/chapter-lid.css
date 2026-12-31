@@ -7,6 +7,7 @@
   padding: 9px 12px 7px 16px;
   color: var(--menu-ink);
   background: var(--lid);
+  cursor: pointer;
   transition: background 200ms;
 }
 .lid-row {
@@ -22,6 +23,7 @@
 }
 .lid-buttons {
   display: flex;
+  cursor: default;
   margin: 0 -6px 0 auto;
 }
 .lid-buttons button {
@@ -86,6 +88,7 @@
   vector-effect: non-scaling-stroke;
 }
 .lid-edge .lid-fill {
+  pointer-events: auto;
   fill: var(--lid);
   transition: fill 200ms;
 }
@@ -141,19 +144,19 @@
   opacity: 0;
 }
 @media (hover: hover) {
-  .chapter-lid[data-open='false']:has(.lid-title:hover) {
+  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) {
     --lid: var(--lid-hover);
   }
-  [data-open='false'] .lid-title:hover .lid-upper {
+  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-upper {
     transform: scaleY(0.12);
   }
-  [data-open='false'] .lid-title:hover .lid-inner {
+  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-inner {
     clip-path: inset(41.4% 0 0);
   }
-  [data-open='false'] .lid-title:hover .lid-lashes {
+  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-lashes {
     opacity: 0;
   }
-  [data-open='false'] .lid-title:hover .lid-crease {
+  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-crease {
     opacity: 1;
   }
 }

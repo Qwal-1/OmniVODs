@@ -177,15 +177,16 @@
 }
 
 @media (max-width: 1023px) and (orientation: portrait) {
-  /* A small graph below the video. It grows over the video only while the viewer looks for a moment. */
+  /* A thin graph below the video. It grows over the picture along with the large buttons there,
+     and further while the viewer looks for a moment. */
   .activity-control:has(.activity-plot) {
-    height: 16px;
+    height: 9px;
     margin-bottom: -6px;
   }
   .activity-plot {
     position: absolute;
     inset: auto 0 0;
-    height: 15px !important;
+    height: 8px !important;
     margin: 0 !important;
     transition: height 220ms;
   }
@@ -201,14 +202,21 @@
   .activity-plot svg {
     position: relative;
   }
-  .activity-control[data-seeking='true'] .activity-plot {
+  .activity-control[data-expanded='true'] .activity-plot {
     --player-ink: #fff;
     --color-youtube-fill: var(--highlight);
     --color-kick-fill: var(--highlight);
+    height: 38px !important;
+  }
+  .activity-control[data-seeking='true'] .activity-plot {
     height: 62px !important;
   }
-  .activity-control[data-seeking='true'] .activity-plot::before {
+  .activity-control[data-expanded='true'] .activity-plot::before {
     opacity: 1;
+  }
+  /* An outline would fill most of so low a graph. */
+  .activity-control[data-expanded='false'] .activity-plot path {
+    stroke-width: 0.5px;
   }
   .activity-control[data-seeking='false'] .activity-marker {
     display: none;

@@ -85,3 +85,9 @@ Decision: Every colour that belongs to a theme is a variable in `web/src/palette
 Why: The owner asked for a colour picker and for the common settings to be one click away (owner, 2026-12-31).
 Rejected: Free colour choice, because text could become unreadable. Saving the theme to the account, because light or dark isn't saved there either.
 Consequences: A new theme needs two blocks in `palettes.css`, a line in `lib/palettes.ts` and one in `index.html`. Black and Midnight also replace the blue greys. `tests/palettes.test.mjs` checks that they agree. Android TV has no themes.
+
+## D-013: Both players share one pause eye, loading screen and phone behaviour
+Date: 2026-12-31 | Status: Accepted (changes the phone heatmap in D-011)
+Decision: `PlayerScreens.tsx` holds the loading screen and the audio-only screen, on the page background with the blurred thumbnail. YouTube and Kick both show the play eye over a paused video. On YouTube the loading screen ends when something plays, or at the latest 2.5 seconds after the embed is ready. On an upright phone the heatmap is 8 pixels high, 38 while the large buttons are visible and 62 while seeking. Starting a video by touch hides the large buttons at once. The colour picker has its own button in the watch page's top bar.
+Why: The owner wanted the players to look and behave the same (owner, 2026-12-31).
+Consequences: The time limit is there because the embed doesn't say when autoplay is blocked. Below 480 pixels the button for the other player is in the top bar's menu. Android TV keeps YouTube's own loading and has no pause eye, but its Kick player shows the new loading screen.

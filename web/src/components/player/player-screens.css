@@ -1,0 +1,209 @@
+/* What covers the video while it loads and in audio-only mode: the page background with the thumbnail behind it. */
+.player-screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--fade, #0b1626);
+  color: var(--menu-ink, #fff);
+  container-type: size;
+}
+.player-screen-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.22;
+  filter: blur(24px);
+  scale: 1.15;
+  pointer-events: none;
+}
+/* The controls are made for a video. Their white signs need a darker bar on a light background. */
+:has(> .player-screen) + .player-panel {
+  --player-shade: 0.74;
+}
+:has(> .player-screen) + .player-panel .activity-plot::before {
+  display: none;
+}
+html:not(.dark) :has(> .player-screen) + .player-panel .activity-plot {
+  --player-ink: #0b2743;
+  --color-youtube-fill: var(--highlight-light);
+  --color-kick-fill: var(--highlight-light);
+}
+
+.player-loading {
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: opacity 300ms;
+}
+.player-loading[data-done='true'] {
+  opacity: 0;
+}
+/* A video that is there right away shows no eye at all. */
+.player-loading-eye {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  font-weight: 500;
+  animation: screen-in 250ms 200ms backwards;
+}
+.searching-iris {
+  animation: eye-search 5s ease-in-out infinite;
+}
+.searching-lid {
+  translate: 0 -100px;
+  animation: eye-blink 5s ease-in-out infinite;
+}
+@keyframes screen-in {
+  from { opacity: 0; }
+}
+@keyframes eye-search {
+  0%, 8% { translate: 0 0; }
+  22%, 40% { translate: -24px 3px; }
+  58%, 80% { translate: 24px 3px; }
+  94%, 100% { translate: 0 0; }
+}
+/* It blinks while it looks the other way, and once more at the end. */
+@keyframes eye-blink {
+  0%, 44%, 53%, 89%, 98%, 100% { translate: 0 -100px; }
+  48%, 49%, 93%, 94% { translate: 0 0; }
+}
+
+.audio-only {
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 12px 60px;
+  text-align: center;
+  cursor: pointer;
+}
+.audio-only-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.audio-only-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.audio-only-eye {
+  width: 124px;
+  height: 88px;
+  color: var(--menu-accent);
+  animation: eye-breathe 4.5s ease-in-out infinite;
+}
+.audio-only[data-playing='false'] .audio-only-eye {
+  animation-play-state: paused;
+}
+@keyframes eye-breathe {
+  50% { translate: 0 4px; scale: 1.05; opacity: 0.8; }
+}
+.audio-only-note {
+  font-size: 16px;
+  opacity: 0.85;
+}
+.audio-only-buttons {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin: 12px 0;
+}
+.audio-only button {
+  cursor: pointer;
+}
+.audio-only-play {
+  width: 104px;
+  height: 74px;
+}
+.audio-only-skip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+.audio-only :is(.audio-only-skip, .audio-only-video) {
+  background: color-mix(in srgb, var(--menu-accent) 24%, var(--lid-surface));
+}
+.audio-only :is(.audio-only-skip, .audio-only-video):hover {
+  background: color-mix(in srgb, var(--menu-accent) 38%, var(--lid-surface));
+}
+.audio-only-pending {
+  position: absolute;
+  padding: 2px 9px;
+  border-radius: 12px;
+  background: var(--menu-surface);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.audio-only-video {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 19px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.audio-only :focus-visible {
+  outline: 2px solid var(--menu-accent);
+  outline-offset: 2px;
+}
+@container (max-height: 420px) {
+  .audio-only-title {
+    flex-direction: row;
+    gap: 10px;
+    font-size: 19px;
+  }
+  .audio-only-eye {
+    width: 50px;
+    height: 36px;
+  }
+  .audio-only-content {
+    gap: 4px;
+  }
+  .audio-only-note {
+    font-size: 15px;
+  }
+  .audio-only-buttons {
+    margin: 6px 0;
+  }
+  .audio-only-play {
+    width: 78px;
+    height: 56px;
+  }
+}
+/* Below an upright phone's video only the heatmap reaches into the picture. */
+@media (max-width: 1023px) and (orientation: portrait) {
+  .audio-only {
+    padding: 4px 8px 26px;
+  }
+  .audio-only-buttons {
+    margin: 0;
+  }
+  .audio-only-video {
+    height: 34px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .searching-iris,
+  .searching-lid,
+  .audio-only-eye {
+    animation: none;
+  }
+}

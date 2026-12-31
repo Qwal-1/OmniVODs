@@ -60,7 +60,15 @@ export function ChapterLid({
 
   return (
     <>
-      <div data-tv-hide className="chapter-lid" data-open={open}>
+      {/* A click anywhere on the lid works like its button, except on the buttons that do something else. */}
+      <div
+        data-tv-hide
+        className="chapter-lid"
+        data-open={open}
+        onClick={(e) => {
+          if (!(e.target as Element).closest('.lid-buttons')) onToggle();
+        }}
+      >
         <div className="lid-row">
           {current?.subject && <ChapterTag subject={current.subject} />}
           {unlogged ? (
@@ -99,7 +107,6 @@ export function ChapterLid({
         <button
           type="button"
           className="lid-title"
-          onClick={onToggle}
           aria-expanded={open}
           aria-label={`Chapters (${chapters.length}), now: ${title}`}
           title={open ? 'Back to chat' : 'Show all chapters'}

@@ -73,9 +73,6 @@
   height: 21px;
   color: var(--menu-accent);
 }
-.watch-menu > .palette-swatches {
-  padding: 6px 14px 10px;
-}
 .theme-menu {
   gap: 14px;
   padding: 12px 14px 14px;

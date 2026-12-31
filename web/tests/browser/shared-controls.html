@@ -23,6 +23,11 @@
     ],
     onTimeUpdate: sec => media.reported.push(sec),
   };
+  // `slow` keeps the video from starting until the test calls startVideo().
+  let isStarted = !query.has('slow');
+  const started = isStarted ? null : new Promise(resolve => {
+    window.startVideo = () => { isStarted = true; resolve(); };
+  });
   const mount = player => createRoot(document.getElementById('player')).render(player);
 
   if (query.get('player') === 'kick') {
@@ -30,6 +35,7 @@
     const define = (name, get, set) => Object.defineProperty(video, name, { configurable: true, get, set });
     const fire = name => video.dispatchEvent(new Event(name));
     mount(React.createElement(KickHlsPlayer, { ...props, playbackUrl: '/kick-test/master.m3u8' }));
+    await started;
     const timer = setInterval(() => {
       video = document.querySelector('video');
       if (!video) return;
@@ -53,7 +59,8 @@
         constructor(mountPoint, { events }) {
           this.events = events;
           const frame = document.createElement('iframe');
-          frame.onload = () => {
+          frame.onload = async () => {
+            await started;
             events.onReady({ target: this });
             events.onStateChange({ target: this, data: 1 });
             media.seeks.length = 0;
@@ -68,7 +75,7 @@
         // While live, the player shows the point 10 seconds before the end as live.
         getDuration() { return isLive ? 7210 : 7200; }
         getCurrentTime() { return media.time; }
-        getPlayerState() { return media.paused ? 2 : 1; }
+        getPlayerState() { return isStarted ? (media.paused ? 2 : 1) : -1; }
         getPlaybackRate() { return media.rate; }
         setPlaybackRate(rate) { media.rate = rate; }
         isMuted() { return media.muted; }

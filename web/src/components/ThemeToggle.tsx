@@ -13,6 +13,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, close, rootRef, buttonRef);
+  const iconSize = compact ? 'w-[21px] h-[21px]' : 'w-[18px] h-[18px]';
 
   return (
     <div ref={rootRef} className="relative">
@@ -25,7 +26,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         title="Colours"
         aria-label="Colours"
       >
-        {theme === 'dark' ? <Moon className="w-[18px] h-[18px]" /> : <Sun className="w-[18px] h-[18px]" />}
+        {theme === 'dark' ? <Moon className={iconSize} /> : <Sun className={iconSize} />}
       </button>
       {open && (
         <div className="watch-menu theme-menu" role="group" aria-label="Colours">

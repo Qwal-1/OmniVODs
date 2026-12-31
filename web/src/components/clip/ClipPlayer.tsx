@@ -1,10 +1,10 @@
 import { forwardRef, lazy, Suspense } from 'react';
-import { Loader2 } from 'lucide-react';
 import type { VODDetail } from '../../api/client';
 import type { ClipRange } from '../../lib/clip';
 import { resolvePlaybackSource } from '../../lib/playbackSource';
 import { importKickHlsPlayer } from '../../lib/preload';
 import { WithoutActivity } from '../player/ChatActivity';
+import { KickPlayerFallback } from '../player/PlayerScreens';
 import type { PlayerHandle } from '../player/types';
 import { YouTubePlayer } from '../player/YouTubePlayer';
 
@@ -27,26 +27,21 @@ export const ClipPlayer = forwardRef<PlayerHandle, ClipPlayerProps>(function Cli
   ref
 ) {
   const { useKickPlayer, kickUUID, kickPlaybackUrl } = resolvePlaybackSource(vod, preferKick);
+  const posterUrl = vod.linkedKick?.thumbnailUrl || vod.thumbnailUrl;
   return (
     <WithoutActivity>
       {useKickPlayer ? (
-        <Suspense
-          fallback={
-            <div className="w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video flex items-center justify-center bg-black">
-              <Loader2 className="w-6 h-6 text-zinc-400 animate-spin" />
-            </div>
-          }
-        >
+        <Suspense fallback={<KickPlayerFallback posterUrl={posterUrl} />}>
           <KickHlsPlayer
             {...player}
             ref={ref}
             externalId={kickUUID}
             playbackUrl={kickPlaybackUrl}
-            posterUrl={vod.linkedKick?.thumbnailUrl || vod.thumbnailUrl}
+            posterUrl={posterUrl}
           />
         </Suspense>
       ) : (
-        <YouTubePlayer {...player} ref={ref} externalId={vod.externalId} />
+        <YouTubePlayer {...player} ref={ref} externalId={vod.externalId} posterUrl={vod.thumbnailUrl} />
       )}
     </WithoutActivity>
   );

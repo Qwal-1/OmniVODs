@@ -40,6 +40,57 @@ test('the chapter lid opens over chat and closes again', async t => {
   await list.waitFor({ state: 'detached' });
 });
 
+test('the whole lid opens the chapters, except its other buttons', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await waitForPosition(page, 600, '10:00');
+  const list = page.getByPlaceholder('Find a chapter');
+  await page.locator('.lid-row').getByText('Politics').click();
+  await list.waitFor();
+  await page.getByTitle('Time left in this chapter').click();
+  await list.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Next chapter' }).click();
+  await waitForPosition(page, 3600, '1:00:00');
+  assert.equal(await list.count(), 0);
+  await page.getByRole('button', { name: 'Chapters (2)' }).press('Enter');
+  await list.waitFor();
+});
+
+test('the colour themes have their own button in the top bar', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video5');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole('button', { name: 'Colours' }).click();
+  await page.getByRole('button', { name: 'Mint' }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), 'mint');
+  await page.keyboard.press('Escape');
+  // A phone keeps the other player in the menu, so the title has room.
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: 'Mint' }).count(), 0);
+  await page.getByRole('button', { name: 'Switch to Kick' }).click();
+  await page.waitForURL(/kick/);
+});
+
+test('on an upright phone the heatmap grows along with the large buttons', async t => {
+  const { page } = await openApp(t, '/');
+  const start = Date.UTC(2024, 4, 10, 18);
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { user: null, providers: [], defaults: { chatActivity: true } } }));
+  await page.route('**/chat-activity?*', route => route.fulfill({ json: {
+    intervals: Array.from({ length: 480 }, (_, i) => ({ start: start + i * 15_000, messages: 5 + i % 40, selected: 0, top: [] })),
+    available: [], reactionsPending: [], pending: false, generate: false, automatic: false, covered: [start],
+  } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(new URL('/watch/youtube/video1?t=600', page.url()).href);
+  const height = expected => page.waitForFunction(
+    px => document.querySelector('.activity-plot')?.getBoundingClientRect().height === px, expected, { timeout: 8000 });
+  const below = () => page.locator('.chapter-lid').evaluate(el => el.getBoundingClientRect().top);
+  await height(38);
+  const paused = await below();
+  await page.evaluate(() => window.fakePlayer.playVideo());
+  await height(8);
+  assert.equal(await below(), paused, 'the page must not move');
+  await page.evaluate(() => window.fakePlayer.pauseVideo());
+  await height(38);
+});
+
 test('the menu in the top bar moves chat to the other side', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
   await waitForPosition(page, 600, '10:00');

@@ -3,23 +3,14 @@ import { usePlayerMenu } from './usePlayerMenu';
 import { useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Hls, { type HlsConfig } from 'hls.js';
-import {
-  Check,
-  Headphones,
-  Maximize,
-  PictureInPicture2,
-  Settings,
-  Subtitles,
-  Video,
-} from 'lucide-react';
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { useTvMode } from '../../context/TvModeContext';
 import { formatHMS } from '../../lib/format';
 import { KICK_LIVE_HOLD_SEC, LIVE_TOLERANCE_SEC, LiveEdgeTracker, timelinePosition } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
-import { PlayEye } from '../Eye';
 import { Icon } from '../Icon';
 import { PlayerPanel } from './PlayerPanel';
+import { AudioOnlyScreen, PlayerLoading } from './PlayerScreens';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import { PlayerTransport } from './PlayerTransport';
 import type { StoryboardSegment } from './thumbnailSprites';
@@ -28,7 +19,7 @@ import { TouchControls } from './TouchControls';
 import type { PlayerHandle, PlayerProps } from './types';
 import { usePlaybackSpeed } from './usePlaybackSpeed';
 import { usePlayerShortcuts } from './usePlayerShortcuts';
-import { formatSkipDelta, SEEK_STEP_SEC, usePendingSkip } from './usePendingSkip';
+import { usePendingSkip } from './usePendingSkip';
 
 interface KickHlsProps extends PlayerProps {
   chapters?: Chapter[];
@@ -228,7 +219,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
   const {
     pointerHandlers, controlsRef, lastPointerTypeRef, showControls, showTouchOverlay,
-    hideControls, touchOverlayVisible, showOverlayBar,
+    hideControls, hideOnTouchPlay, touchOverlayVisible, showOverlayBar,
   } = usePlayerControls(playing, openMenu !== null || hoverPct !== null);
 
   const enterPip = useCallback(() => {
@@ -1050,96 +1041,21 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           }}
         />
 
-        {/* Audio-only background playback overlay */}
         {audioOnly && !hlsError && (
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              if (openMenu) {
-                setOpenMenu(null);
-                return;
-              }
-              togglePlay();
+          <AudioOnlyScreen
+            playing={playing}
+            posterUrl={posterUrl}
+            pendingSkipSec={pendingSkipSec}
+            onClick={() => {
+              if (openMenu) setOpenMenu(null);
+              else togglePlay();
             }}
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-zinc-950/95 px-4 text-center cursor-pointer overflow-hidden"
-          >
-            {posterUrl && (
-              <img
-                src={posterUrl}
-                alt=""
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20 blur-xl scale-110"
-              />
-            )}
-            <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-8">
-              <div className="relative flex items-center">
-                {pendingSkipSec < 0 && (
-                  <span className="pointer-events-none absolute right-full mr-2 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
-                    {formatSkipDelta(pendingSkipSec)}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    queueSkip(-SEEK_STEP_SEC);
-                  }}
-                  aria-label={`Back ${SEEK_STEP_SEC} seconds`}
-                  className="w-11 h-11 shrink-0 rounded-full bg-[#08162c]/60 hover:bg-[#08162c]/80 active:scale-95 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-                >
-                  <Icon name="back10" className="w-7 h-7" />
-                </button>
-              </div>
-
-              <div className="flex flex-col items-center gap-2 min-w-0">
-                <div className="w-12 h-12 rounded-full bg-kick-fill/15 border border-kick-fill/50 text-kick-fill flex items-center justify-center shadow-lg">
-                  <Headphones className="w-6 h-6" />
-                </div>
-                <div className="space-y-0.5">
-                  <p className="text-sm font-semibold text-white">Audio-only mode</p>
-                  <p className="text-[11px] night text-zinc-400 lg:hidden">
-                    Continues playing when locked or switching apps
-                  </p>
-                  <p className="hidden lg:block text-[11px] night text-zinc-400">
-                    Listening to audio only
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleAudioOnly();
-                  }}
-                  className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1 text-xs font-medium text-zinc-100 transition-colors cursor-pointer"
-                >
-                  <Video className="w-3.5 h-3.5" />
-                  Switch to Video
-                </button>
-              </div>
-
-              <div className="relative flex items-center">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    queueSkip(SEEK_STEP_SEC);
-                  }}
-                  aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
-                  className="w-11 h-11 shrink-0 rounded-full bg-[#08162c]/60 hover:bg-[#08162c]/80 active:scale-95 text-white flex items-center justify-center shadow-xl backdrop-blur-sm transition-transform cursor-pointer"
-                >
-                  <Icon name="forward10" className="w-7 h-7" />
-                </button>
-                {pendingSkipSec > 0 && (
-                  <span className="pointer-events-none absolute left-full ml-2 px-2 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-semibold tabular-nums whitespace-nowrap shadow-lg">
-                    {formatSkipDelta(pendingSkipSec)}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+            onTogglePlay={togglePlay}
+            onSkip={queueSkip}
+            onShowVideo={toggleAudioOnly}
+          />
         )}
 
-        {/* Centered video overlay: 3-button skip/play overlay on touch/mobile, Play button on desktop when paused */}
         {!isTvMode && !audioOnly && !hlsError && (touchOverlayVisible || !playing) && (
           <TouchControls
             layer="z-10"
@@ -1151,47 +1067,10 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             onSkip={queueSkip}
             onShow={showTouchOverlay}
             onHide={hideControls}
-          >
-            {/* Desktop paused Play button */}
-            {!touchOverlayVisible && !playing && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  togglePlay();
-                }}
-                aria-label="Play video"
-                className="hidden lg:block pointer-events-auto w-28 h-20 transition-transform hover:scale-105 cursor-pointer drop-shadow-lg"
-              >
-                <PlayEye playing={false} className="w-full h-full" />
-              </button>
-            )}
-          </TouchControls>
+          />
         )}
 
-        {!hasFirstFrame && !hlsError && !audioOnly && (
-          <div className="pointer-events-none absolute inset-0 z-15 flex flex-col items-center justify-center bg-page overflow-hidden">
-            {posterUrl && (
-              <img
-                src={posterUrl}
-                alt=""
-                className="absolute inset-0 w-full h-full object-cover opacity-25 blur-xl scale-110"
-              />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/70" />
-            <div className="relative z-10 flex flex-col items-center gap-4">
-              <div className="relative w-16 h-16 flex items-center justify-center">
-                <div className="absolute inset-0 rounded-full border-2 border-zinc-700/80 border-t-kick-fill animate-spin" />
-                <div className="w-11 h-11 rounded-full bg-black/70 border border-white/10 flex items-center justify-center shadow-xl">
-                  <span className="font-black text-lg text-kick-fill tracking-tighter">K</span>
-                </div>
-              </div>
-              <span className="text-sm font-medium text-zinc-200 tracking-wide">
-                Loading Kick stream…
-              </span>
-            </div>
-          </div>
-        )}
+        {!hlsError && !audioOnly && <PlayerLoading loading={!hasFirstFrame} source="Kick" posterUrl={posterUrl} />}
 
         {hlsError && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-4 text-center">
@@ -1206,7 +1085,10 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         panelRef={controlsRef}
         visible={showOverlayBar}
         playing={playing}
-        onTogglePlay={togglePlay}
+        onTogglePlay={() => {
+          hideOnTouchPlay();
+          togglePlay();
+        }}
         onClick={(e) => e.stopPropagation()}
         timeline={!hideTimeline && (
           <PlayerSeekbar

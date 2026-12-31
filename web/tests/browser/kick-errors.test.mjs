@@ -17,7 +17,7 @@ async function openPlayer(t, handleMaster) {
   await page.route('**/kick-test/**', route => route.fulfill({ status: 502, body: 'upstream error' }));
   await page.route('**/kick-test/master.m3u8', handleMaster);
   await page.goto(server.resolvedUrls.local[0] + 'tests/browser/kick.html');
-  await page.getByText('Loading Kick stream…').waitFor();
+  await page.getByText('Loading Kick…').waitFor();
   return page;
 }
 
@@ -34,7 +34,7 @@ test('a Kick manifest that keeps failing ends in an error', async t => {
   const page = await openPlayer(t, route => route.fulfill({ status: 502, body: 'upstream error' }));
   const error = page.getByText('Playback error: manifestLoadError');
   assert.ok(await advanceUntil(page, () => error.isVisible()), 'expected a playback error');
-  assert.equal(await page.getByText('Loading Kick stream…').count(), 0);
+  assert.equal(await page.getByText('Loading Kick…').count(), 0);
 });
 
 test('a Kick manifest that recovers is loaded again', async t => {

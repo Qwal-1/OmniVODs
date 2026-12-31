@@ -80,6 +80,7 @@ function installFakeYouTube() {
         this.videoId = videoId;
         this.position = playerVars.start ?? 0;
         this.state = 1;
+        this.events = events;
         window.fakePlayer = this;
         const frame = document.createElement('iframe');
         frame.onload = () => events.onReady({ target: this });
@@ -88,8 +89,12 @@ function installFakeYouTube() {
       getDuration() { return 7200; }
       getCurrentTime() { return this.position; }
       getPlayerState() { return this.state; }
-      playVideo() { this.state = 1; }
-      pauseVideo() { this.state = 2; }
+      setState(state) {
+        this.state = state;
+        this.events.onStateChange({ target: this, data: state });
+      }
+      playVideo() { this.setState(1); }
+      pauseVideo() { this.setState(2); }
       seekTo(sec) { this.position = sec; }
       destroy() {}
     },

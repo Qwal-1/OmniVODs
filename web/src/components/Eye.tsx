@@ -92,6 +92,28 @@ export function PlayEye({ playing, className }: { playing: boolean; className: s
   );
 }
 
+/** Looks left and right and blinks, for as long as something loads. */
+export function SearchingEye({ className }: { className: string }) {
+  const clipId = `eye-${useId().replace(/:/g, '')}`;
+  return (
+    <svg viewBox="0 0 140 100" fill="none" className={className} aria-hidden="true">
+      <clipPath id={clipId}>
+        <path d={ALMOND} />
+      </clipPath>
+      <path d={ALMOND} fill="#fff" />
+      <g clipPath={`url(#${clipId})`}>
+        <g className="searching-iris">
+          <circle cx="70" cy="50" r="33" className="fill-eye-iris" />
+          <circle cx="70" cy="50" r="17" className="fill-eye-line" />
+          <circle cx="82" cy="38" r="7" fill="#fff" />
+        </g>
+        <path d="M-5-20H145V74Q70 114-5 74Z" className="searching-lid fill-eye-lid stroke-eye-line" strokeWidth="6" />
+      </g>
+      <path d={ALMOND} className="stroke-eye-line" strokeWidth="7" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** The logo: an eye that watches along, and the name. */
 export function Brand({ compact = false }: { compact?: boolean }) {
   return (

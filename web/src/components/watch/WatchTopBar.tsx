@@ -5,6 +5,7 @@ import { AuthMenu } from '../AuthMenu';
 import { KickMark, YouTubeMark } from '../BrandLogos';
 import { Brand } from '../Eye';
 import { Icon } from '../Icon';
+import { ThemeToggle } from '../ThemeToggle';
 import { WatchMenu } from './WatchMenu';
 import './watch.css';
 
@@ -14,8 +15,6 @@ export function WatchTopBar({
   theaterMode: boolean;
   copiedAtSec: number | null;
   handleShareAtTimestamp: () => void;
-  preferKick: boolean;
-  switchPlayer: (toKick: boolean) => void;
   /** Left out where the video can't be clipped. */
   onClip?: () => void;
   /** Only for embeds without controls of ours. */
@@ -53,7 +52,7 @@ export function WatchTopBar({
         {vod.source === 'youtube' && vod.linkedKick && (
           <button
             type="button"
-            className="watch-action"
+            className="watch-action max-[479px]:!hidden"
             onClick={() => switchPlayer(!preferKick)}
             title={`Switch to ${preferKick ? 'YouTube' : 'Kick'}`}
             aria-label={`Switch to ${preferKick ? 'YouTube' : 'Kick'}`}
@@ -63,7 +62,8 @@ export function WatchTopBar({
           </button>
         )}
         {theaterToggle}
-        <WatchMenu {...menu} />
+        <ThemeToggle compact />
+        <WatchMenu {...menu} preferKick={preferKick} switchPlayer={switchPlayer} />
         <AuthMenu compact />
       </div>
       {theaterMode && (
