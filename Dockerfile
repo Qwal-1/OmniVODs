@@ -7,8 +7,8 @@ ARG APP_REPO_URL=https://github.com/Qwal-1/OmniVODs
 ENV VITE_APP_VERSION=$APP_VERSION
 ENV VITE_APP_REPO_URL=$APP_REPO_URL
 WORKDIR /src/web
-COPY web/package.json web/package-lock.json* ./
-RUN npm install
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
 COPY web/ ./
 RUN npm run build
 
@@ -17,10 +17,11 @@ FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go-builder
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 WORKDIR /src
-COPY go.mod go.sum* ./
+COPY go.mod go.sum ./
+RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
-RUN go mod tidy && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/omnivods ./cmd/server
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/omnivods ./cmd/server
 
 # Stage 3: Minimal stateless non-root runtime (target platform)
 FROM alpine:3.21

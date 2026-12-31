@@ -1,0 +1,52 @@
+# Decisions
+
+Reasons come from code, docs, commit messages or the owner, named in each entry. `ASK OWNER` means that no reason is recorded.
+
+## D-001: Custom URLs are not saved
+Date: 2026-12-04 | Status: Accepted
+Decision: A custom URL is resolved for one viewing. It is not added to the library and its playback progress is not saved (`351b296`, README "Progress and preferences").
+Why: Saving them was never a wanted or planned feature (owner, 2026-12-30).
+Rejected: Storing custom URLs as library entries, which the app did before `351b296`, for the same reason.
+Consequences: The server must not write custom URLs to the database. `WatchPage.tsx` skips progress, chapters and the heatmap when `isCustomVod` is set, so new library features there need the same check.
+
+## D-002: The DGG live feed and live chat go through the server
+Date: 2026-12-13 | Status: Accepted
+Decision: The server connects to the DGG live and chat WebSockets. Browsers use `/api/dgg/live` and `/api/dgg/chat/stream`.
+Why: Both DGG WebSockets return `403` to browsers (`AGENTS.md`, `264f7b1`).
+Rejected: Connecting from the browser, because of the `403`.
+Consequences: Live chat uses long-lived server-sent event streams, so the server and any proxy in front of it must not buffer or time them out.
+
+## D-003: TV playback defaults to Kick
+Date: 2026-12-14 | Status: Accepted
+Decision: The TV library opens the Kick recording when a VOD has one. YouTube stays available from the VOD's menu (`9b75ec1`).
+Why: Native video with hls.js uses far less memory and CPU than a cross-origin YouTube iframe on TV boxes with 3 GB of RAM (comment in `TvHomePage.tsx`).
+Rejected: YouTube as the TV default, for the same reason.
+Consequences: Problems with Kick playback or matching affect TV viewers first. New ways to open a VOD on TV should keep this default.
+
+## D-004: Split Kick recordings play as one video
+Date: 2026-12-16 | Status: Accepted
+Decision: Kick recordings that together match one YouTube VOD are linked to it and streamed as one continuous playlist (`c3f8d7b`).
+Why: A brief disconnect can split a broadcast into several Kick recordings while YouTube keeps one continuous VOD (`docs/vod-matching.md`, "Split Kick recordings matched to one YouTube VOD").
+Rejected: None recorded.
+Consequences: A VOD can have up to six Kick parts. Chat, heatmap and seeking must account for the gaps between them. Update `docs/vod-matching.md` when the linking rules change.
+
+## D-005: The app archives DGG chat and polls itself
+Date: 2026-12-16 | Status: Accepted
+Decision: The server stays connected to DGG chat and stores messages and polls as they arrive (`e084af9`, `3da6bb9`). Polecat fills hours that were not fully captured.
+Why: It is simple and avoids relying on third-party services. The added load is very low because the server already had a live WebSocket watcher for TV live chat (owner, 2026-12-30).
+Rejected: Relying on third-party services for chat and polls, for the same reason.
+Consequences: Restarts and lost connections leave gaps that must be refilled from Polecat without losing newer messages that only the live archive has (`82377be`). Archived chat and polls use database space until `CHAT_RETENTION_DAYS` removes them.
+
+## D-006: One slow worker builds heatmaps, mostly on demand
+Date: 2026-12-17 | Status: Accepted
+Decision: A single paced worker builds hourly summaries that all viewers share. By default it builds older hours when someone opens the VOD, and builds live streams, new chat imports and recent recordings without waiting for a viewer (`5e3d9f0`, `c933535`, `docs/chat-activity.md`).
+Why: The app shares a small server with PostgreSQL, where sustained swapping can stall playback. Heavy background work should start with one worker and reuse results across viewers (`AGENTS.md`, "Production server limits"). The pacing targets about 5% active time while reading chat (`docs/chat-activity.md`).
+Rejected: Building every eligible hour by default. It remains available as `CHAT_ACTIVITY_GENERATE=true`, but can start a backlog (`docs/chat-activity.md`).
+Consequences: Older heatmaps fill in after the VOD is opened. Measure memory, swap, disk and playback before adding workers or shortening the pauses.
+
+## D-007: No YouTube transcripts
+Date: 2026-12-18 | Status: Accepted
+Decision: Searchable YouTube transcripts were added in `4c0e07c` and removed the same day in `ea2098f`. The follow controls for chapters stayed.
+Why: They didn't work, because YouTube refused the requests (owner, 2026-12-30).
+Rejected: Keeping the transcript lookup and panel, for the same reason.
+Consequences: Before adding transcripts again, show that YouTube accepts the requests. The removed code is in `4c0e07c`.

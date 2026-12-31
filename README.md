@@ -142,12 +142,13 @@ cd web
 npm ci
 npx playwright-core install --only-shell chromium
 npm run typecheck
-node --test tests/*.mjs src/lib/*.test.mjs
+npm run lint
+npm test
 npm run test:player
 npm run dev
 ```
 
-The [player regression test](web/tests/browser/youtube-focus.test.mjs) uses a cross-origin frame to check desktop keyboard routing for Video Speed Controller. Run it when changing focus, player controls or shortcuts. After edits, rebuild from the repository root with `docker compose up -d --build` and verify the health endpoint.
+The [player regression test](web/tests/browser/youtube-focus.test.mjs) uses a cross-origin frame to check desktop keyboard routing for Video Speed Controller. Run it when changing focus, player controls or shortcuts. After code, dependency or Docker changes, rebuild from the repository root with `docker compose up -d --build` and verify the health endpoint. Documentation-only changes do not need a rebuild.
 
 - [Live detection, VOD matching and chapter handover](docs/vod-matching.md)
 - [Heatmap configuration, API and load tests](docs/chat-activity.md)

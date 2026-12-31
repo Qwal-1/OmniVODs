@@ -1,8 +1,34 @@
 # OmniVODs agent instructions
 
-## Local Docker verification
+## Before calling a change done
 
-After every change, including documentation edits, run `docker compose up -d --build` from the repository root. Verify that the local OmniVODs container is running and healthy, and leave it running for testing.
+- Go changes: `go vet ./... && go test ./...`
+- Web changes: `cd web && npm run typecheck && npm run lint && npm test`. Lint must have no errors and no new warnings. Don't bulk-fix `exhaustive-deps` warnings, because changing dependencies can change playback.
+- Page, player, chat, heatmap, focus or keyboard changes: also `npm run test:player`
+- Bug fixes: add a test that fails without the fix. If that isn't practical, say why.
+- Never weaken, skip or delete an existing test without asking.
+- Code, dependency or Docker changes: run `docker compose up -d --build` from the repository root, check that the container is healthy, and leave it running. Skip this for documentation-only changes.
+- Report which checks ran and what was not verified.
+
+Some Go tests need `TEST_DATABASE_URL` and `ACTIVITY_TEST_DATABASE`. Without them those tests are skipped and `go test ./...` still prints `ok`, so say that they were skipped. Add `-v` to see which. To run them, point both at a throwaway local PostgreSQL 17 database, as `.github/workflows/tests.yml` does. The tests write and delete rows, and some create their own databases. Never point them at production.
+
+## Code map
+
+- `cmd/server`: entry point, wires the packages below together
+- `internal/api`: HTTP routes, rate limits, live DGG feed and chat, chat and poll archiving, heatmap endpoints and worker
+- `internal/auth`: OAuth, sessions, TV device login
+- `internal/chat`: chat log provider, hourly chat cache, emote and flair assets, activity counting
+- `internal/config`: environment variables and defaults
+- `internal/db`: PostgreSQL schema, queries, search
+- `internal/kick`, `internal/youtube`, `internal/sheets`: external sources
+- `internal/sync`: sync, matching and backfill (read `docs/vod-matching.md` first)
+- `web/src/App.tsx`: routes; `web/src/pages`: page components; `web/src/components`: UI parts
+- `web/src/lib`: mostly logic without UI; `web/src/hooks`, `web/src/context`: shared React hooks and state
+- `web/src/api/client.ts`: API types and most calls. Heatmap and live DGG requests are made in `ChatActivity.tsx`, `LiveDggChat.tsx` and `dggLiveWs.ts`
+
+## Decisions
+
+Check `docs/DECISIONS.md` before changing architecture, adding a dependency, or adding or removing a major feature. Log new choices that are costly to reverse or likely to be questioned later. Don't rewrite accepted entries: add a new one and mark the old one "Superseded by D-xxx". If a decision no longer seems to fit, tell the owner instead of working around it.
 
 ## Player keyboard shortcuts
 

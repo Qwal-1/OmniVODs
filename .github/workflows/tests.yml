@@ -36,7 +36,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27"
+          check-latest: true
       - run: go vet ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: go test ./...
 
   web:
@@ -52,7 +54,8 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run typecheck
-      - run: node --test tests/*.mjs src/lib/*.test.mjs
+      - run: npm run lint
+      - run: npm test
 
   player:
     runs-on: ubuntu-latest
