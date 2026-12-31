@@ -9,7 +9,8 @@ const KICK_ROWS_PER_SHEET = 50;
 const KICK_TILES_PER_SHEET = KICK_COLS * KICK_ROWS_PER_SHEET; // 250
 const KICK_INTERVAL_SEC = 60;
 
-type SheetStatus = 'loading' | 'loaded' | 'error';
+/** 'retrying' is a sheet that failed before. It stays out of sight until it has loaded, so the card doesn't jump. */
+type SheetStatus = 'loading' | 'loaded' | 'error' | 'retrying';
 
 const ERROR_RETRY_TTL_MS = 30_000;
 const sheetStatusCache = new Map<string, { status: SheetStatus; ts: number }>();
@@ -22,18 +23,16 @@ function notifySheet(url: string) {
 function getSheetStatus(url: string): SheetStatus | undefined {
   const ent = sheetStatusCache.get(url);
   if (!ent) return undefined;
-  if (ent.status === 'error' && Date.now() - ent.ts > ERROR_RETRY_TTL_MS) {
-    sheetStatusCache.delete(url);
-    return undefined;
-  }
-  return ent.status;
+  return ent.status === 'error' && Date.now() - ent.ts > ERROR_RETRY_TTL_MS ? 'retrying' : ent.status;
 }
 
 export function preloadThumbnailSheet(url: string): SheetStatus {
-  const existing = getSheetStatus(url);
-  if (existing) return existing;
+  const status = getSheetStatus(url) ?? 'loading';
+  // The cache still says 'error' for a sheet that is due for another try.
+  const cached = sheetStatusCache.get(url)?.status;
+  if (cached && !(cached === 'error' && status === 'retrying')) return cached;
 
-  sheetStatusCache.set(url, { status: 'loading', ts: Date.now() });
+  sheetStatusCache.set(url, { status, ts: Date.now() });
   const img = new Image();
   img.decoding = 'async';
   img.onload = () => {
@@ -45,7 +44,7 @@ export function preloadThumbnailSheet(url: string): SheetStatus {
     notifySheet(url);
   };
   img.src = url;
-  return 'loading';
+  return status;
 }
 
 export function resolveKickSpriteUrl(template: string, sheetIndex: number): string {
@@ -171,7 +170,7 @@ export function useThumbnailSprite(
     };
   }, [spriteUrl, renderedStatus]);
 
-  return sprite && sprite.status !== 'error' ? sprite : null;
+  return sprite && sprite.status !== 'error' && sprite.status !== 'retrying' ? sprite : null;
 }
 
 export type ThumbnailSprite = NonNullable<ReturnType<typeof useThumbnailSprite>>;

@@ -207,3 +207,78 @@ test('the text of the card is readable over a white picture on a light theme', a
   });
   assert.ok(ratios.every(ratio => ratio >= 4.5), ratios.join(', '));
 });
+
+/** Counts how often something under the still mouse is added, removed or changes its size, apart from the text. */
+function watchHover(page, ms) {
+  return page.evaluate(ms => new Promise(resolve => {
+    const lit = document.querySelector('.player-chapter');
+    const height = document.querySelector('.seek-card').offsetHeight;
+    const time = document.querySelector('.seek-card b').textContent;
+    const seen = { newHighlights: 0, jumps: 0 };
+    let last = lit;
+    const start = performance.now();
+    const look = () => {
+      const now = document.querySelector('.player-chapter');
+      if (now !== last) seen.newHighlights += 1;
+      last = now;
+      if (document.querySelector('.seek-card')?.offsetHeight !== height) seen.jumps += 1;
+      if (performance.now() - start < ms) requestAnimationFrame(look);
+      else resolve({ ...seen, moved: document.querySelector('.seek-card b').textContent !== time });
+    };
+    look();
+  }), ms);
+}
+
+test('the highlighted chapter does not start over while a live stream gets longer', async t => {
+  const { page } = await openApp(t, '/');
+  await page.route('**/api/vods/yt%3Avideo1', route => route.fulfill({ json: { ...vod, isLive: true } }));
+  await page.goto(new URL('/watch/youtube/video1', page.url()).href);
+  await page.locator('.player-live-label').waitFor({ state: 'attached' });
+  await page.evaluate(() => {
+    const opened = Date.now();
+    // Faster than life, so the time under the mouse changes within the test.
+    window.fakePlayer.getDuration = () => 7200 + (Date.now() - opened) / 100;
+    // Like the real embed, it plays near the end of the stream.
+    window.fakePlayer.getCurrentTime = () => window.fakePlayer.getDuration() - 20;
+  });
+  await page.locator('.watch-video').hover();
+  const box = await page.locator('.player-track').boundingBox();
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2);
+  await page.locator('.player-chapter').waitFor();
+  await page.waitForTimeout(500);
+  assert.deepEqual(await watchHover(page, 5000), { newHighlights: 0, jumps: 0, moved: true });
+});
+
+test('trying a missing picture again does not make the card jump', async t => {
+  const { page, at } = await openWithPreview(t, { heatmap: false });
+  let requests = 0;
+  let missing = true;
+  await page.route('https://pictures.test/**', async route => {
+    requests += 1;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return missing ? route.fulfill({ status: 404, body: '' }) : route.fallback();
+  });
+  await page.reload();
+  await page.locator('.player-track').waitFor({ state: 'attached' });
+  await page.locator('.watch-video').hover({ force: true });
+  await at(0.75);
+  await page.locator('.seek-thumbnail').waitFor({ state: 'detached' });
+  const before = requests;
+  const later = ms => page.evaluate(ms => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + ms;
+    // A moment later in the video, as while a live stream gets longer.
+    const track = document.querySelector('.player-track');
+    const { left, width, top } = track.getBoundingClientRect();
+    track.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: left + width * 0.752, clientY: top + 2 }));
+  }, ms);
+  const watching = watchHover(page, 1500);
+  await later(31_000);
+  assert.equal((await watching).jumps, 0);
+  assert.equal(requests, before + 1, 'the picture is tried again');
+
+  // Once there is a picture, it appears.
+  missing = false;
+  await later(31_000);
+  await page.locator('.seek-thumbnail').waitFor();
+});

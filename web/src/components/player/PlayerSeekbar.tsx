@@ -164,10 +164,11 @@ export function PlayerSeekbar({
           {hoverPct !== null && !lit && <div style={{ width: `${hoverPct * 100}%` }} className="player-buffered" />}
           <div className={ACCENT[accent].fill} style={{ width: `${playedPct}%` }} />
         </div>
-        {/* The chapter under the pointer. A new one grows out of the line again. */}
+        {/* The chapter under the pointer. A new one grows out of the line again. The key is its start in seconds,
+            because the share of the line changes all the time while a stream is live. */}
         {lit && (
           <div
-            key={lit.start}
+            key={hoverChapter.chapter.startSec}
             className="player-chapter"
             style={{ left: `${lit.start + lit.width / 2}%`, width: `calc(${lit.width}% - 2px)` }}
           >
