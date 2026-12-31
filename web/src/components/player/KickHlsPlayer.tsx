@@ -27,7 +27,8 @@ import type { StoryboardSegment } from './SeekbarTooltip';
 import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
 import type { PlayerHandle, PlayerProps } from './types';
 import { usePlaybackSpeed } from './usePlaybackSpeed';
-import { formatSkipDelta, usePendingSkip } from './usePendingSkip';
+import { usePlayerShortcuts } from './usePlayerShortcuts';
+import { formatSkipDelta, SEEK_STEP_SEC, usePendingSkip } from './usePendingSkip';
 
 interface KickHlsProps extends PlayerProps {
   chapters?: Chapter[];
@@ -56,8 +57,6 @@ interface SubtitleTrackOption {
   label: string;
   lang: string;
 }
-
-const SEEK_STEP_SEC = 10;
 
 // Kick's IVS EVENT playlists for ongoing live streams include a trailing #EXT-X-ENDLIST
 // even though new segments keep being appended every ~12.5s. Stripping it lets hls.js
@@ -728,58 +727,10 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     }
   }, [subtitleTracks, selectedSubtitle, selectSubtitle]);
 
-  // Keyboard shortcuts when not focused on an input
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
-      const m = getActiveMedia();
-      if (!m) return;
-
-      switch (e.key.toLowerCase()) {
-        case ' ':
-        case 'k':
-          e.preventDefault();
-          togglePlay();
-          break;
-        case 'arrowleft':
-          e.preventDefault();
-          seekBy(-5);
-          break;
-        case 'arrowright':
-          e.preventDefault();
-          seekBy(5);
-          break;
-        case 'j':
-          e.preventDefault();
-          queueSkip(-SEEK_STEP_SEC);
-          break;
-        case 'l':
-          e.preventDefault();
-          queueSkip(SEEK_STEP_SEC);
-          break;
-        case 'm':
-          e.preventDefault();
-          toggleMute();
-          break;
-        case 'c':
-          e.preventDefault();
-          toggleSubtitles();
-          break;
-        case 'f':
-          e.preventDefault();
-          toggleFullscreen();
-          break;
-        default:
-          return;
-      }
-      showControls();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [getActiveMedia, togglePlay, toggleMute, toggleSubtitles, toggleFullscreen, seekBy, queueSkip, showControls]);
+  const isReady = useCallback(() => getActiveMedia() !== null, [getActiveMedia]);
+  usePlayerShortcuts({
+    isReady, togglePlay, toggleMute, toggleCaptions: toggleSubtitles, toggleFullscreen, seekBy, queueSkip, showControls,
+  });
 
   const selectQuality = (levelIdx: number) => {
     setSelectedLevel(levelIdx);

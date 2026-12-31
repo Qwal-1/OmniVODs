@@ -28,7 +28,8 @@ import type { StoryboardSegment } from './SeekbarTooltip';
 import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
 import type { PlayerHandle, PlayerProps } from './types';
 import { usePlaybackSpeed } from './usePlaybackSpeed';
-import { formatSkipDelta, usePendingSkip } from './usePendingSkip';
+import { usePlayerShortcuts } from './usePlayerShortcuts';
+import { formatSkipDelta, SEEK_STEP_SEC, usePendingSkip } from './usePendingSkip';
 
 declare global {
   interface Window {
@@ -92,7 +93,6 @@ interface YouTubeCaptionTrack {
   raw: Record<string, unknown>;
 }
 
-const SEEK_STEP_SEC = 10;
 // Playback always trails the end of the broadcast. How far depends on
 // the streamer's latency setting, so it is measured whenever YouTube has put the viewer at live.
 const YT_LIVE_HOLD_SEC = 10;
@@ -845,57 +845,10 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
 
   const { pendingSkipSec, queueSkip } = usePendingSkip(seekBy);
 
-  // Keyboard shortcuts
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
-      if (!playerRef.current) return;
-
-      switch (e.key.toLowerCase()) {
-        case ' ':
-        case 'k':
-          e.preventDefault();
-          togglePlay();
-          break;
-        case 'arrowleft':
-          e.preventDefault();
-          seekBy(-5);
-          break;
-        case 'arrowright':
-          e.preventDefault();
-          seekBy(5);
-          break;
-        case 'j':
-          e.preventDefault();
-          queueSkip(-SEEK_STEP_SEC);
-          break;
-        case 'l':
-          e.preventDefault();
-          queueSkip(SEEK_STEP_SEC);
-          break;
-        case 'm':
-          e.preventDefault();
-          toggleMute();
-          break;
-        case 'c':
-          e.preventDefault();
-          toggleCaptions();
-          break;
-        case 'f':
-          e.preventDefault();
-          toggleFullscreen();
-          break;
-        default:
-          return;
-      }
-      showControls();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, queueSkip, showControls]);
+  const isReady = useCallback(() => playerRef.current !== null, []);
+  usePlayerShortcuts({
+    isReady, togglePlay, toggleMute, toggleCaptions, toggleFullscreen, seekBy, queueSkip, showControls,
+  });
 
   const scrub = useCallback((sec: number, commit: boolean) => {
     const p = playerRef.current;
