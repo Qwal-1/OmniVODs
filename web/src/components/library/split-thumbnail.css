@@ -63,7 +63,13 @@
 
 .split-youtube-logo,
 .split-kick-logo {
-  transition: opacity 200ms;
+  transition: opacity 200ms, scale 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.split-youtube-logo {
+  transform-origin: 0 0;
+}
+.split-kick-logo {
+  transform-origin: 100% 100%;
 }
 
 @media (hover: hover) {
@@ -78,6 +84,12 @@
   .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .split-kick-logo,
   .split-thumb:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .split-youtube-logo {
     opacity: 0.55;
+    scale: 0.7;
+  }
+  /* The player you would open grows, the other one shrinks. */
+  .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .split-youtube-logo,
+  .split-thumb:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .split-kick-logo {
+    scale: 1.7;
   }
   /* Two names for one blink, because changing sides has to start it again. */
   .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .split-blink {
@@ -118,7 +130,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .split-thumb {
+  .split-thumb,
+  .split-youtube-logo,
+  .split-kick-logo {
     transition: none !important;
   }
   .split-blink {

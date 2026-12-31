@@ -143,17 +143,6 @@ export function HomePage() {
     };
   }, [showMobileMenu]);
 
-  useEffect(() => {
-    if (!showTvAppModal) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        navigate({ pathname: '/', search: location.search });
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showTvAppModal, navigate, location.search]);
-
   // '/' opens the search panel, which starts in the search field
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

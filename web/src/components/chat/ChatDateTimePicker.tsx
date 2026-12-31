@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { CalendarClock, X } from 'lucide-react';
+import { formatDay } from '../../lib/format';
+import { dialogChoice, dialogField, dialogNote, dialogRoundButton } from '../library/dialogStyles';
 
 // Polecat's DGG chat log archive begins on 2025-12-05 (and retains ~367 days of logs).
 const POLECAT_EARLIEST_MS = Date.UTC(2025, 11, 5);
@@ -234,7 +236,7 @@ interface ChatDateTimePickerProps {
 
 export function ChatDateTimePicker({
   id,
-  label = 'Start Date & Time',
+  label = 'Start at',
   initialMs,
   optional = false,
   isOverrideActive,
@@ -357,97 +359,19 @@ export function ChatDateTimePicker({
   const hasValue = dateTimeValue.trim().length > 0;
   const showActiveOverride = isOverrideActive ?? hasValue;
 
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="min-w-0 truncate font-medium text-zinc-700 dark:text-zinc-300">
-          {label}{' '}
-          <span className="font-normal text-zinc-500 dark:text-zinc-400">
-            (
-            {inputTz === 'utc'
-              ? 'UTC'
-              : inputTz === 'destiny'
-                ? `Destiny Time · ${destinyOffsetLabel}`
-                : inputTz === 'custom'
-                  ? (selectedCustomOption?.shortName ?? customTz)
-                  : 'your local time'}
-            {optional ? ', optional' : ''})
-          </span>
-        </label>
-        <div
-          className="inline-flex items-center rounded-md border border-zinc-300 dark:border-zinc-700/80 bg-zinc-100 dark:bg-zinc-800/90 p-0.5 text-[11px] font-medium shrink-0"
-          role="group"
-          aria-label="Input timezone"
-        >
-          <button
-            type="button"
-            onClick={() => handleToggleTz('local')}
-            aria-pressed={inputTz === 'local'}
-            title={`Select time in your local timezone (${tzLabel})`}
-            className={`px-2 py-0.5 rounded-sm cursor-pointer transition-colors ${
-              inputTz === 'local'
-                ? 'bg-white dark:bg-zinc-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-            }`}
-          >
-            Local
-          </button>
-          <button
-            type="button"
-            onClick={() => handleToggleTz('utc')}
-            aria-pressed={inputTz === 'utc'}
-            title="Select time in UTC"
-            className={`px-2 py-0.5 rounded-sm cursor-pointer transition-colors ${
-              inputTz === 'utc'
-                ? 'bg-white dark:bg-zinc-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-            }`}
-          >
-            UTC
-          </button>
-          <button
-            type="button"
-            onClick={() => handleToggleTz('destiny')}
-            aria-pressed={inputTz === 'destiny'}
-            title={`Destiny Time (Miami · EST/EDT · ${destinyOffsetLabel})`}
-            className={`px-2 py-0.5 rounded-sm cursor-pointer transition-colors ${
-              inputTz === 'destiny'
-                ? 'bg-white dark:bg-zinc-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-            }`}
-          >
-            DT
-          </button>
-          <button
-            type="button"
-            onClick={() => handleToggleTz('custom')}
-            aria-pressed={inputTz === 'custom'}
-            title="Select a specific timezone"
-            className={`px-2 py-0.5 rounded-sm cursor-pointer transition-colors ${
-              inputTz === 'custom'
-                ? 'bg-white dark:bg-zinc-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-            }`}
-          >
-            Custom
-          </button>
-        </div>
-      </div>
+  const zones: [mode: InputTimezone, name: string, title: string][] = [
+    ['local', 'My time', `Your local time zone (${tzLabel})`],
+    ['utc', 'UTC', 'UTC'],
+    ['destiny', "Destiny's time", `Miami, EST/EDT, ${destinyOffsetLabel}`],
+    ['custom', 'Other', 'Choose a time zone'],
+  ];
+  const valid = Number.isFinite(parsedMs);
 
-      {inputTz === 'custom' && (
-        <select
-          value={customTz}
-          onChange={(e) => handleCustomTzChange(e.target.value)}
-          aria-label="Custom timezone"
-          className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500 cursor-pointer"
-        >
-          {timezoneOptions.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      )}
+  return (
+    <div className="space-y-2">
+      <label htmlFor={id} className="block font-bold">
+        {label} {optional && <span className="font-normal text-zinc-500 dark:text-zinc-400">(optional)</span>}
+      </label>
 
       <div className="flex items-center gap-2">
         <input
@@ -464,10 +388,8 @@ export function ChatDateTimePicker({
             setDateTimeValue(nextVal);
             notifyChange(nextVal, inputTz, customTz, 'input');
           }}
-          className={`flex-1 min-w-0 bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-sky-500 cursor-pointer ${
-            optional && !showActiveOverride
-              ? 'text-zinc-400 dark:text-zinc-500'
-              : 'text-zinc-900 dark:text-zinc-100'
+          className={`${dialogField} flex-1 min-w-0 tabular-nums cursor-pointer [&::-webkit-calendar-picker-indicator]:w-0 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:p-0 [&::-webkit-calendar-picker-indicator]:opacity-0 ${
+            optional && !showActiveOverride ? 'text-zinc-500 dark:text-zinc-400' : ''
           }`}
         />
         {optional && showActiveOverride && (
@@ -479,54 +401,69 @@ export function ChatDateTimePicker({
               setDateTimeValue(resetVal);
               onChange(undefined, true, 'clear');
             }}
-            title="Reset to auto-detect"
-            aria-label="Reset to auto-detect"
-            className="inline-flex items-center justify-center p-2.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer transition-colors shrink-0"
+            title="Find the start automatically again"
+            aria-label="Find the start automatically again"
+            className={dialogRoundButton}
           >
-            <X className="w-4 h-4" />
+            <X className="w-[18px] h-[18px]" />
           </button>
         )}
         <button
           type="button"
           onClick={openNativePicker}
-          title="Open date & time picker"
-          aria-label="Open date & time picker"
-          className="inline-flex items-center justify-center p-2.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:border-zinc-700 dark:text-zinc-200 cursor-pointer transition-colors shrink-0"
+          title="Pick a date and time"
+          aria-label="Pick a date and time"
+          className={dialogRoundButton}
         >
-          <CalendarClock className="w-4 h-4" />
+          <CalendarClock className="w-[18px] h-[18px]" />
         </button>
       </div>
 
-      {(!optional || showActiveOverride) && (
-        <div className="space-y-1 pt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-          {inputTz !== 'utc' && (
-            <div className="flex items-center justify-between gap-2">
-              <span>UTC</span>
-              <span className="font-mono text-zinc-700 dark:text-zinc-300">
-                {Number.isFinite(parsedMs)
-                  ? `${new Date(parsedMs).toISOString().replace('T', ' ').slice(0, 19)} UTC`
-                  : '—'}
-              </span>
-            </div>
-          )}
-          {inputTz !== 'local' && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate">Local ({tzLabel})</span>
-              <span className="font-mono text-zinc-700 dark:text-zinc-300 shrink-0">
-                {Number.isFinite(parsedMs)
-                  ? `${toDatetimeLocalValue(parsedMs).replace('T', ' ')} ${formatLocalShortTz(parsedMs)}`
-                  : '—'}
-              </span>
-            </div>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Time zone">
+        {zones.map(([mode, name, title]) => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => handleToggleTz(mode)}
+            aria-pressed={inputTz === mode}
+            title={title}
+            className={dialogChoice(inputTz === mode)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      {inputTz === 'custom' && (
+        <select
+          value={customTz}
+          onChange={(e) => handleCustomTzChange(e.target.value)}
+          aria-label="Other time zone"
+          className={`${dialogField} cursor-pointer dark:[&>option]:bg-menu`}
+        >
+          {timezoneOptions.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      )}
+
+      {(!optional || showActiveOverride) && valid && (
+        <p className={`${dialogNote} tabular-nums`}>
+          That is{' '}
+          {[
+            inputTz !== 'local' && `${toDatetimeLocalValue(parsedMs).replace('T', ' ')} ${formatLocalShortTz(parsedMs)} for you`,
+            inputTz !== 'utc' && `${toDatetimeUtcValue(parsedMs).replace('T', ' ')} UTC`,
+          ]
+            .filter(Boolean)
+            .join(' and ')}
+          .
+        </p>
       )}
 
       {showRetentionNote && (
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 pt-0.5">
-          Chat logs are available from{' '}
-          <span className="font-mono">{new Date(minMs).toISOString().slice(0, 10)}</span>.
-        </p>
+        <p className={dialogNote}>Chat goes back to {formatDay(new Date(minMs).toISOString().slice(0, 10))}.</p>
       )}
     </div>
   );

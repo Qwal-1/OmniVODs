@@ -32,10 +32,3 @@
 .library .split-seam {
   background: var(--fade-top);
 }
-/* Windows over the library: the same blue to purple, a step lighter than the page. */
-.library-dialog {
-  background: linear-gradient(172deg, #dff2fd 0%, #e4e6fd 45%, #e6d8fa 100%);
-}
-.dark .library-dialog {
-  background: linear-gradient(172deg, #1a4570 0%, #2c3672 40%, #41277a 100%);
-}

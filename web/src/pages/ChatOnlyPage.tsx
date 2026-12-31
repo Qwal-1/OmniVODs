@@ -652,9 +652,9 @@ export function ChatOnlyPage() {
       {showTimeModal && (
         <ChatOnlyModal
           initialMs={currentPlayheadMs ?? undefined}
-          title={baseStartMs !== null ? 'Jump to Date & Time' : 'Chat Replay'}
+          title={baseStartMs !== null ? 'Jump to a date and time' : undefined}
           subtitle={baseStartMs !== null ? null : undefined}
-          submitLabel={baseStartMs !== null ? 'Jump to Time' : 'Open Chat Replay'}
+          submitLabel={baseStartMs !== null ? 'Jump there' : undefined}
           onClose={() => setShowTimeModal(false)}
           onSelect={jumpToTimestamp}
         />

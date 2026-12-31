@@ -19,6 +19,8 @@ import { useTvMode } from '../context/TvModeContext';
 import { importAdminStatsModal } from '../lib/preload';
 import { DggLogo, DiscordLogo, GoogleLogo, KickLogo, YouTubeLogo } from './BrandLogos';
 import { resetDggAssetsCache } from './chat/dggAssets';
+import { dialogIntro, dialogTitle } from './library/dialogStyles';
+import { LibraryDialog } from './library/LibraryDialog';
 import { TvLoginModal } from './tv/TvLoginModal';
 
 const AdminStatsModal = lazy(() =>
@@ -402,52 +404,40 @@ export function AuthMenu({
       {loginModalOpen &&
         !isTvMode &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 flex items-center justify-center p-4"
-            onClick={closeLoginModal}
+          <LibraryDialog
+            label="Sign in"
+            closeLabel="Close"
+            width="max-w-sm"
+            onClose={closeLoginModal}
+            heading={
+              <>
+                <h2 className={dialogTitle}>Sign in</h2>
+                <p className={dialogIntro}>
+                  Your watch progress and chat settings are saved in this browser. Sign in to have them on your other devices too.
+                </p>
+              </>
+            }
           >
-            <div
-              className="w-full max-w-sm rounded-xl bg-white dark:bg-raised border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold text-zinc-900 dark:text-white text-sm">Sign in to OmniVODs</h2>
-                <button
-                  type="button"
-                  onClick={closeLoginModal}
-                  className="p-1 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 cursor-pointer"
-                  aria-label="Close"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Watch progress and chat settings are saved automatically in this browser. Sign in to
-                sync them across devices.
-              </p>
-
-              <div className="space-y-2.5">
-                {providers.map((p) => {
-                  const meta = PROVIDER_META[p] ?? {
-                    label: `Continue with ${p}`,
-                    bg: 'bg-zinc-800 hover:bg-zinc-700 border-zinc-700 text-zinc-100',
-                    badge: p,
-                  };
-                  return (
-                    <a
-                      key={p}
-                      href={`/api/auth/login/${encodeURIComponent(p)}?returnTo=${encodeURIComponent(returnTo)}`}
-                      className={`w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg border text-xs font-semibold transition-colors ${meta.bg}`}
-                    >
-                      {meta.icon}
-                      <span>{meta.label}</span>
-                    </a>
-                  );
-                })}
-              </div>
+            <div className="px-6 pb-6 max-sm:px-4 max-sm:pb-4 space-y-2.5">
+              {providers.map((p) => {
+                const meta = PROVIDER_META[p] ?? {
+                  label: `Continue with ${p}`,
+                  bg: 'bg-zinc-800 hover:bg-zinc-700 border-zinc-700 text-zinc-100',
+                  badge: p,
+                };
+                return (
+                  <a
+                    key={p}
+                    href={`/api/auth/login/${encodeURIComponent(p)}?returnTo=${encodeURIComponent(returnTo)}`}
+                    className={`w-full flex items-center justify-center gap-2.5 h-11 px-4 rounded-full border text-[15px] font-semibold transition-colors ${meta.bg}`}
+                  >
+                    {meta.icon}
+                    <span>{meta.label}</span>
+                  </a>
+                );
+              })}
             </div>
-          </div>,
+          </LibraryDialog>,
           document.body
         )}
 
