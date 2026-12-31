@@ -9,6 +9,7 @@ const SEEK_PROGRESS_HOLD_MS = 10_000;
 /** Offers to undo a large jump, and holds back saving progress until it looks intended. */
 export function useSeekUndo({
   vodId,
+  isLive,
   isTvMode,
   startSecRef,
   lastObservedSecRef,
@@ -17,6 +18,7 @@ export function useSeekUndo({
   seekUndoCooldownUntilRef,
 }: {
   vodId: string | undefined;
+  isLive: boolean;
   isTvMode: boolean;
   startSecRef: RefObject<number>;
   lastObservedSecRef: RefObject<number | null>;
@@ -57,6 +59,8 @@ export function useSeekUndo({
       if (Math.abs(toSec - fromSec) < SEEK_UNDO_THRESHOLD_SEC) return;
       // Ignore initial player boot jump from 0 to startSec
       if (fromSec < 2 && Math.abs(toSec - startSecRef.current) < 5) return;
+      // A live stream starts at 0 for a moment before the player joins it.
+      if (isLive && fromSec < 2 && startSecRef.current < 2) return;
 
       const isActiveToast = seekUndoTimerRef.current !== null || seekUndoPendingVisibleRef.current;
       const chained = isActiveToast && now - seekUndoLastJumpAtRef.current <= SEEK_UNDO_CHAIN_MS;
@@ -89,7 +93,7 @@ export function useSeekUndo({
         scheduleSeekUndoDismiss();
       }
     },
-    [isTvMode, scheduleSeekUndoDismiss, startSecRef, suppressJumpUntilRef, progressHoldUntilRef, seekUndoCooldownUntilRef]
+    [isLive, isTvMode, scheduleSeekUndoDismiss, startSecRef, suppressJumpUntilRef, progressHoldUntilRef, seekUndoCooldownUntilRef]
   );
 
   // Reset cooldown when backgrounding / locking screen, and start any deferred toast countdown on return.

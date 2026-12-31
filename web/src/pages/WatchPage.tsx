@@ -607,6 +607,7 @@ export function WatchPage() {
 
   const { seekUndo, clearSeekUndo, recordPotentialJump } = useSeekUndo({
     vodId: vod?.id,
+    isLive: Boolean(vod?.isLive),
     isTvMode,
     startSecRef,
     lastObservedSecRef,

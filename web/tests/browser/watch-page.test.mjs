@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openApp, user } from './app-page.mjs';
+import { openApp, user, vods } from './app-page.mjs';
 
 /** Waits until the video, the page and chat are all at this moment. */
 async function waitForPosition(page, sec, label) {
@@ -418,4 +418,19 @@ test('chat leaves the video as wide as it needs to be as tall as chat', async t 
   await page.mouse.move(grip.x - 97, grip.y + 200, { steps: 5 });
   await page.mouse.up();
   await page.waitForFunction(width => Math.abs(document.querySelector('aside').getBoundingClientRect().width - width) <= 5, chat.width + 100);
+});
+
+test('joining a live stream is not taken for an accidental jump', async t => {
+  const { page } = await openApp(t, '/');
+  await page.route('**/api/vods/yt%3Avideo2', route => route.fulfill({ json: { ...vods[1], isLive: true } }));
+  await page.goto(new URL('/watch/youtube/video2', page.url()).href);
+  await page.locator('.live-badge').waitFor();
+  await page.waitForFunction(() => window.fakePlayer?.position === 0 && document.querySelector('.player-live-label'));
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { window.fakePlayer.position = 4000; });
+  await page.waitForTimeout(1500);
+  assert.equal(await page.getByRole('button', { name: 'Accident? Undo' }).count(), 0);
+  // A real jump still gets the way back.
+  await page.evaluate(() => { window.fakePlayer.position = 1000; });
+  await page.getByRole('button', { name: 'Accident? Undo' }).waitFor();
 });
