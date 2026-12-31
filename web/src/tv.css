@@ -33,8 +33,9 @@ html.tv-mode [data-tv-hide] {
 
 /* Disable backdrop-filter in TV mode: blurring over hardware-decoded video causes GPU readback lag in Android TV WebView */
 html.tv-mode * {
-  backdrop-filter: none !important;
+  /* Unprefixed last: Vite's CSS minifier drops it when the prefixed one follows. */
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* Slightly larger, more legible DGG chat lines from couch distance */
