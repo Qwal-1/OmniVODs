@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode, type RefObject } from 'react';
 import { HelpCircle, Search, X } from 'lucide-react';
-import { readAlongBrandEye } from '../brandEye';
 import { Eye } from '../Eye';
+import { readAlong } from '../readAlong';
 import { CATEGORY_CHIPS, SCOPE_LABELS, SORT_LABELS, WATCH_LABELS, type LibraryFilters } from './libraryFilters';
 
 const fieldClass =
@@ -58,6 +58,8 @@ export function FilterPanel({
     if (window.matchMedia('(hover: hover)').matches) searchInputRef.current?.focus();
   }, [searchInputRef]);
 
+  useEffect(() => (searchInputRef.current ? readAlong(searchInputRef.current) : undefined), [searchInputRef]);
+
   /** Every change goes back to the first page. */
   const change = (apply: () => void) => {
     apply();
@@ -84,10 +86,7 @@ export function FilterPanel({
                 ref={searchInputRef}
                 type="text"
                 value={f.query}
-                onChange={(e) => {
-                  change(() => f.setQuery(e.target.value));
-                  readAlongBrandEye(e.target);
-                }}
+                onChange={(e) => change(() => f.setQuery(e.target.value))}
                 placeholder="Search VOD titles, topics, guests"
                 aria-label="Search"
                 className={`${fieldClass} pl-10 pr-20`}

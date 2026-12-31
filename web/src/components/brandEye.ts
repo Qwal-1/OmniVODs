@@ -33,13 +33,20 @@ const CRY: Step<Look>[] = [
   { ms: 1300, to: { pool: 0.9 } }, ...TEAR, { ms: 2200, to: { pool: 0.7 } },
 ];
 
+/** For this long after the text cursor moved, the mouse doesn't distract the eye. */
 const READING_MS = 1600;
-/** Text this wide takes the eye all the way to the right. */
-const READ_WIDTH = 300;
+/** How many pixels away something is when the eye turns to it as far as it can. The search is close to the logo. */
+const MOUSE_DISTANCE = 400;
+const TEXT_DISTANCE = 150;
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 interface BrandEye {
   squint: () => void;
-  lookAt: (part: number) => void;
+  read: (point: Point | null, moved: boolean) => void;
   cry: (crying: boolean) => void;
 }
 /** The logos on the page. Usually there is one. */
@@ -54,17 +61,11 @@ export function cryBrandEye(): () => void {
   return () => eyes.forEach(eye => eye.cry(false));
 }
 
-let pen: CanvasRenderingContext2D | null = null;
-/** Looks at the place in the field where someone types. */
-export function readAlongBrandEye(input: HTMLInputElement) {
-  if (eyes.size === 0) return;
-  pen ??= document.createElement('canvas').getContext('2d');
-  if (!pen) return;
-  pen.font = getComputedStyle(input).font;
-  const typed = input.value.slice(0, input.selectionStart ?? input.value.length);
-  const part = Math.min(1, pen.measureText(typed).width / READ_WIDTH);
-  eyes.forEach(eye => eye.lookAt(part));
-}
+/**
+ * Looks at the text cursor at this place in the window, or straight ahead without one.
+ * `moved` is false when only the page around it moved, which doesn't take the eye off the mouse.
+ */
+export const turnBrandEye = (point: Point | null, moved = true) => eyes.forEach(eye => eye.read(point, moved));
 
 /** Moves the eye until the returned function is called. `svg` is the one of `BrandEye`. */
 export function animateBrandEye(svg: SVGSVGElement): () => void {
@@ -105,32 +106,47 @@ export function animateBrandEye(svg: SVGSVGElement): () => void {
   const turnTo = (x: number, y: number) => {
     gaze.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   };
-  // Typing comes before the mouse, which may be moving out of the way.
-  let readTimer: ReturnType<typeof setTimeout> | undefined;
+  const lookAt = (point: Point, distance: number) => {
+    const box = svg.getBoundingClientRect();
+    if (box.width === 0) return;
+    const dx = (point.x - (box.left + box.width / 2)) / distance;
+    const dy = (point.y - (box.top + box.height / 2)) / distance;
+    // Never past the eyelids, however far away it is.
+    const scale = 1 / Math.max(1, Math.hypot(dx, dy));
+    turnTo(dx * scale * 24, dy * scale * 13);
+  };
+  // The text cursor comes before the mouse, which may be moving out of the way.
+  let reading = false;
+  let readAt = -Infinity;
   let frame = 0;
+  let mouse: Point | null = null;
   const onMove = (e: PointerEvent) => {
+    // Browsers also send this when the page moves under a mouse that lies still.
+    if (mouse?.x === e.clientX && mouse.y === e.clientY) return;
+    const point = { x: e.clientX, y: e.clientY };
+    mouse = point;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      const box = svg.getBoundingClientRect();
-      if (readTimer !== undefined || box.width === 0) return;
-      const dx = (e.clientX - (box.left + box.width / 2)) / 400;
-      const dy = (e.clientY - (box.top + box.height / 2)) / 400;
-      // Never past the eyelids, however far away the pointer is.
-      const scale = 1 / Math.max(1, Math.hypot(dx, dy));
-      turnTo(dx * scale * 24, dy * scale * 13);
+      if (reading && performance.now() - readAt < READING_MS) return;
+      reading = false;
+      lookAt(point, MOUSE_DISTANCE);
     });
   };
   window.addEventListener('pointermove', onMove, { passive: true });
 
   const eye: BrandEye = {
     squint: () => start('squint', SQUINT, rest),
-    lookAt: part => {
-      clearTimeout(readTimer);
-      turnTo(-22 + 44 * part, 10);
-      readTimer = setTimeout(() => {
-        readTimer = undefined;
-        turnTo(0, 0);
-      }, READING_MS);
+    read: (point, moved) => {
+      if (!point) {
+        if (reading) turnTo(0, 0);
+        reading = false;
+        return;
+      }
+      if (moved) {
+        reading = true;
+        readAt = performance.now();
+      }
+      if (reading) lookAt(point, TEXT_DISTANCE);
     },
     cry: crying => {
       if (crying) start('cry', CRY);
@@ -142,7 +158,6 @@ export function animateBrandEye(svg: SVGSVGElement): () => void {
     eyes.delete(eye);
     steps.stop();
     clearTimeout(blinkTimer);
-    clearTimeout(readTimer);
     cancelAnimationFrame(frame);
     window.removeEventListener('pointermove', onMove);
   };
