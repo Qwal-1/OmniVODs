@@ -25,6 +25,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
 import { useMediaSession } from '../hooks/useMediaSession';
+import { useSeekUndo } from '../hooks/useSeekUndo';
 import { useWakeLock } from '../hooks/useWakeLock';
 import {
   buildVodPath,
@@ -45,11 +46,6 @@ const MIN_CHAT_WIDTH = 180;
 const MAX_CHAT_WIDTH = 1600;
 const MIN_PLAYER_WIDTH = 160;
 const EMPTY_CHAPTERS: Chapter[] = [];
-const SEEK_UNDO_THRESHOLD_SEC = 60;
-const SEEK_UNDO_TOAST_MS = 10_000;
-const SEEK_UNDO_CHAIN_MS = 2_500;
-const SEEK_UNDO_COOLDOWN_MS = 120_000;
-const SEEK_PROGRESS_HOLD_MS = 10_000;
 
 function formatJumpDelta(deltaSec: number): string {
   const sign = deltaSec >= 0 ? '+' : '-';
@@ -130,10 +126,6 @@ export function WatchPage() {
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [copiedAtSec, setCopiedAtSec] = useState<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
-  const [seekUndo, setSeekUndo] = useState<{ fromSec: number; toSec: number } | null>(null);
-  const seekUndoTimerRef = useRef<number | null>(null);
-  const seekUndoPendingVisibleRef = useRef<boolean>(false);
-  const seekUndoLastJumpAtRef = useRef<number>(0);
   const seekUndoCooldownUntilRef = useRef<number>(0);
   const lastObservedSecRef = useRef<number | null>(null);
   const suppressJumpUntilRef = useRef<number>(0);
@@ -607,92 +599,15 @@ export function WatchPage() {
     };
   }, [vod, isCustomVod, user]);
 
-  const clearSeekUndo = useCallback(() => {
-    if (seekUndoTimerRef.current !== null) {
-      window.clearTimeout(seekUndoTimerRef.current);
-      seekUndoTimerRef.current = null;
-    }
-    seekUndoPendingVisibleRef.current = false;
-    setSeekUndo(null);
-  }, []);
-
-  const scheduleSeekUndoDismiss = useCallback(() => {
-    if (seekUndoTimerRef.current !== null) {
-      window.clearTimeout(seekUndoTimerRef.current);
-    }
-    seekUndoTimerRef.current = window.setTimeout(() => {
-      seekUndoTimerRef.current = null;
-      seekUndoPendingVisibleRef.current = false;
-      setSeekUndo(null);
-    }, SEEK_UNDO_TOAST_MS);
-  }, []);
-
-  const recordPotentialJump = useCallback(
-    (fromSec: number, toSec: number) => {
-      if (isTvMode) return;
-      const now = Date.now();
-      if (now < suppressJumpUntilRef.current) return;
-      if (Math.abs(toSec - fromSec) < SEEK_UNDO_THRESHOLD_SEC) return;
-      // Ignore initial player boot jump from 0 to startSec
-      if (fromSec < 2 && Math.abs(toSec - startSecRef.current) < 5) return;
-
-      const isActiveToast = seekUndoTimerRef.current !== null || seekUndoPendingVisibleRef.current;
-      const chained = isActiveToast && now - seekUndoLastJumpAtRef.current <= SEEK_UNDO_CHAIN_MS;
-
-      if (!chained && now < seekUndoCooldownUntilRef.current) {
-        // User is actively skipping around: keep extending the 2m quiet-watching cooldown.
-        seekUndoCooldownUntilRef.current = now + SEEK_UNDO_COOLDOWN_MS;
-        return;
-      }
-
-      const isHidden = document.visibilityState === 'hidden';
-      seekUndoLastJumpAtRef.current = now;
-      seekUndoCooldownUntilRef.current = isHidden ? 0 : now + SEEK_UNDO_COOLDOWN_MS;
-      progressHoldUntilRef.current = now + (isHidden ? 60_000 : SEEK_PROGRESS_HOLD_MS);
-
-      setSeekUndo((prev) => ({
-        fromSec: chained && prev ? prev.fromSec : Math.max(0, Math.floor(fromSec)),
-        toSec: Math.max(0, Math.floor(toSec)),
-      }));
-
-      if (isHidden) {
-        // Wait until the user returns to the app / unlocks screen before starting the 10s countdown.
-        if (seekUndoTimerRef.current !== null) {
-          window.clearTimeout(seekUndoTimerRef.current);
-          seekUndoTimerRef.current = null;
-        }
-        seekUndoPendingVisibleRef.current = true;
-      } else {
-        seekUndoPendingVisibleRef.current = false;
-        scheduleSeekUndoDismiss();
-      }
-    },
-    [isTvMode, scheduleSeekUndoDismiss]
-  );
-
-  // Reset cooldown when backgrounding / locking screen, and start any deferred toast countdown on return.
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        seekUndoCooldownUntilRef.current = 0;
-      } else if (seekUndoPendingVisibleRef.current) {
-        seekUndoPendingVisibleRef.current = false;
-        progressHoldUntilRef.current = Date.now() + SEEK_PROGRESS_HOLD_MS;
-        scheduleSeekUndoDismiss();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, [scheduleSeekUndoDismiss]);
-
-  useEffect(() => {
-    lastObservedSecRef.current = null;
-    progressHoldUntilRef.current = 0;
-    seekUndoCooldownUntilRef.current = 0;
-    clearSeekUndo();
-  }, [vod?.id, clearSeekUndo]);
-
-  useEffect(() => () => clearSeekUndo(), [clearSeekUndo]);
+  const { seekUndo, clearSeekUndo, recordPotentialJump } = useSeekUndo({
+    vodId: vod?.id,
+    isTvMode,
+    startSecRef,
+    lastObservedSecRef,
+    suppressJumpUntilRef,
+    progressHoldUntilRef,
+    seekUndoCooldownUntilRef,
+  });
 
   const handleTimeUpdate = useCallback(
     (sec: number, playing: boolean) => {
