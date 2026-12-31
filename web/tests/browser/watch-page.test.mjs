@@ -58,7 +58,7 @@ test('the whole lid opens the chapters, except its other buttons', async t => {
 test('the colour themes have their own button in the top bar', async t => {
   const { page } = await openApp(t, '/watch/youtube/video5');
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.getByRole('button', { name: 'Colours' }).click();
+  await page.getByRole('button', { name: 'Theme and colours' }).click();
   await page.getByRole('button', { name: 'Mint' }).click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), 'mint');
   await page.keyboard.press('Escape');

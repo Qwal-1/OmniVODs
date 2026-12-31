@@ -171,7 +171,7 @@ test('a colour theme applies at once and survives a reload', async t => {
   const palette = () => page.evaluate(() => document.documentElement.dataset.palette);
   const before = await highlight();
   assert.equal(await palette(), 'blue-violet');
-  await page.getByRole('button', { name: 'Colours' }).click();
+  await page.getByRole('button', { name: 'Theme and colours' }).click();
   const mint = page.getByRole('button', { name: 'Mint' });
   await mint.click();
   assert.equal(await palette(), 'mint');

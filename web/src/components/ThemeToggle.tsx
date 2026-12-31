@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useDismiss } from '../hooks/useDismiss';
+import { Icon } from './Icon';
 import { PaletteSwatches } from './PaletteSwatches';
 import './watch/watch.css';
 
@@ -13,7 +14,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, close, rootRef, buttonRef);
-  const iconSize = compact ? 'w-[21px] h-[21px]' : 'w-[18px] h-[18px]';
+  const iconSize = compact ? 'w-[21px] h-[21px]' : 'w-5 h-5';
 
   return (
     <div ref={rootRef} className="relative">
@@ -23,13 +24,13 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         className={compact ? 'watch-action' : 'inline-flex items-center justify-center h-10 w-10 rounded-lg transition-colors cursor-pointer hover:bg-zinc-200 dark:hover:bg-white/10'}
-        title="Colours"
-        aria-label="Colours"
+        title="Theme and colours"
+        aria-label="Theme and colours"
       >
-        {theme === 'dark' ? <Moon className={iconSize} /> : <Sun className={iconSize} />}
+        <Icon name="palette" className={iconSize} />
       </button>
       {open && (
-        <div className="watch-menu theme-menu" role="group" aria-label="Colours">
+        <div className="watch-menu theme-menu" role="group" aria-label="Theme and colours">
           <div className="theme-modes">
             {(['dark', 'light'] as const).map((mode) => (
               <button key={mode} type="button" aria-pressed={theme === mode} onClick={() => setTheme(mode)}>
