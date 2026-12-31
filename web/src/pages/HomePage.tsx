@@ -95,7 +95,12 @@ export function HomePage() {
     return raw === 'oldest' || raw === 'longest' ? raw : 'newest';
   });
   const [showFilters, setShowFilters] = useState(false);
-  const closeFilters = useCallback(() => setShowFilters(false), []);
+  /** The panel is at the top of the page, so opening it from further down scrolls up to it. */
+  const openFilters = useCallback(() => {
+    setShowFilters(true);
+    window.scrollTo({ top: 0 });
+  }, []);
+  const toggleFilters = () => (showFilters && window.scrollY < 200 ? setShowFilters(false) : openFilters());
   const [showSyntaxModal, setShowSyntaxModal] = useState(false);
   const [page, setPage] = useState(() => {
     const raw = Number.parseInt(searchParams.get('page') ?? '1', 10);
@@ -149,7 +154,7 @@ export function HomePage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showTvAppModal, navigate, location.search]);
 
-  // '/' opens the filter panel, which starts in the search field
+  // '/' opens the search panel, which starts in the search field
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -158,14 +163,14 @@ export function HomePage() {
           return;
         }
         e.preventDefault();
-        setShowFilters(true);
+        openFilters();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [openFilters]);
 
   const highlightTerms = useMemo(
     () => extractHighlightTerms(query, anyOfText),
@@ -562,7 +567,7 @@ export function HomePage() {
         tools={tools}
         onHome={resetFilters}
         showFilters={showFilters}
-        setShowFilters={setShowFilters}
+        toggleFilters={toggleFilters}
         activeFilterCount={activeFilterCount}
         mobileMenuRef={mobileMenuRef}
         showMobileMenu={showMobileMenu}
@@ -570,24 +575,23 @@ export function HomePage() {
         handleSync={handleSync}
         syncingTarget={syncingTarget}
         backfill={backfill}
-      >
+      />
+
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 pt-3 pb-8">
         {showFilters && (
           <FilterPanel
             filters={filters}
             searchInputRef={searchInputRef}
             resultText={resultText}
             active={activeFilterCount > 0}
-            stayOpen={showSyntaxModal}
-            onClose={closeFilters}
+            onClose={() => setShowFilters(false)}
             setShowSyntaxModal={setShowSyntaxModal}
           />
         )}
-      </LibraryHeader>
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 pt-3 pb-8">
-        {(activeFilterCount > 0 || syncToast) && (
+        {((activeFilterCount > 0 && !showFilters) || syncToast) && (
           <div className="mb-4 flex flex-wrap items-center gap-1.5 text-sm">
-            {activeFilterCount > 0 && <ActiveFilterPills filters={filters} />}
+            {activeFilterCount > 0 && !showFilters && <ActiveFilterPills filters={filters} />}
             {syncToast && <span className="px-2 text-emerald-700 dark:text-emerald-300 font-medium">{syncToast}</span>}
           </div>
         )}

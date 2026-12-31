@@ -1,6 +1,6 @@
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
+import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { Link } from 'react-router-dom';
-import { Menu, SlidersHorizontal } from 'lucide-react';
+import { Menu, Search } from 'lucide-react';
 import type { BackfillStatus, SyncTarget } from '../../api/client';
 import { AuthMenu } from '../AuthMenu';
 import { Brand } from '../Eye';
@@ -14,7 +14,7 @@ export function LibraryHeader({
   tools,
   onHome,
   showFilters,
-  setShowFilters,
+  toggleFilters,
   activeFilterCount,
   mobileMenuRef,
   showMobileMenu,
@@ -22,12 +22,11 @@ export function LibraryHeader({
   handleSync,
   syncingTarget,
   backfill,
-  children,
 }: {
   tools: LibraryTool[];
   onHome: () => void;
   showFilters: boolean;
-  setShowFilters: Dispatch<SetStateAction<boolean>>;
+  toggleFilters: () => void;
   activeFilterCount: number;
   mobileMenuRef: RefObject<HTMLDivElement | null>;
   showMobileMenu: boolean;
@@ -35,12 +34,10 @@ export function LibraryHeader({
   handleSync: (target?: SyncTarget) => Promise<void>;
   syncingTarget: string | null;
   backfill: BackfillStatus | null;
-  /** The filter panel. It hangs from the header while it is open. */
-  children: ReactNode;
 }) {
   return (
     <header className="sticky top-0 z-40">
-      <div className="relative max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-3">
+      <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-3">
         <Link to="/" onClick={onHome} className="shrink-0 rounded-lg">
           <Brand />
         </Link>
@@ -59,13 +56,13 @@ export function LibraryHeader({
           <button
             type="button"
             data-filter-toggle
-            onClick={() => setShowFilters((v) => !v)}
+            onClick={toggleFilters}
             aria-expanded={showFilters}
             title="Search and filter"
             className={`${buttonClass} ${showFilters ? 'bg-zinc-200 dark:bg-white/15' : ''}`}
           >
-            <SlidersHorizontal className="w-[18px] h-[18px]" />
-            <span className="max-sm:sr-only">Filter</span>
+            <Search className="w-[18px] h-[18px]" />
+            <span className="max-sm:sr-only">Search</span>
             {activeFilterCount > 0 && (
               <span className="min-w-5 px-1.5 rounded-full bg-go text-on-go text-xs font-bold leading-5 text-center">
                 {activeFilterCount}
@@ -105,7 +102,6 @@ export function LibraryHeader({
           <ThemeToggle />
           <AuthMenu onSync={handleSync} syncingTarget={syncingTarget} backfillRunning={Boolean(backfill?.running)} />
         </div>
-        {children}
       </div>
     </header>
   );

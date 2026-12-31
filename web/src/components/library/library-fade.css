@@ -1,11 +1,11 @@
-/* The colours behind the library, from blue to a deep purple. They stay put while the cards scroll. */
+/* The colours behind the library, from blue to a dark purple. They stay put while the cards scroll. */
 .library {
-  --fade: linear-gradient(172deg, #b9e2f9 0%, #c0d8fa 40%, #c6c9f8 72%, #c8b9f2 100%);
+  --fade: linear-gradient(172deg, #b9e2f9 0%, #c5d0fa 35%, #cdbff6 68%, #caa8ef 100%);
   --fade-top: #bfe1fa;
   isolation: isolate;
 }
 .dark .library {
-  --fade: linear-gradient(172deg, #103457 0%, #182f5c 38%, #1f2350 70%, #1c1238 100%);
+  --fade: linear-gradient(172deg, #103457 0%, #1f2c61 32%, #2f1d60 64%, #33104f 100%);
   --fade-top: #13325a;
   --color-zinc-400: #c4d9ee;
 }
