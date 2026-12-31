@@ -88,6 +88,9 @@ export interface UserPreferences {
   chapterBarPos?: 'video' | 'sidebar';
   chatSide?: 'left' | 'right';
   chatWidth?: number;
+  theme?: 'dark' | 'light';
+  palette?: string;
+  playerControls?: 'pill' | 'row';
 }
 
 export interface AuthUser {

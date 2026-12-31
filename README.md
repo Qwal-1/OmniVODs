@@ -56,7 +56,7 @@ The library combines OmniBased uploads, Kick recordings and current streams. Syn
 
 Library playback records a local checkpoint about once per second after the first three seconds. Guests use browser local storage. Signed-in viewers use a per-tab checkpoint and normally save to the server every 20 seconds when playback has moved at least three seconds. A newer checkpoint for the same account and unfinished VOD takes precedence on reload. While seek undo is available, normal saves pause. Custom URLs and clips do not save library progress.
 
-Signing in merges guest progress into the account. Chat and heatmap preferences sync across devices for signed-in viewers. Theater mode, the colour theme and the style of the player bar stay on the device. Emote selections clear on refresh.
+Signing in merges guest progress into the account. Chat and heatmap preferences, the colour theme and the style of the player bar sync across devices for signed-in viewers. Theater mode stays on the device. Emote selections clear on refresh.
 
 ## Android TV Companion App
 

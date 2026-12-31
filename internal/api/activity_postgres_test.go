@@ -219,6 +219,28 @@ func TestAccountHeatmapPreferencesPostgres(t *testing.T) {
 	}
 }
 
+func TestLookPreferencesKeepTheOthersPostgres(t *testing.T) {
+	store, conn := activityTestDB(t)
+	ctx := context.Background()
+	if _, err := conn.Exec(ctx, `INSERT INTO users(id,display_name,preferences) VALUES('look','look','{"maxLines":50}')`); err != nil {
+		t.Fatal(err)
+	}
+	s := Server{store: store, authMgr: auth.NewManager(store, config.Config{})}
+	for _, body := range []string{`{"theme":"light","palette":"mint"}`, `{"hideNsfw":true}`, `{"palette":"rose","theme":"none"}`} {
+		req := httptest.NewRequest("PUT", "/api/me/preferences", strings.NewReader(body))
+		w := httptest.NewRecorder()
+		s.handleUpdatePreferences(w, req.WithContext(auth.WithUser(ctx, &auth.User{ID: "look"})))
+		if w.Code != 200 {
+			t.Fatal(w.Body.String())
+		}
+	}
+	var ok bool
+	err := conn.QueryRow(ctx, `SELECT preferences='{"maxLines":50,"theme":"light","palette":"rose","hideNsfw":true}'::jsonb FROM users WHERE id='look'`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("invalid saved preferences", err)
+	}
+}
+
 func TestAdminRequestedActivity(t *testing.T) {
 	t.Setenv("CHAT_ACTIVITY_GENERATE", "requested")
 	t.Setenv("CHAT_ACTIVITY_DISPLAY", "admin")

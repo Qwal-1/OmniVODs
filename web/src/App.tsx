@@ -5,6 +5,7 @@ import { SearchingEye } from './components/Eye';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { TvModeProvider, useTvMode } from './context/TvModeContext';
+import { useAccountLook } from './hooks/useAccountLook';
 import { importChatOnlyPage, importWatchPage } from './lib/preload';
 import { HomePage } from './pages/HomePage';
 
@@ -20,6 +21,11 @@ const LiveDggPage = lazy(() =>
 const TvLoginApprovePage = lazy(() =>
   import('./pages/TvLoginApprovePage').then((m) => ({ default: m.TvLoginApprovePage }))
 );
+
+function AccountLook() {
+  useAccountLook();
+  return null;
+}
 
 function HomeRoute() {
   const { isTvMode } = useTvMode();
@@ -52,6 +58,7 @@ export function App() {
     <ThemeProvider>
       <AuthProvider>
         <TvModeProvider>
+          <AccountLook />
           <BrowserRouter>
             <PageErrorBoundary>
               <Suspense fallback={<RouteFallback />}>

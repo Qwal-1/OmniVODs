@@ -1,6 +1,6 @@
 /**
  * The colour themes. Their colours are in palettes.css. The page needs `bar` (the browser's own bar) before
- * that file has loaded, so index.html repeats it. `swatch` is the highlight on the surface it stands on.
+ * that file has loaded, so index.html repeats it. The server only saves the ids in `preferenceChoices` (router.go). `swatch` is the highlight on the surface it stands on.
  */
 export const PALETTES = [
   { id: 'blue-violet', name: 'Blue-violet', bar: { dark: '#103457', light: '#b9e2f9' }, swatch: { dark: ['#aebcff', '#273c6b'], light: ['#3f4fc0', '#cfd2fa'] } },

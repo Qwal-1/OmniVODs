@@ -13,7 +13,7 @@ export function useChatResize({
 }: {
   chatSide: 'left' | 'right';
   setChatWidth: (value: number | null) => void;
-  updatePreferences: (patch: Partial<UserPreferences>) => Promise<void>;
+  updatePreferences: (patch: Partial<UserPreferences>) => Promise<unknown>;
 }) {
   const [isResizingChat, setIsResizingChat] = useState(false);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);

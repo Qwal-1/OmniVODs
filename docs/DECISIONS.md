@@ -125,3 +125,10 @@ Decision: `html.tv-mode` in `web/src/tv.css` sets the colours of the dark Blue-v
 Why: The owner wants the same design on TV and found the controls sluggish and unintuitive (owner, 2026-12-31). Blur over video is slow in Android TV WebViews (`AGENTS.md`). Dots under links are too small to see from a couch, and a remote has no tooltip.
 Rejected: The colour themes on TV, because nobody asked for a picker there.
 Consequences: The TV colours repeat those of `palettes.css` and `theme.css`, so a change to the default theme needs both. The split cards load a second picture per VOD.
+
+## D-020: The look belongs to the account
+Date: 2026-12-31 | Status: Accepted
+Decision: Dark or light, the colour theme and the style of the player's controls are saved in this browser and, for signed-in users, in the account's preferences (`useAccountLook.ts`). The account wins when it arrives, except over a change made meanwhile or one an earlier visit could not save. An account without a choice gets the one of this browser if it differs from the default. The page still starts with the look of the browser, so nothing waits for the account.
+Why: The owner expected the look to follow the account (2026-12-31).
+Rejected: Keeping these values with the other guest settings, because `index.html` needs the theme before the app loads, and a look alone must not stop those settings from moving to a new account.
+Consequences: A new theme needs its id in `preferenceChoices` (`router.go`), which a Go test checks. Android TV neither reads nor writes these values.

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -351,6 +352,16 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// preferenceChoices lists the known values of preferences that are one of a few words. Others are ignored.
+// The palettes are those of web/src/lib/palettes.ts.
+var preferenceChoices = map[string][]string{
+	"chapterBarPos":  {"video", "sidebar"},
+	"chatSide":       {"left", "right"},
+	"theme":          {"dark", "light"},
+	"palette":        {"blue-violet", "black", "midnight", "sky", "peach", "lilac", "mint", "rose"},
+	"playerControls": {"pill", "row"},
+}
+
 func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request) {
 	user := auth.UserFromContext(r.Context())
 	if user == nil {
@@ -393,14 +404,9 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 			clean["maxLines"] = n
 		}
 	}
-	if v, ok := raw["chapterBarPos"]; ok {
-		if str, ok := v.(string); ok && (str == "video" || str == "sidebar") {
-			clean["chapterBarPos"] = str
-		}
-	}
-	if v, ok := raw["chatSide"]; ok {
-		if str, ok := v.(string); ok && (str == "left" || str == "right") {
-			clean["chatSide"] = str
+	for key, allowed := range preferenceChoices {
+		if str, ok := raw[key].(string); ok && slices.Contains(allowed, str) {
+			clean[key] = str
 		}
 	}
 	if v, ok := raw["chatWidth"]; ok {

@@ -32,7 +32,7 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** The viewer's choice of controls, kept in this browser. */
+/** The viewer's choice of controls, kept in this browser. useAccountLook also keeps it in the account. */
 export function usePlayerLayout() {
   return [useSyncExternalStore(subscribe, read), write] as const;
 }

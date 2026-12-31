@@ -7,6 +7,9 @@ import {
 } from '../lib/guestPreferences';
 import { localStore } from '../lib/localStore';
 
+/** Saved by useAccountLook, also for accounts that never got the settings of a guest. */
+const LOOK_KEYS = ['theme', 'palette', 'playerControls'];
+
 const FALLBACK_UI_DEFAULTS: UIDefaults = {
   chatDelaySec: 2,
   chatMaxLines: 180,
@@ -31,7 +34,8 @@ interface AuthContextValue {
   closeLoginModal: () => void;
   logout: () => Promise<void>;
   refreshAuth: () => Promise<void>;
-  updatePreferences: (patch: Partial<UserPreferences>) => Promise<void>;
+  /** Applies the change at once. Resolves to false when the account could not save it. */
+  updatePreferences: (patch: Partial<UserPreferences>) => Promise<boolean>;
   progressVersion: number;
 }
 
@@ -93,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (res.user) {
         nextUserId = res.user.id;
         const serverPrefs = res.user.preferences ?? {};
-        if (Object.keys(serverPrefs).length > 0) {
+        if (Object.keys(serverPrefs).some((key) => !LOOK_KEYS.includes(key))) {
           // Never overwrite guest localStorage with signed-in account preferences.
           setUser(res.user);
         } else {
@@ -107,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               clearGuestPreferences();
               setGuestPrefs({});
             }
-            setUser({ ...res.user, preferences: merged ?? localGuestPrefs });
+            setUser({ ...res.user, preferences: merged ?? { ...serverPrefs, ...localGuestPrefs } });
           } else {
             setUser(res.user);
           }
@@ -138,15 +142,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       guestEditSeqRef.current += 1;
       const next = writeGuestPreferences(patch);
       setGuestPrefs(next);
-      return;
+      return true;
     }
     setUser((prev) =>
       prev ? { ...prev, preferences: { ...(prev.preferences ?? {}), ...patch } } : prev
     );
     try {
-      await api.updatePreferences(patch);
+      return (await api.updatePreferences(patch)) !== null;
     } catch {
       // state is already updated optimistically
+      return false;
     }
   }, []);
 

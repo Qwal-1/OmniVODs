@@ -133,3 +133,8 @@ html:not(.tv-mode) .dark {
 .eye-pupil {
   transition: transform 120ms linear;
 }
+
+/* Set for a moment while the look saved in the account replaces the one of this browser. */
+html.look-arrives * {
+  transition: none !important;
+}

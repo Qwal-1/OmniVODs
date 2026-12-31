@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -563,6 +566,38 @@ func TestHeatmapPreferences(t *testing.T) {
 	server.handleUpdatePreferences(w, req.WithContext(auth.WithUser(req.Context(), &auth.User{ID: "one"})))
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"preferences":{"heatmapDotCount":15,"heatmapEmoteCount":0,"heatmapMarkers":true,"heatmapVisible":false}}` {
 		t.Fatal(w.Code, w.Body.String())
+	}
+}
+
+func TestLookPreferences(t *testing.T) {
+	store := newMemStore()
+	server := Server{store: store, authMgr: auth.NewManager(store, config.Config{})}
+	for body, want := range map[string]string{
+		`{"theme":"light","palette":"mint","playerControls":"row"}`: `{"preferences":{"palette":"mint","playerControls":"row","theme":"light"}}`,
+		`{"theme":"system","palette":"mint","playerControls":7}`:    `{"preferences":{"palette":"mint"}}`,
+		`{"palette":"no-such-theme"}`:                               `{"preferences":{"maxLines":50}}`,
+	} {
+		req := httptest.NewRequest("PUT", "/api/me/preferences", strings.NewReader(body))
+		w := httptest.NewRecorder()
+		user := &auth.User{ID: "one", Preferences: map[string]any{"maxLines": 50}}
+		server.handleUpdatePreferences(w, req.WithContext(auth.WithUser(req.Context(), user)))
+		if got := strings.TrimSpace(w.Body.String()); w.Code != 200 || got != want {
+			t.Errorf("%s: got %d %s, want %s", body, w.Code, got, want)
+		}
+	}
+}
+
+func TestPalettesMatchTheWebsite(t *testing.T) {
+	source, err := os.ReadFile("../../web/src/lib/palettes.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, match := range regexp.MustCompile(`\{ id: '([^']+)'`).FindAllStringSubmatch(string(source), -1) {
+		ids = append(ids, match[1])
+	}
+	if !slices.Equal(ids, preferenceChoices["palette"]) {
+		t.Fatalf("the website has %v, the server accepts %v", ids, preferenceChoices["palette"])
 	}
 }
 
