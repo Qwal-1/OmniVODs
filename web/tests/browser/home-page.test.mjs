@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openApp, vods } from './app-page.mjs';
+import { openApp, user, vods } from './app-page.mjs';
 
 const allTitles = vods.map(vod => vod.title);
 
@@ -80,30 +80,72 @@ test('each half of a split picture opens its own player and shows its own pictur
   await page.waitForURL('**/watch/kick/kick5');
 });
 
-test('the eye of a started VOD can clear its progress or mark it as watched', async t => {
+test('the eye of a started VOD marks it as watched, and a second click clears its progress', async t => {
   const { page } = await openApp(t, '/');
-  const title = page.getByRole('link', { name: 'Chess with viewers' }).last();
-  await title.waitFor();
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('omnivods:progress:v1') ?? '{}')['yt:video2']);
-  const start = async () => {
-    await page.evaluate(() => localStorage.setItem('omnivods:progress:v1',
-      JSON.stringify({ 'yt:video2': { watchedSec: 600, updatedAtMs: Date.now() } })));
-    await page.reload();
-    await page.getByRole('button', { name: 'Change watch progress' }).click();
-  };
+  const card = page.locator('.vod-card').filter({ has: page.getByRole('link', { name: 'Chess with viewers' }) });
+  await card.waitFor();
+  await page.evaluate(() => localStorage.setItem('omnivods:progress:v1',
+    JSON.stringify({ 'yt:video2': { watchedSec: 600, updatedAtMs: Date.now() } })));
+  await page.reload();
 
-  await start();
-  await page.getByRole('menuitem', { name: 'Clear progress' }).click();
-  await page.getByRole('button', { name: 'Change watch progress' }).waitFor({ state: 'detached' });
-  assert.equal(await saved(), undefined);
-
-  await start();
-  await page.keyboard.press('Escape');
-  await page.getByRole('menu').waitFor({ state: 'detached' });
-  await page.getByRole('button', { name: 'Change watch progress' }).click();
-  await page.getByRole('menuitem', { name: 'Mark as watched' }).click();
-  await page.getByRole('button', { name: 'Watched, mark as not watched' }).waitFor();
+  await card.getByTitle('In progress. Click to mark as watched').click();
+  const watched = card.getByTitle('Watched. Click to mark as unwatched (clears progress)');
+  await watched.waitFor();
+  assert.equal(await page.getByRole('menu').count(), 0);
   assert.equal((await saved()).completed, true);
+
+  await watched.click();
+  await card.getByTitle('Not watched yet. Click to mark as watched').waitFor();
+  assert.equal(await saved(), undefined);
+});
+
+test('a second click on the eye is saved after the first one', async t => {
+  const { page } = await openApp(t, '/', { account: user });
+  const log = [];
+  await page.route('**/api/vods/*/progress', async route => {
+    const { completed } = route.request().postDataJSON();
+    log.push(`start ${completed}`);
+    if (completed) await new Promise(resolve => setTimeout(resolve, 300));
+    log.push(`end ${completed}`);
+    await route.fulfill({ json: {} });
+  });
+  const eye = page.locator('.vod-card').filter({ has: page.getByRole('link', { name: 'Chess with viewers' }) })
+    .getByRole('button', { name: /^Mark as (un)?watched/ });
+  const saved = page.waitForResponse(response => response.request().postDataJSON()?.completed === false);
+  await eye.dblclick();
+  await saved;
+  assert.deepEqual(log, ['start true', 'end true', 'start false', 'end false']);
+});
+
+test('the watched eye closes and opens in steps, and not at all with reduced motion', async t => {
+  const { page } = await openApp(t, '/');
+  const eye = page.locator('.vod-card').filter({ has: page.getByRole('link', { name: 'Chess with viewers' }) })
+    .getByRole('button', { name: /^Mark as (un)?watched/ });
+  await eye.waitFor();
+  const picture = () => eye.locator('svg').evaluate(svg => svg.innerHTML.replace(/eye-[\w-]*?r[\w-]*/g, ''));
+  // Clicks the eye and returns how many different pictures it moved through before it came to rest.
+  const click = () => eye.evaluate(async button => {
+    const seen = new Set();
+    button.click();
+    for (const start = performance.now(); performance.now() - start < 700;) {
+      await new Promise(requestAnimationFrame);
+      const moving = button.querySelector('svg[data-blinking]');
+      if (moving) seen.add(moving.querySelector('path').getAttribute('d'));
+    }
+    return button.querySelector('svg[data-blinking]') ? -1 : seen.size;
+  });
+
+  const open = await picture();
+  assert.ok(await click() > 3);
+  const shut = await picture();
+  assert.notEqual(shut, open);
+  assert.ok(await click() > 3);
+  assert.equal(await picture(), open);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await click(), 0);
+  assert.equal(await picture(), shut);
 });
 
 test('an example from the cheat sheet becomes the search', async t => {

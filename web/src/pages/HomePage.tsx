@@ -199,6 +199,8 @@ export function HomePage() {
     setPage(1);
   };
 
+  // Two quick clicks reach the server in the order they were made.
+  const watchedSaveRef = useRef<Promise<unknown>>(Promise.resolve());
   const handleToggleWatched = (vod: VODListItem) => {
     const nextWatched = !isVodWatched(vod);
     setItems((prev) =>
@@ -214,21 +216,9 @@ export function HomePage() {
     );
     if (user) {
       clearCheckpoint(user.id, vod.id);
-      void api.setVODCompleted(vod.id, nextWatched);
+      watchedSaveRef.current = watchedSaveRef.current.then(() => api.setVODCompleted(vod.id, nextWatched));
     } else {
       localStore.setCompleted(vod.id, nextWatched);
-    }
-  };
-
-  const handleClearProgress = (vod: VODListItem) => {
-    setItems((prev) =>
-      prev.map((it) => (it.id === vod.id ? { ...it, completed: false, watchedSec: 0 } : it))
-    );
-    if (user) {
-      clearCheckpoint(user.id, vod.id);
-      void api.clearVODProgress(vod.id);
-    } else {
-      localStore.clearVodProgress(vod.id);
     }
   };
 
@@ -644,7 +634,6 @@ export function HomePage() {
                 user={user}
                 highlightTerms={highlightTerms}
                 setPreviewVod={setPreviewVod}
-                handleClearProgress={handleClearProgress}
                 handleToggleWatched={handleToggleWatched}
               />
             ))}

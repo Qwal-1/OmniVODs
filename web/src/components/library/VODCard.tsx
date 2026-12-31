@@ -15,7 +15,6 @@ export function VODCard({
   user,
   highlightTerms,
   setPreviewVod,
-  handleClearProgress,
   handleToggleWatched,
 }: {
   vod: VODListItem;
@@ -23,7 +22,6 @@ export function VODCard({
   user: AuthUser | null;
   highlightTerms: string[];
   setPreviewVod: (value: VODListItem) => void;
-  handleClearProgress: (vod: VODListItem) => void;
   handleToggleWatched: (vod: VODListItem) => void;
 }) {
   const watched = isVodWatched(vod);
@@ -34,9 +32,7 @@ export function VODCard({
       </div>
 
       <div className="pt-3 flex-1 flex items-start gap-2.5">
-        {!vod.isLive && (
-          <WatchedEye vod={vod} onToggleWatched={handleToggleWatched} onClearProgress={handleClearProgress} />
-        )}
+        {!vod.isLive && <WatchedEye vod={vod} onToggleWatched={handleToggleWatched} />}
         <div className="flex-1 min-w-0">
           <Link
             to={buildVodPath(vod)}
