@@ -5,6 +5,7 @@ import type { VODListItem } from '../../api/client';
 import { buildVodPath } from '../../lib/customVodUrl';
 import { formatHMS } from '../../lib/format';
 import { progressPercent, runtimeSec } from '../../lib/libraryProgress';
+import { LiveBadge } from '../LiveBadge';
 import { PlatformLogo } from './PlatformLogo';
 import { SplitThumbnail } from './SplitThumbnail';
 
@@ -76,15 +77,7 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
           className="absolute top-2 left-2 z-30"
         />
 
-        {vod.isLive && (
-          <span className="pointer-events-none absolute bottom-2 right-2 z-20 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white ">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
-            </span>
-            LIVE
-          </span>
-        )}
+        {vod.isLive && <LiveBadge className="pointer-events-none absolute bottom-2 right-2 z-20" />}
         {progressBar}
       </div>
     );
@@ -121,15 +114,7 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
       }}
     >
       {/* Live badge in the bottom left, so it never overlaps the Kick logo */}
-      {vod.isLive && (
-        <span className="pointer-events-none absolute bottom-2 left-2 z-30 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white ">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
-          </span>
-          LIVE
-        </span>
-      )}
+      {vod.isLive && <LiveBadge className="pointer-events-none absolute bottom-2 left-2 z-30" />}
 
       {progressBar}
     </SplitThumbnail>

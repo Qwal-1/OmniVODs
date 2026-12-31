@@ -42,6 +42,7 @@ html {
 }
 
 html:not(.tv-mode) {
+  --live-dot: #a81e2b;
   --on-highlight-light: #fff;
   --menu-ink: #0b2743;
   --backdrop: rgb(28 18 56 / 0.45);
@@ -93,6 +94,7 @@ html:not(.dark):not(.tv-mode) {
 }
 
 html.dark:not(.tv-mode) {
+  --live-dot: #ff9aa0;
   --menu-ink: #f7fbff;
   --backdrop: rgb(10 6 24 / 0.7);
   /* Behind chat, behind the chapter rows, and what their tags are mixed with. */

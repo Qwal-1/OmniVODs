@@ -29,15 +29,6 @@
 .watch-action:is(:hover, [aria-expanded='true']) {
   background: color-mix(in srgb, var(--menu-accent) 22%, transparent);
 }
-.watch-live {
-  flex: none;
-  padding: 1px 9px;
-  border-radius: 11px;
-  background: #d92424;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-}
 .watch-menu {
   position: absolute;
   z-index: 50;

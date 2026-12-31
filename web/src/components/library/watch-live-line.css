@@ -1,0 +1,26 @@
+.watch-live-line {
+  margin-top: 9px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.watch-live-line a {
+  position: relative;
+  display: inline-block;
+}
+.watch-live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--live-dot);
+  vertical-align: 1px;
+}
+/* Room for a finger, without changing the look of the line. */
+@media (pointer: coarse) {
+  .watch-live-line a::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+}

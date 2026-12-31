@@ -5,6 +5,7 @@ import { AuthMenu } from '../AuthMenu';
 import { KickMark, YouTubeMark } from '../BrandLogos';
 import { Brand } from '../Eye';
 import { Icon } from '../Icon';
+import { LiveBadge } from '../LiveBadge';
 import { ThemeToggle } from '../ThemeToggle';
 import { WatchMenu } from './WatchMenu';
 import './watch.css';
@@ -27,7 +28,7 @@ export function WatchTopBar({
         <Link to="/" className="flex shrink-0" title="Back to OmniVODs library">
           <Brand compact />
         </Link>
-        {vod.isLive && <span className="watch-live">LIVE</span>}
+        {vod.isLive && <LiveBadge />}
         <h1 className="text-lg max-sm:text-base font-bold truncate">{vod.title}</h1>
         {vod.date && <span className="text-base opacity-75 shrink-0 hidden md:inline">{formatDay(vod.date)}</span>}
       </div>

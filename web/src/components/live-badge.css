@@ -1,0 +1,34 @@
+.live-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #c5303c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+.live-badge::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live-badge::before {
+    animation: live-pulse 1.6s ease-out infinite;
+  }
+}
+@keyframes live-pulse {
+  from {
+    box-shadow: 0 0 0 0 rgb(255 255 255 / 0.7);
+  }
+  75%,
+  to {
+    box-shadow: 0 0 0 5px rgb(255 255 255 / 0);
+  }
+}

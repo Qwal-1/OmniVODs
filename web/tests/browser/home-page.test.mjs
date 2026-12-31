@@ -209,3 +209,22 @@ test('the header fits on a phone while a search is active', async t => {
   const box = await page.getByRole('button', { name: 'Sign in' }).boundingBox({ timeout: 5000 });
   assert.ok(box.x + box.width <= 360, `the button ends at ${box.x + box.width}`);
 });
+
+test('a live card says in one line where to watch the stream', async t => {
+  const live = { ...vods[4], isLive: true };
+  const { page } = await openApp(t, '/', { listed: [
+    live,
+    { ...live, id: 'kick:only', source: 'kick', externalId: 'only', title: 'Kick only', linkedKick: undefined },
+    vods[1],
+  ] });
+  const lines = page.locator('.watch-live-line');
+  await lines.first().waitFor();
+  assert.deepEqual(await lines.allInnerTexts(), ['Live on destiny.gg, YouTube and Kick', 'Live on destiny.gg and Kick']);
+  const links = line => line.getByRole('link').evaluateAll(all => all.map(a => [a.getAttribute('aria-label'), a.href, a.target]));
+  const dgg = ['Watch live on destiny.gg (opens in a new tab)', 'https://www.destiny.gg/bigscreen', '_blank'];
+  const kick = ['Watch live on Kick (opens in a new tab)', 'https://kick.com/destiny', '_blank'];
+  assert.deepEqual(await links(lines.nth(0)), [dgg, ['Watch live on YouTube (opens in a new tab)', 'https://youtu.be/video5', '_blank'], kick]);
+  assert.deepEqual(await links(lines.nth(1)), [dgg, kick]);
+  assert.equal(await page.getByText('LIVE', { exact: true }).count(), 2);
+  assert.equal(await page.getByText('Watch live:').count(), 0);
+});

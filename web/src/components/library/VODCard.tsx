@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { BarChart3, Clock, ExternalLink } from 'lucide-react';
+import { BarChart3, Clock } from 'lucide-react';
 import type { AuthUser, VODListItem } from '../../api/client';
 import { buildVodPath } from '../../lib/customVodUrl';
 import { formatDay, formatDuration, formatHMS, subjectColor } from '../../lib/format';
@@ -8,6 +8,7 @@ import { getVodIncompleteLwod } from './chapterPreview';
 import { HighlightText } from './HighlightText';
 import { VODCardThumbnail } from './VODCardThumbnail';
 import { WatchedEye } from './WatchedEye';
+import { WatchLiveLine } from './WatchLiveLine';
 
 export function VODCard({
   vod,
@@ -78,40 +79,7 @@ export function VODCard({
             )}
           </div>
 
-          {vod.isLive && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
-              <span className="text-red-600 dark:text-red-400 font-semibold mr-0.5">Watch live:</span>
-              <a
-                href="https://www.destiny.gg/bigscreen"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-go/15 hover:bg-go/25 text-go font-medium transition-colors"
-              >
-                destiny.gg
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-              {vod.source === 'youtube' && (
-                <a
-                  href={`https://youtu.be/${encodeURIComponent(vod.externalId)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-700 dark:text-red-300 font-medium transition-colors"
-                >
-                  YouTube
-                  <ExternalLink className="w-2.5 h-2.5" />
-                </a>
-              )}
-              <a
-                href={`https://kick.com/${encodeURIComponent(vod.linkedKick?.slug || 'destiny')}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#53FC18]/15 hover:bg-[#53FC18]/25 text-emerald-700 dark:text-[#53FC18] font-medium transition-colors"
-              >
-                Kick
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            </div>
-          )}
+          {vod.isLive && <WatchLiveLine vod={vod} />}
 
           {vod.matchedChapters && vod.matchedChapters.length > 0 && (
             <div className="mt-2 -mx-1.5 space-y-0.5">
