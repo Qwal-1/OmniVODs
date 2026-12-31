@@ -108,7 +108,7 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
           )}
         </div>
 
-        {vod.isLive ? (
+        {vod.isLive && (
           <span className="pointer-events-none absolute bottom-2 right-2 z-20 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white ">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
@@ -116,12 +116,6 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
             </span>
             LIVE
           </span>
-        ) : (
-          vod.durationSec > 0 && (
-            <span className="pointer-events-none absolute bottom-2 right-2 z-20 px-1.5 py-0.5 rounded bg-black/70 text-[13px] tabular-nums text-white">
-              {formatHMS(vod.durationSec)}
-            </span>
-          )
         )}
         {progressBar}
       </div>
@@ -272,8 +266,8 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
         <line x1="100" y1="0" x2="0" y2="100" className="stroke-zinc-50 dark:stroke-page" strokeWidth="1.8" />
       </svg>
 
-      {/* Live badge or duration badge in bottom-left when split so it never overlaps Kick badge */}
-      {vod.isLive ? (
+      {/* Live badge in the bottom left, so it never overlaps the Kick label */}
+      {vod.isLive && (
         <span className="pointer-events-none absolute bottom-2 left-2 z-30 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-600 text-[11px] font-bold tracking-wide text-white ">
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
@@ -281,12 +275,6 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
           </span>
           LIVE
         </span>
-      ) : (
-        vod.durationSec > 0 && (
-          <span className="pointer-events-none absolute bottom-2 left-2 z-30 px-1.5 py-0.5 rounded bg-black/70 text-[13px] tabular-nums text-white">
-            {formatHMS(vod.durationSec)}
-          </span>
-        )
       )}
 
       {progressBar}

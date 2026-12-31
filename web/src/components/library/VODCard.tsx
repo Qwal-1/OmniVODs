@@ -3,7 +3,7 @@ import { BarChart3, Clock, ExternalLink, RotateCcw } from 'lucide-react';
 import type { AuthUser, VODListItem } from '../../api/client';
 import { buildVodPath } from '../../lib/customVodUrl';
 import { formatDay, formatDuration, formatHMS, subjectColor } from '../../lib/format';
-import { isVodWatched, runtimeSec } from '../../lib/libraryProgress';
+import { isVodWatched } from '../../lib/libraryProgress';
 import { Eye } from '../Eye';
 import { getVodIncompleteLwod } from './chapterPreview';
 import { HighlightText } from './HighlightText';
@@ -28,7 +28,6 @@ export function VODCard({
 }) {
   const watched = isVodWatched(vod);
   const inProgress = !watched && vod.watchedSec > 0;
-  const leftSec = inProgress && !vod.isLive ? runtimeSec(vod) - vod.watchedSec : 0;
   return (
     <div className="group flex flex-col">
       <VODCardThumbnail vod={vod} index={idx} watched={watched} />
@@ -89,8 +88,8 @@ export function VODCard({
                 </button>
               );
             })()}
+            {!vod.isLive && vod.durationSec > 0 && <span>{formatDuration(vod.durationSec)}</span>}
             {watched && <span>Watched</span>}
-            {leftSec > 0 && <span>{formatDuration(leftSec)} left</span>}
             <div className="ml-auto flex items-center gap-1.5">
               {user?.isAdmin && vod.viewCount !== undefined && (
                 <span className="inline-flex items-center gap-1 font-mono text-zinc-500 dark:text-zinc-400 mr-0.5" title="All-time VOD views (admin only)">
