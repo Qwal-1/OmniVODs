@@ -94,7 +94,7 @@ export function SearchSyntaxModal({ onClose, onUseExample }: SearchSyntaxModalPr
 
         <div className="p-5 overflow-y-auto space-y-3 text-xs">
           <p className="text-zinc-600 dark:text-zinc-400">
-            Combine operators right in the search bar, or use the <strong className="text-zinc-900 dark:text-zinc-200">Filters</strong> button for date ranges and chapter categories. Click any example below to try it.
+            Type these in the search field, alone or together. Click an example to try it.
           </p>
 
           <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800 overflow-hidden">

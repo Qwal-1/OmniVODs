@@ -3,7 +3,7 @@ import type { SearchScopeOption } from '../../lib/librarySearch';
 
 export const CATEGORY_CHIPS: { key: string; label: string }[] = [
   { key: 'debate', label: 'Debate' },
-  { key: 'talking', label: 'Talking / Convo' },
+  { key: 'talking', label: 'Talking' },
   { key: 'research', label: 'Research' },
   { key: 'watching', label: 'Watching' },
   { key: 'gaming', label: 'Gaming' },
@@ -14,17 +14,15 @@ export const CATEGORY_CHIPS: { key: string; label: string }[] = [
   { key: 'reading', label: 'Reading' },
 ];
 
-export const YEAR_PRESETS: { label: string; from: string; to: string }[] = [
-  { label: '2026', from: '2026-01-01', to: '2026-12-31' },
-  { label: '2025', from: '2025-01-01', to: '2025-12-31' },
-  { label: '2024', from: '2024-01-01', to: '2024-12-31' },
-  { label: '2023', from: '2023-01-01', to: '2023-12-31' },
-  { label: '2020–2022', from: '2020-01-01', to: '2022-12-31' },
-];
+export const WATCH_LABELS = { unwatched: 'Not watched', in_progress: 'Started', watched: 'Watched' } as const;
+export const SCOPE_LABELS = { all: 'Everything', title: 'Titles', chapters: 'Chapters' } as const;
+export const SORT_LABELS = { newest: 'Newest', oldest: 'Oldest', longest: 'Longest' } as const;
 
-export type SortOption = 'newest' | 'oldest' | 'longest';
+export type SortOption = keyof typeof SORT_LABELS;
 
 export interface LibraryFilters {
+  query: string;
+  setQuery: (value: string) => void;
   anyOfText: string;
   setAnyOfText: (value: string) => void;
   excludeText: string;

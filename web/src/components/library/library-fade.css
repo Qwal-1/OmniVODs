@@ -1,4 +1,14 @@
-/* The soft colours behind the library. The layer stays put while the cards scroll over it. */
+/* The colours behind the library, from blue to a deep purple. They stay put while the cards scroll. */
+.library {
+  --fade: linear-gradient(172deg, #b9e2f9 0%, #c0d8fa 40%, #c6c9f8 72%, #c8b9f2 100%);
+  --fade-top: #bfe1fa;
+  isolation: isolate;
+}
+.dark .library {
+  --fade: linear-gradient(172deg, #103457 0%, #182f5c 38%, #1f2350 70%, #1c1238 100%);
+  --fade-top: #13325a;
+  --color-zinc-400: #c4d9ee;
+}
 .library-fade {
   position: fixed;
   inset: 0 0 auto;
@@ -7,20 +17,8 @@
   pointer-events: none;
   background: var(--fade);
 }
-html.tv-mode .library-fade,
-html.tv-mode .fade-picker {
-  display: none;
-}
-
-html:not(.tv-mode) .library[data-fade] {
-  isolation: isolate;
-}
-html:not(.tv-mode) .library[data-fade] > header {
-  background: none;
-  backdrop-filter: none;
-}
 /* The header repeats the top of the same colours, so it has no edge, and the cards fade out under it. */
-html:not(.tv-mode) .library[data-fade] > header::before {
+.library > header::before {
   content: '';
   position: absolute;
   inset: 0 0 -14px;
@@ -31,67 +29,6 @@ html:not(.tv-mode) .library[data-fade] > header::before {
   background-repeat: no-repeat;
   mask-image: linear-gradient(#000 calc(100% - 14px), transparent);
 }
-html:not(.tv-mode) .library[data-fade] .split-seam {
+.library .split-seam {
   background: var(--fade-top);
-}
-html.dark:not(.tv-mode) .library[data-fade] {
-  --color-zinc-400: #c4d9ee;
-}
-html.dark:not(.tv-mode) .library[data-fade] > header input {
-  background: #ffffff1f;
-}
-
-.library[data-fade='soft-dusk'] {
-  --fade-top: #bfe1fa;
-  --fade: linear-gradient(172deg, #b9e2f9 0%, #c4dcfa 40%, #d3d5f9 72%, #e6d5f3 100%);
-}
-.dark .library[data-fade='soft-dusk'] {
-  --fade-top: #15365b;
-  --fade: linear-gradient(172deg, #103457 0%, #1f3a67 40%, #363f76 72%, #4c4470 100%);
-}
-.library[data-fade='lilac-dusk'] {
-  --fade-top: #d0d3fb;
-  --fade:
-    radial-gradient(95% 70% at 50% 0%, #d8cdfd, transparent),
-    radial-gradient(110% 50% at 60% 100%, #f3d3e8, transparent), #bfe0f9;
-}
-.dark .library[data-fade='lilac-dusk'] {
-  --fade-top: #3a3d78;
-  --fade:
-    radial-gradient(95% 70% at 50% 0%, #4b4790, transparent),
-    radial-gradient(110% 50% at 60% 100%, #5f4570, transparent), #12365b;
-}
-.library[data-fade='lilac-candy'] {
-  --fade-top: #d6cffb;
-  --fade:
-    radial-gradient(75% 75% at 15% 0%, #d6cafe, transparent),
-    radial-gradient(50% 60% at 100% 0%, #fbd0e6, transparent), #bde1f9;
-}
-.dark .library[data-fade='lilac-candy'] {
-  --fade-top: #423f80;
-  --fade:
-    radial-gradient(75% 75% at 15% 0%, #4f4896, transparent),
-    radial-gradient(50% 60% at 100% 0%, #6d4672, transparent), #113559;
-}
-.library[data-fade='soft-candy'] {
-  --fade-top: #d0d6fa;
-  --fade:
-    radial-gradient(60% 70% at 100% 0%, #f6d5ea, transparent),
-    radial-gradient(60% 75% at 0% 8%, #d4ccfb, transparent),
-    radial-gradient(70% 60% at 80% 100%, #f6dfe0, transparent), #bde1f8;
-}
-.dark .library[data-fade='soft-candy'] {
-  --fade-top: #2f3b6b;
-  --fade:
-    radial-gradient(60% 70% at 100% 0%, #5f4469, transparent),
-    radial-gradient(60% 75% at 0% 8%, #443f82, transparent),
-    radial-gradient(70% 60% at 80% 100%, #54425f, transparent), #14385d;
-}
-.library[data-fade='lilac'] {
-  --fade-top: #d6cffb;
-  --fade: radial-gradient(90% 75% at 50% 0%, #ddccff, transparent), #b9e2f9;
-}
-.dark .library[data-fade='lilac'] {
-  --fade-top: #423f80;
-  --fade: radial-gradient(90% 75% at 50% 0%, #594b9c, transparent), #103457;
 }

@@ -1,54 +1,71 @@
-import type { ReactNode } from 'react';
-import { Bug, MessageSquare, Play, Tv } from 'lucide-react';
+import { Bug, MessageSquare, Play, Tv, type LucideIcon } from 'lucide-react';
 
-const toolClass =
-  'inline-flex items-center gap-2 h-10 px-2.5 rounded-lg whitespace-nowrap cursor-pointer transition-colors text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800';
+export interface LibraryTool {
+  label: string;
+  title?: string;
+  Icon: LucideIcon;
+  onClick?: () => void;
+  href?: string;
+}
 
-/** The row under the header. Narrow screens get the same links from the header's menu. */
-export function LibraryTools({
-  setShowCustomModal,
-  setShowChatOnlyModal,
-  openTvAppModal,
+export function libraryTools({
+  openCustomVod,
+  openChatOnly,
+  openTvApp,
   issuesUrl,
-  children,
 }: {
-  setShowCustomModal: (value: boolean) => void;
-  setShowChatOnlyModal: (value: boolean) => void;
-  openTvAppModal: () => void;
+  openCustomVod: () => void;
+  openChatOnly: () => void;
+  openTvApp: () => void;
   issuesUrl: string;
-  children: ReactNode;
+}): LibraryTool[] {
+  return [
+    { label: 'Custom VOD', Icon: Play, onClick: openCustomVod },
+    {
+      label: 'Chat only',
+      title: 'Replay DGG chat logs from a specific date and time',
+      Icon: MessageSquare,
+      onClick: openChatOnly,
+    },
+    { label: 'Android TV', title: 'Install OmniVODs on Android TV / Shield / Fire TV', Icon: Tv, onClick: openTvApp },
+    { label: 'Report a bug', title: 'Report a bug or send feedback', Icon: Bug, href: issuesUrl },
+  ];
+}
+
+/** One tool as a button or link. `role` is set inside a menu, and `onUse` closes that menu. */
+export function LibraryToolItem({
+  tool: { label, title, Icon, onClick, href },
+  className,
+  role,
+  onUse,
+}: {
+  tool: LibraryTool;
+  className: string;
+  role?: 'menuitem';
+  onUse?: () => void;
 }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-4 text-sm">
-      <div className="hidden min-[920px]:flex items-center gap-1 -ml-2.5">
-        <button type="button" onClick={() => setShowCustomModal(true)} className={toolClass}>
-          <Play className="w-4 h-4" />
-          Custom VOD
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowChatOnlyModal(true)}
-          className={toolClass}
-          title="Replay DGG chat logs from a specific date and time"
-        >
-          <MessageSquare className="w-4 h-4" />
-          Chat only
-        </button>
-        <button
-          type="button"
-          onClick={openTvAppModal}
-          className={toolClass}
-          title="Install OmniVODs on Android TV / Shield / Fire TV"
-        >
-          <Tv className="w-4 h-4" />
-          Android TV
-        </button>
-        <a href={issuesUrl} target="_blank" rel="noreferrer" className={toolClass} title="Report a bug or send feedback">
-          <Bug className="w-4 h-4" />
-          Report a bug
-        </a>
-      </div>
-      {children}
-    </div>
+  const content = (
+    <>
+      <Icon className="w-4 h-4 shrink-0" />
+      {label}
+    </>
+  );
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer" title={title} role={role} onClick={onUse} className={className}>
+      {content}
+    </a>
+  ) : (
+    <button
+      type="button"
+      title={title}
+      role={role}
+      onClick={() => {
+        onUse?.();
+        onClick?.();
+      }}
+      className={className}
+    >
+      {content}
+    </button>
   );
 }

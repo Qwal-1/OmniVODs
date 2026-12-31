@@ -50,7 +50,7 @@ test('arrow keys move the focus on TV and Enter opens the focused VOD', async t 
 test('/live redirects to the library outside TV mode', async t => {
   const { page } = await openApp(t, '/live');
   await page.waitForURL(url => url.pathname === '/');
-  await page.getByPlaceholder(/^Search VOD titles/).waitFor();
+  await page.getByTitle('Search and filter').waitFor();
 });
 
 test('the left menu keeps its place when an app update appears', async t => {

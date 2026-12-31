@@ -24,6 +24,7 @@ test('the library loads and links each VOD to its watch page', async t => {
 test('a search sends the typed words and shows the results', async t => {
   const { page, listRequests } = await openApp(t, '/');
   await waitForTitles(page, allTitles);
+  await page.keyboard.press('/');
   await page.getByPlaceholder(/^Search VOD titles/).fill('chess');
   await waitForTitles(page, ['Chess with viewers', 'Late night chess']);
   assert.equal(listRequests.at(-1).q, 'chess');
@@ -37,16 +38,26 @@ test('a search sends the typed words and shows the results', async t => {
 test('a filter can be applied and cleared', async t => {
   const { page, listRequests } = await openApp(t, '/');
   await waitForTitles(page, allTitles);
-  await page.getByTitle('Toggle advanced filters').click();
-  await page.getByLabel('With chapters').check();
+  await page.getByTitle('Search and filter').click();
+  const mustHave = page.getByRole('group', { name: 'Must have' });
+  const chapters = mustHave.getByRole('button', { name: 'Chapters' });
+  await chapters.click();
   await waitForTitles(page, ['Budget debate night']);
   assert.equal(listRequests.at(-1).chapters, '1');
   await page.waitForURL(url => url.searchParams.get('chapters') === '1');
 
   await page.getByRole('button', { name: 'Reset filters' }).click();
   await waitForTitles(page, allTitles);
-  assert.equal(await page.getByLabel('With chapters').isChecked(), false);
+  assert.equal(await chapters.getAttribute('aria-pressed'), 'false');
   await page.waitForURL(url => !url.searchParams.has('chapters'));
+
+  // A closed panel still shows what is filtered, and lets you remove it.
+  await chapters.click();
+  await waitForTitles(page, ['Budget debate night']);
+  await page.keyboard.press('Escape');
+  await mustHave.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'With chapters' }).click();
+  await waitForTitles(page, allTitles);
 });
 
 test('each half of a split picture opens its own player and shows its own picture', async t => {

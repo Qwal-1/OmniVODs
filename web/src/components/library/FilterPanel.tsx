@@ -1,287 +1,235 @@
-import { HelpCircle } from 'lucide-react';
-import { CATEGORY_CHIPS, YEAR_PRESETS, type LibraryFilters, type SortOption } from './libraryFilters';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { HelpCircle, Search, X } from 'lucide-react';
+import { Eye } from '../Eye';
+import { CATEGORY_CHIPS, SCOPE_LABELS, SORT_LABELS, WATCH_LABELS, type LibraryFilters } from './libraryFilters';
 
+const fieldClass =
+  'w-full h-11 rounded-xl bg-zinc-100 dark:bg-field px-3.5 text-[15px] placeholder:text-zinc-500 dark:placeholder:text-zinc-400 focus:outline-2 focus:outline-go';
+const EYES = { unwatched: 'open', in_progress: 'half', watched: 'shut' } as const;
+
+function Choice({ on, onClick, className = 'h-9 px-3.5 rounded-full', children }: {
+  on: boolean;
+  onClick: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`${className} cursor-pointer transition-colors ${
+        on ? 'bg-go text-on-go font-semibold' : 'bg-zinc-100 hover:bg-zinc-200 dark:bg-white/10 dark:hover:bg-white/20'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label}>
+      <div className="mb-2 text-zinc-500 dark:text-zinc-400">{label}</div>
+      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+/** Search and every filter in one place. The list behind it updates while you choose. */
 export function FilterPanel({
-  filters,
-  activeFilterCount,
+  filters: f,
+  searchInputRef,
+  resultText,
+  active,
+  stayOpen,
+  onClose,
   setShowSyntaxModal,
 }: {
   filters: LibraryFilters;
-  activeFilterCount: number;
+  searchInputRef: RefObject<HTMLInputElement | null>;
+  resultText: string;
+  active: boolean;
+  /** True while a dialog lies over the panel, so that using it doesn't close the panel. */
+  stayOpen: boolean;
+  onClose: () => void;
   setShowSyntaxModal: (value: boolean) => void;
 }) {
-  const {
-    anyOfText,
-    setAnyOfText,
-    excludeText,
-    setExcludeText,
-    searchScope,
-    setSearchScope,
-    dateFrom,
-    setDateFrom,
-    dateTo,
-    setDateTo,
-    categories,
-    hasChaptersOnly,
-    setHasChaptersOnly,
-    hasChatOnly,
-    setHasChatOnly,
-    watchStatus,
-    setWatchStatus,
-    sortBy,
-    setSortBy,
-    toggleCategory,
-    resetFilters,
-    setPage,
-  } = filters;
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // On a touch screen this would open the keyboard over the filters.
+    if (window.matchMedia('(hover: hover)').matches) searchInputRef.current?.focus();
+  }, [searchInputRef]);
+
+  useEffect(() => {
+    if (stayOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element;
+      if (!panelRef.current?.contains(target) && !target.closest('[data-filter-toggle]')) onClose();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      onClose();
+      document.querySelector<HTMLElement>('[data-filter-toggle]')?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [stayOpen, onClose]);
+
+  /** Every change goes back to the first page. */
+  const change = (apply: () => void) => {
+    apply();
+    f.setPage(1);
+  };
 
   return (
-    <div className="mb-4 rounded-xl bg-white dark:bg-raised border border-zinc-200 dark:border-zinc-800/90 p-4 space-y-3 text-xs shadow-sm dark:shadow-none">
-      {/* Text Match Inputs (Any / Exclude / Search In) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <div className="space-y-1">
-          <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-            Any of these <span className="text-zinc-400 dark:text-zinc-500 font-normal">(OR, comma-separated)</span>
-          </label>
+    <div
+      ref={panelRef}
+      role="region"
+      aria-label="Search and filter"
+      className="absolute right-4 top-full z-50 w-[34rem] max-w-[calc(100%-2rem)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl bg-white dark:bg-menu p-5 max-sm:p-4 shadow-2xl text-sm space-y-5"
+    >
+      <div className="space-y-2.5">
+        <div className="relative">
+          <Search className="w-[18px] h-[18px] text-zinc-500 dark:text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
+            ref={searchInputRef}
             type="text"
-            value={anyOfText}
-            onChange={(e) => {
-              setAnyOfText(e.target.value);
-              setPage(1);
-            }}
-            placeholder="e.g. hasan, vaush, ben shapiro"
-            className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-md px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
+            value={f.query}
+            onChange={(e) => change(() => f.setQuery(e.target.value))}
+            placeholder="Search VOD titles, topics, guests"
+            aria-label="Search"
+            className={`${fieldClass} pl-10 pr-20`}
           />
-        </div>
-
-        <div className="space-y-1">
-          <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-            Exclude words <span className="text-zinc-400 dark:text-zinc-500 font-normal">(NOT, comma-separated)</span>
-          </label>
-          <input
-            type="text"
-            value={excludeText}
-            onChange={(e) => {
-              setExcludeText(e.target.value);
-              setPage(1);
-            }}
-            placeholder="e.g. gaming, factorio, league"
-            className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-md px-2.5 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
-          />
-        </div>
-
-        <div className="space-y-1">
-          <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-            Search in
-          </label>
-          <div className="grid grid-cols-3 rounded-md border border-zinc-300 dark:border-zinc-700 overflow-hidden bg-zinc-50 dark:bg-field">
-            {(
-              [
-                { key: 'all', label: 'All' },
-                { key: 'title', label: 'Titles' },
-                { key: 'chapters', label: 'Chapters' },
-              ] as const
-            ).map((opt) => (
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center text-zinc-500 dark:text-zinc-400">
+            {f.query && (
               <button
-                key={opt.key}
                 type="button"
                 onClick={() => {
-                  setSearchScope(opt.key);
-                  setPage(1);
+                  change(() => f.setQuery(''));
+                  searchInputRef.current?.focus();
                 }}
-                className={`py-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
-                  searchScope === opt.key
-                    ? 'bg-go text-on-go'
-                    : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
-                }`}
+                aria-label="Clear search"
+                title="Clear search"
+                className="p-2 rounded-lg hover:text-zinc-900 dark:hover:text-white cursor-pointer"
               >
-                {opt.label}
+                <X className="w-4 h-4" />
               </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-zinc-200/80 dark:border-zinc-800/80">
-        {/* Date Range */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Date
-          </span>
-          <div className="flex flex-wrap items-center gap-1">
-            {YEAR_PRESETS.map((yr) => {
-              const active = dateFrom === yr.from && dateTo === yr.to;
-              return (
-                <button
-                  key={yr.label}
-                  type="button"
-                  onClick={() => {
-                    if (active) {
-                      setDateFrom('');
-                      setDateTo('');
-                    } else {
-                      setDateFrom(yr.from);
-                      setDateTo(yr.to);
-                    }
-                    setPage(1);
-                  }}
-                  className={`px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
-                    active
-                      ? 'bg-go border-go text-on-go'
-                      : 'bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-zinc-200 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-300'
-                  }`}
-                >
-                  {yr.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
-                setPage(1);
-              }}
-              aria-label="From date"
-              className="bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200"
-            />
-            <span className="text-zinc-400">–</span>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => {
-                setDateTo(e.target.value);
-                setPage(1);
-              }}
-              aria-label="To date"
-              className="bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200"
-            />
-          </div>
-        </div>
-
-        {/* Sort, Watch Status & Has Chapters */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center gap-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              Watch
-            </span>
-            <div className="inline-flex rounded-md border border-zinc-300 dark:border-zinc-700 overflow-hidden bg-zinc-50 dark:bg-field">
-              {(
-                [
-                  { key: 'all', label: 'All' },
-                  { key: 'unwatched', label: 'Unwatched' },
-                  { key: 'in_progress', label: 'In progress' },
-                  { key: 'watched', label: 'Watched' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => {
-                    setWatchStatus(opt.key);
-                    setPage(1);
-                  }}
-                  className={`px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
-                    watchStatus === opt.key
-                      ? 'bg-go text-on-go'
-                      : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="inline-flex items-center gap-1.5 cursor-pointer text-zinc-700 dark:text-zinc-300 select-none">
-            <input
-              type="checkbox"
-              checked={hasChaptersOnly}
-              onChange={(e) => {
-                setHasChaptersOnly(e.target.checked);
-                setPage(1);
-              }}
-              className="rounded border-zinc-300 dark:border-zinc-600 accent-sky-600"
-            />
-            With chapters
-          </label>
-
-          <label className="inline-flex items-center gap-1.5 cursor-pointer text-zinc-700 dark:text-zinc-300 select-none">
-            <input
-              type="checkbox"
-              checked={hasChatOnly}
-              onChange={(e) => {
-                setHasChatOnly(e.target.checked);
-                setPage(1);
-              }}
-              className="rounded border-zinc-300 dark:border-zinc-600 accent-sky-600"
-            />
-            With DGG chat
-          </label>
-
-          <div className="inline-flex items-center gap-1.5">
-            <span className="text-[11px] text-zinc-500">Sort:</span>
-            <select
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value as SortOption);
-                setPage(1);
-              }}
-              className="bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 cursor-pointer"
-            >
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="longest">Longest first</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* Chapter Categories */}
-      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-200/80 dark:border-zinc-800/80">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-1">
-          Chapters
-        </span>
-        {CATEGORY_CHIPS.map((chip) => {
-          const active = categories.includes(chip.key);
-          return (
+            )}
             <button
-              key={chip.key}
               type="button"
-              onClick={() => toggleCategory(chip.key)}
-              className={`px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
-                active
-                  ? 'bg-go border-go text-on-go'
-                  : 'bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-zinc-200 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-300'
-              }`}
+              onClick={() => setShowSyntaxModal(true)}
+              aria-label="Search syntax cheat sheet"
+              title="Search syntax cheat sheet"
+              className="p-2 rounded-lg hover:text-zinc-900 dark:hover:text-white cursor-pointer"
             >
-              {chip.label}
+              <HelpCircle className="w-4 h-4" />
             </button>
-          );
-        })}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <input
+            type="text"
+            value={f.anyOfText}
+            onChange={(e) => change(() => f.setAnyOfText(e.target.value))}
+            placeholder="Any of: chess, poker"
+            aria-label="Any of these words, separated by commas"
+            title="Any of these words, separated by commas"
+            className={fieldClass}
+          />
+          <input
+            type="text"
+            value={f.excludeText}
+            onChange={(e) => change(() => f.setExcludeText(e.target.value))}
+            placeholder="Without: gaming"
+            aria-label="Without these words, separated by commas"
+            title="Without these words, separated by commas"
+            className={fieldClass}
+          />
+        </div>
+      </div>
 
-        <div className="ml-auto flex items-center gap-2.5">
+      <Group label="Search in">
+        {(['all', 'title', 'chapters'] as const).map((key) => (
+          <Choice key={key} on={f.searchScope === key} onClick={() => change(() => f.setSearchScope(key))}>
+            {SCOPE_LABELS[key]}
+          </Choice>
+        ))}
+      </Group>
+
+      <Group label="Show only">
+        {(['unwatched', 'in_progress', 'watched'] as const).map((key) => (
+          <Choice
+            key={key}
+            on={f.watchStatus === key}
+            onClick={() => change(() => f.setWatchStatus(f.watchStatus === key ? 'all' : key))}
+            className="flex-1 min-w-24 h-[74px] rounded-xl flex flex-col items-center justify-center gap-1"
+          >
+            <Eye state={EYES[key]} className="w-[42px] h-[30px]" />
+            {WATCH_LABELS[key]}
+          </Choice>
+        ))}
+      </Group>
+
+      <Group label="Chapters about">
+        {CATEGORY_CHIPS.map(({ key, label }) => (
+          <Choice key={key} on={f.categories.includes(key)} onClick={() => f.toggleCategory(key)}>
+            {label}
+          </Choice>
+        ))}
+      </Group>
+
+      <Group label="Between">
+        <input
+          type="date"
+          value={f.dateFrom}
+          onChange={(e) => change(() => f.setDateFrom(e.target.value))}
+          aria-label="From date"
+          className={`${fieldClass} flex-1 min-w-0 px-2.5`}
+        />
+        <input
+          type="date"
+          value={f.dateTo}
+          onChange={(e) => change(() => f.setDateTo(e.target.value))}
+          aria-label="To date"
+          className={`${fieldClass} flex-1 min-w-0 px-2.5`}
+        />
+      </Group>
+
+      <div className="grid sm:grid-cols-2 gap-5">
+        <Group label="Sort by">
+          {(['newest', 'oldest', 'longest'] as const).map((key) => (
+            <Choice key={key} on={f.sortBy === key} onClick={() => change(() => f.setSortBy(key))}>
+              {SORT_LABELS[key]}
+            </Choice>
+          ))}
+        </Group>
+        <Group label="Must have">
+          <Choice on={f.hasChaptersOnly} onClick={() => change(() => f.setHasChaptersOnly(!f.hasChaptersOnly))}>
+            Chapters
+          </Choice>
+          <Choice on={f.hasChatOnly} onClick={() => change(() => f.setHasChatOnly(!f.hasChatOnly))}>
+            DGG chat
+          </Choice>
+        </Group>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 min-h-9 text-zinc-500 dark:text-zinc-400">
+        <span aria-live="polite">{resultText}</span>
+        {active && (
           <button
             type="button"
-            onClick={() => setShowSyntaxModal(true)}
-            className="inline-flex items-center gap-1 text-[11px] text-sky-600 hover:text-sky-500 dark:text-sky-400 dark:hover:text-sky-300 cursor-pointer"
+            onClick={f.resetFilters}
+            className="h-9 px-3 -mr-3 rounded-full hover:text-zinc-900 dark:hover:text-white cursor-pointer"
           >
-            <HelpCircle className="w-3 h-3" />
-            Query syntax guide
+            Reset filters
           </button>
-          {activeFilterCount > 0 && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 underline cursor-pointer"
-            >
-              Reset filters
-            </button>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );

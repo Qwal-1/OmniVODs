@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { api, type BackfillStatus, type SyncTarget, type VODListItem, type WatchStatusFilter } from '../api/client';
@@ -9,10 +9,10 @@ import { ChapterPreviewModal } from '../components/library/ChapterPreviewModal';
 import { FilterPanel } from '../components/library/FilterPanel';
 import type { LibraryFilters, SortOption } from '../components/library/libraryFilters';
 import { LibraryFooter } from '../components/library/LibraryFooter';
-import { FadePicker, useLibraryFade } from '../components/library/LibraryFade';
 import { LibraryHeader } from '../components/library/LibraryHeader';
-import { LibraryTools } from '../components/library/LibraryTools';
+import { libraryTools } from '../components/library/LibraryTools';
 import { LibraryPagination } from '../components/library/LibraryPagination';
+import '../components/library/library-fade.css';
 import { TvAppModal } from '../components/library/TvAppModal';
 import { VODCard } from '../components/library/VODCard';
 import { useAuth } from '../context/AuthContext';
@@ -94,20 +94,8 @@ export function HomePage() {
     const raw = searchParams.get('sort');
     return raw === 'oldest' || raw === 'longest' ? raw : 'newest';
   });
-  const [showFilters, setShowFilters] = useState(() =>
-    Boolean(
-      searchParams.get('any') ||
-        searchParams.get('exclude') ||
-        searchParams.get('in') ||
-        searchParams.get('from') ||
-        searchParams.get('to') ||
-        searchParams.get('cat') ||
-        searchParams.get('chapters') === '1' ||
-        searchParams.get('chat') === '1' ||
-        searchParams.get('watch') ||
-        (searchParams.get('sort') && searchParams.get('sort') !== 'newest')
-    )
-  );
+  const [showFilters, setShowFilters] = useState(false);
+  const closeFilters = useCallback(() => setShowFilters(false), []);
   const [showSyntaxModal, setShowSyntaxModal] = useState(false);
   const [page, setPage] = useState(() => {
     const raw = Number.parseInt(searchParams.get('page') ?? '1', 10);
@@ -161,7 +149,7 @@ export function HomePage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showTvAppModal, navigate, location.search]);
 
-  // Global '/' shortcut to focus the search input (Escape blurs it)
+  // '/' opens the filter panel, which starts in the search field
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -170,10 +158,9 @@ export function HomePage() {
           return;
         }
         e.preventDefault();
+        setShowFilters(true);
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
-      } else if (e.key === 'Escape' && document.activeElement === searchInputRef.current) {
-        searchInputRef.current?.blur();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -186,6 +173,7 @@ export function HomePage() {
   );
 
   const activeFilterCount =
+    (query.trim() ? 1 : 0) +
     (anyOfText.trim() ? 1 : 0) +
     (excludeText.trim() ? 1 : 0) +
     (searchScope !== 'all' ? 1 : 0) +
@@ -197,6 +185,7 @@ export function HomePage() {
     (sortBy !== 'newest' ? 1 : 0);
 
   const resetFilters = () => {
+    setQuery('');
     setAnyOfText('');
     setExcludeText('');
     setSearchScope('all');
@@ -531,9 +520,9 @@ export function HomePage() {
     }
   };
 
-  const fades = useLibraryFade();
-
   const filters: LibraryFilters = {
+    query,
+    setQuery,
     anyOfText,
     setAnyOfText,
     excludeText,
@@ -558,46 +547,50 @@ export function HomePage() {
     setPage,
   };
 
+  const tools = libraryTools({
+    openCustomVod: () => setShowCustomModal(true),
+    openChatOnly: () => setShowChatOnlyModal(true),
+    openTvApp: openTvAppModal,
+    issuesUrl,
+  });
+  const resultText = total > 0 ? `${total.toLocaleString()} ${total === 1 ? 'VOD' : 'VODs'}` : loading || searchFailed ? '' : 'No VODs';
+
   return (
-    <div
-      className="library min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink"
-      data-fade={fades.fade || undefined}
-    >
-      {fades.fade && <div className="library-fade" />}
-      <FadePicker {...fades} />
+    <div className="library min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink">
+      <div className="library-fade" />
       <LibraryHeader
-        query={query}
-        setQuery={setQuery}
-        setPage={setPage}
-        resetFilters={resetFilters}
-        searchInputRef={searchInputRef}
-        setShowSyntaxModal={setShowSyntaxModal}
+        tools={tools}
+        onHome={resetFilters}
         showFilters={showFilters}
         setShowFilters={setShowFilters}
         activeFilterCount={activeFilterCount}
-        setShowCustomModal={setShowCustomModal}
-        setShowChatOnlyModal={setShowChatOnlyModal}
-        openTvAppModal={openTvAppModal}
-        issuesUrl={issuesUrl}
         mobileMenuRef={mobileMenuRef}
         showMobileMenu={showMobileMenu}
         setShowMobileMenu={setShowMobileMenu}
         handleSync={handleSync}
         syncingTarget={syncingTarget}
         backfill={backfill}
-      />
-
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 pt-1 pb-8">
+      >
         {showFilters && (
           <FilterPanel
             filters={filters}
-            activeFilterCount={activeFilterCount}
+            searchInputRef={searchInputRef}
+            resultText={resultText}
+            active={activeFilterCount > 0}
+            stayOpen={showSyntaxModal}
+            onClose={closeFilters}
             setShowSyntaxModal={setShowSyntaxModal}
           />
         )}
+      </LibraryHeader>
 
-        {/* Active Filter Pills (shown when Filters panel is collapsed) */}
-        {!showFilters && activeFilterCount > 0 && <ActiveFilterPills filters={filters} />}
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 pt-3 pb-8">
+        {(activeFilterCount > 0 || syncToast) && (
+          <div className="mb-4 flex flex-wrap items-center gap-1.5 text-sm">
+            {activeFilterCount > 0 && <ActiveFilterPills filters={filters} />}
+            {syncToast && <span className="px-2 text-emerald-700 dark:text-emerald-300 font-medium">{syncToast}</span>}
+          </div>
+        )}
 
         {user?.isAdmin && backfill?.running && (
           <div className="mb-4 rounded-xl bg-sky-500/10 border border-sky-500/30 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3">
@@ -619,24 +612,6 @@ export function HomePage() {
             </div>
           </div>
         )}
-        <LibraryTools
-          setShowCustomModal={setShowCustomModal}
-          setShowChatOnlyModal={setShowChatOnlyModal}
-          openTvAppModal={openTvAppModal}
-          issuesUrl={issuesUrl}
-        >
-          <div className="flex flex-wrap items-center gap-3 text-zinc-500 dark:text-zinc-400 min-[920px]:ml-auto">
-            {total > 0 ? (
-              <span>
-                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total.toLocaleString()} VODs
-              </span>
-            ) : (
-              !loading && !searchFailed && <span>0 results</span>
-            )}
-            {syncToast && <span className="text-emerald-600 dark:text-emerald-400 font-medium">{syncToast}</span>}
-          </div>
-          <LibraryPagination className="flex flex-wrap items-center gap-0.5" page={page} totalPages={totalPages} goToPage={goToPage} />
-        </LibraryTools>
 
         {(loading && items.length === 0) || showBusy ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-9" aria-busy="true" aria-label="Loading VODs">
@@ -684,7 +659,14 @@ export function HomePage() {
           </div>
         )}
 
-        <LibraryPagination className="mt-10 flex flex-wrap items-center justify-center gap-0.5 text-sm" page={page} totalPages={totalPages} goToPage={goToPage} />
+        <div className="mt-10 flex flex-col items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
+          <LibraryPagination className="flex flex-wrap items-center justify-center gap-0.5" page={page} totalPages={totalPages} goToPage={goToPage} />
+          {total > 0 && (
+            <span>
+              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total.toLocaleString()} VODs
+            </span>
+          )}
+        </div>
       </main>
 
       <LibraryFooter
@@ -701,6 +683,7 @@ export function HomePage() {
             onUseExample={(example) => {
               setQuery(example);
               setPage(1);
+              setShowFilters(true);
               searchInputRef.current?.focus();
             }}
           />
