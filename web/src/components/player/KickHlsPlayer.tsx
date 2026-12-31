@@ -5,7 +5,6 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo,
 import Hls, { type HlsConfig } from 'hls.js';
 import {
   Check,
-  Gauge,
   Headphones,
   Maximize,
   Pause,
@@ -20,13 +19,14 @@ import {
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { useTvMode } from '../../context/TvModeContext';
 import { formatHMS } from '../../lib/format';
-import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
-import { KICK_LIVE_HOLD_SEC, LIVE_TOLERANCE_SEC, LiveEdgeTracker, nextCatchUpRate, timelinePosition } from '../../lib/livePlayback';
+import { KICK_LIVE_HOLD_SEC, LIVE_TOLERANCE_SEC, LiveEdgeTracker, timelinePosition } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import type { StoryboardSegment } from './SeekbarTooltip';
+import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
 import type { PlayerHandle, PlayerProps } from './types';
+import { usePlaybackSpeed } from './usePlaybackSpeed';
 import { formatSkipDelta, usePendingSkip } from './usePendingSkip';
 
 interface KickHlsProps extends PlayerProps {
@@ -57,7 +57,6 @@ interface SubtitleTrackOption {
   lang: string;
 }
 
-const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const SEEK_STEP_SEC = 10;
 
 // Kick's IVS EVENT playlists for ongoing live streams include a trailing #EXT-X-ENDLIST
@@ -154,9 +153,6 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [rate, setRate] = useState<number>(readStoredPlaybackRate);
-  const rateRef = useRef(rate);
-  rateRef.current = rate;
   const [audioOnly, setAudioOnly] = useState(false);
   const [pipSupported, setPipSupported] = useState(false);
   const [inPip, setInPip] = useState(false);
@@ -164,6 +160,18 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   const getActiveMedia = useCallback((): HTMLMediaElement | null => {
     return audioOnlyRef.current ? audioRef.current : videoRef.current;
   }, []);
+
+  const setMediaRate = useCallback((nextRate: number) => {
+    const m = getActiveMedia();
+    if (m) m.playbackRate = nextRate;
+  }, [getActiveMedia]);
+  const resume = useCallback(() => {
+    const m = getActiveMedia();
+    if (m?.paused) void m.play().catch(() => undefined);
+  }, [getActiveMedia]);
+  const {
+    rate, setRate, rateRef, catchUpRate, chooseSpeed, applyCatchUp, stopCatchUp, cycleCatchUp,
+  } = usePlaybackSpeed(setMediaRate, resume);
 
   // Quality state
   const [levels, setLevels] = useState<QualityLevel[]>([]);
@@ -179,26 +187,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   const isLiveRef = useRef(isLive);
   isLiveRef.current = isLive;
   const liveEdgeRef = useRef(new LiveEdgeTracker(KICK_LIVE_HOLD_SEC));
-  const [catchUpRate, setCatchUpRate] = useState(0);
-  const catchUpRateRef = useRef(0);
   const liveActionsRef = useRef<{ goLive: () => void; cycleCatchUp: () => void } | null>(null);
-
-  // Catch-up speed is temporary, so it never touches the stored speed that recordings use.
-  const applyCatchUp = useCallback((nextRate: number) => {
-    const m = getActiveMedia();
-    if (m) m.playbackRate = nextRate;
-    setRate(nextRate);
-    catchUpRateRef.current = nextRate > 1 ? nextRate : 0;
-    setCatchUpRate(catchUpRateRef.current);
-  }, [getActiveMedia]);
-  const stopCatchUp = useCallback(() => {
-    if (catchUpRateRef.current > 0) applyCatchUp(1);
-  }, [applyCatchUp]);
-  const cycleCatchUp = useCallback(() => {
-    applyCatchUp(nextCatchUpRate(catchUpRateRef.current || 1));
-    const m = getActiveMedia();
-    if (m?.paused) void m.play().catch(() => undefined);
-  }, [applyCatchUp, getActiveMedia]);
 
   /** The end of the timeline. While live that is the point shown as live. */
   const resolveMediaDuration = useCallback((m: HTMLMediaElement): number => {
@@ -339,12 +328,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
       return getActiveMedia()?.playbackRate ?? 1;
     },
     setPlaybackRate(nextRate: number) {
-      const m = getActiveMedia();
-      if (m) m.playbackRate = nextRate;
-      setRate(nextRate);
-      catchUpRateRef.current = 0;
-      setCatchUpRate(0);
-      writeStoredPlaybackRate(nextRate);
+      chooseSpeed(nextRate);
     },
     goLive() {
       liveActionsRef.current?.goLive();
@@ -574,7 +558,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         audio.load();
       }
     };
-  }, [playbackUrl, initialTimeSec, mountHls]);
+  }, [playbackUrl, initialTimeSec, mountHls, rateRef]);
 
   const nativeSwitchCleanupRef = useRef<(() => void) | null>(null);
 
@@ -806,12 +790,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   };
 
   const selectSpeed = (nextRate: number) => {
-    const m = getActiveMedia();
-    if (m) m.playbackRate = nextRate;
-    setRate(nextRate);
-    catchUpRateRef.current = 0;
-    setCatchUpRate(0);
-    writeStoredPlaybackRate(nextRate);
+    chooseSpeed(nextRate);
     setOpenMenu(null);
   };
 
@@ -1416,36 +1395,15 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             )}
 
             {/* Playback Speed Dropdown */}
-            <div ref={openMenu === 'speed' ? menuRef : null} className="relative">
-              <button
-                onClick={() => setOpenMenu((m) => (m === 'speed' ? null : 'speed'))}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-mono cursor-pointer transition-colors ${
-                  openMenu === 'speed' ? 'bg-white/25 text-white' : 'bg-white/10 hover:bg-white/20 text-zinc-200'
-                }`}
-                aria-label={`Playback speed ${rate}x`} title="Playback speed"
-              >
-                <Gauge className="w-3.5 h-3.5" />
-                {rate}x
-              </button>
-
-              {openMenu === 'speed' && (
-                <div className="absolute right-0 bottom-9 z-40 w-32 rounded-lg bg-[#14161b]/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
-                  <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-500 font-semibold border-b border-zinc-800">
-                    Speed
-                  </div>
-                  {SPEED_OPTIONS.map((opt) => (
-                    <button
-                      key={opt}
-                      onClick={() => selectSpeed(opt)}
-                      className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
-                    >
-                      <span>{opt === 1 ? '1x (Normal)' : `${opt}x`}</span>
-                      {rate === opt && <Check className="w-3.5 h-3.5 text-[#73D958]" />}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <SpeedMenu
+              accent="kick"
+              rate={rate}
+              options={SPEED_OPTIONS}
+              open={openMenu === 'speed'}
+              menuRef={menuRef}
+              onToggle={() => setOpenMenu((m) => (m === 'speed' ? null : 'speed'))}
+              onSelect={selectSpeed}
+            />
 
             {/* Quality Dropdown */}
             {levels.length > 0 && (

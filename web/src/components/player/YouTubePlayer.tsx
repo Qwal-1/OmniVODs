@@ -5,7 +5,6 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo,
 import {
   Check,
   ExternalLink,
-  Gauge,
   Headphones,
   Lock,
   Maximize,
@@ -19,15 +18,16 @@ import {
 } from 'lucide-react';
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { formatHMS } from '../../lib/format';
-import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playbackRate';
 import { useTvKeyHandler, useTvMode } from '../../context/TvModeContext';
 import { KickLogo } from '../BrandLogos';
-import { LIVE_TOLERANCE_SEC, nextCatchUpRate, timelinePosition, YouTubeLiveEnd } from '../../lib/livePlayback';
+import { LIVE_TOLERANCE_SEC, timelinePosition, YouTubeLiveEnd } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { PlayerSeekbar } from './PlayerSeekbar';
 import type { StoryboardSegment } from './SeekbarTooltip';
+import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
 import type { PlayerHandle, PlayerProps } from './types';
+import { usePlaybackSpeed } from './usePlaybackSpeed';
 import { formatSkipDelta, usePendingSkip } from './usePendingSkip';
 
 declare global {
@@ -92,7 +92,6 @@ interface YouTubeCaptionTrack {
   raw: Record<string, unknown>;
 }
 
-const DEFAULT_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const SEEK_STEP_SEC = 10;
 // Playback always trails the end of the broadcast. How far depends on
 // the streamer's latency setting, so it is measured whenever YouTube has put the viewer at live.
@@ -223,10 +222,16 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
   const [bufferedPct, setBufferedPct] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [rate, setRate] = useState<number>(readStoredPlaybackRate);
-  const rateRef = useRef(rate);
-  rateRef.current = rate;
-  const [speedOptions, setSpeedOptions] = useState<number[]>(DEFAULT_SPEED_OPTIONS);
+  const setMediaRate = useCallback((nextRate: number) => {
+    playerRef.current?.setPlaybackRate?.(nextRate);
+  }, []);
+  const resume = useCallback(() => {
+    if (playerRef.current?.getPlayerState?.() !== 1) playerRef.current?.playVideo?.();
+  }, []);
+  const {
+    rate, setRate, rateRef, catchUpRate, chooseSpeed, applyCatchUp, stopCatchUp, cycleCatchUp,
+  } = usePlaybackSpeed(setMediaRate, resume);
+  const [speedOptions, setSpeedOptions] = useState<number[]>(SPEED_OPTIONS);
   const { openMenu, setOpenMenu, menuRef } = usePlayerMenu<'speed' | 'subtitles' | 'audio-info'>();
   const [embedError, setEmbedError] = useState<number | null>(null);
   const embedErrorRef = useRef<number | null>(null);
@@ -301,9 +306,6 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const isLiveRef = useRef(isLive);
   isLiveRef.current = isLive;
   const lastLiveRecoveryAtRef = useRef(0);
-  const [catchUpRate, setCatchUpRate] = useState(0);
-  const catchUpRateRef = useRef(0);
-  const applyCatchUpRef = useRef<(rate: number) => void>(() => undefined);
   const liveActionsRef = useRef<{ goLive: () => void; cycleCatchUp: () => void } | null>(null);
   // Embeds open live streams at the live point even with a start time, so resuming needs a seek.
   const resumeSeekRef = useRef<{ sec: number; until: number; retryAt: number } | null>(null);
@@ -421,11 +423,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       return playerRef.current?.getPlaybackRate?.() ?? 1;
     },
     setPlaybackRate(nextRate: number) {
-      playerRef.current?.setPlaybackRate?.(nextRate);
-      setRate(nextRate);
-      catchUpRateRef.current = 0;
-      setCatchUpRate(0);
-      writeStoredPlaybackRate(nextRate);
+      chooseSpeed(nextRate);
     },
     goLive() {
       liveActionsRef.current?.goLive();
@@ -676,7 +674,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             const behind = dur - (cur ?? 0);
             if (!resumeSeekRef.current && (playerRef.current.getPlaybackRate?.() ?? 1) > 1 &&
                 (behind <= 1 || (state === 3 && behind <= LIVE_TOLERANCE_SEC * 2))) {
-              applyCatchUpRef.current(1);
+              applyCatchUp(1);
             }
           }
         }
@@ -696,7 +694,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
-  }, [externalId, initialTimeSec, retryNonce]);
+  }, [externalId, initialTimeSec, retryNonce, applyCatchUp, rateRef, setRate]);
 
   const togglePlay = useCallback(() => {
     const p = playerRef.current;
@@ -916,33 +914,16 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   }, [scrub, focusYouTubeIframe]);
 
   const selectSpeed = (nextRate: number) => {
-    playerRef.current?.setPlaybackRate?.(nextRate);
-    setRate(nextRate);
-    catchUpRateRef.current = 0;
-    setCatchUpRate(0);
-    writeStoredPlaybackRate(nextRate);
+    chooseSpeed(nextRate);
     setOpenMenu(null);
   };
-
-  const applyCatchUp = useCallback((nextRate: number) => {
-    playerRef.current?.setPlaybackRate?.(nextRate);
-    setRate(nextRate);
-    catchUpRateRef.current = nextRate > 1 ? nextRate : 0;
-    setCatchUpRate(catchUpRateRef.current);
-  }, []);
-  applyCatchUpRef.current = applyCatchUp;
-
-  const cycleCatchUp = useCallback(() => {
-    applyCatchUp(nextCatchUpRate(catchUpRateRef.current || 1));
-    if (playerRef.current?.getPlayerState?.() !== 1) playerRef.current?.playVideo?.();
-  }, [applyCatchUp]);
 
   const jumpToLive = useCallback(() => {
     const p = playerRef.current;
     if (!p) return;
     const edge = p.getDuration?.() || 0;
     if (edge <= 0) return;
-    if (catchUpRateRef.current > 0) applyCatchUp(1);
+    stopCatchUp();
     resumeSeekRef.current = null;
     skipTargetRef.current = null;
     // YouTube settles at its own safe distance when asked for the newest second or anything later.
@@ -955,7 +936,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       setCurrentTime(target);
       timeCbRef.current(target, true);
     }
-  }, [applyCatchUp, readTimelineEnd]);
+  }, [stopCatchUp, readTimelineEnd]);
   liveActionsRef.current = { goLive: jumpToLive, cycleCatchUp };
 
   const { behindLiveSec, isAtLive, playedPct } = timelinePosition(isLive, currentTime, duration);
@@ -1452,38 +1433,15 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                 </div>
 
                 {/* Playback Speed Dropdown */}
-                <div ref={openMenu === 'speed' ? menuRef : null} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setOpenMenu((m) => (m === 'speed' ? null : 'speed'))}
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-mono cursor-pointer transition-colors ${
-                      openMenu === 'speed' ? 'bg-white/25 text-white' : 'bg-white/10 hover:bg-white/20 text-zinc-200'
-                    }`}
-                    aria-label={`Playback speed ${rate}x`} title="Playback speed"
-                  >
-                    <Gauge className="w-3.5 h-3.5" />
-                    {rate}x
-                  </button>
-
-                  {openMenu === 'speed' && (
-                    <div className="absolute right-0 bottom-9 z-40 w-32 rounded-lg bg-[#14161b]/95 border border-zinc-700/90 py-1 shadow-2xl backdrop-blur">
-                      <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-500 font-semibold border-b border-zinc-800">
-                        Speed
-                      </div>
-                      {speedOptions.map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => selectSpeed(opt)}
-                          className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-white/10 flex items-center justify-between text-zinc-200 cursor-pointer"
-                        >
-                          <span>{opt === 1 ? '1x (Normal)' : `${opt}x`}</span>
-                          {rate === opt && <Check className="w-3.5 h-3.5 text-[#E85B60]" />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <SpeedMenu
+                  accent="youtube"
+                  rate={rate}
+                  options={speedOptions}
+                  open={openMenu === 'speed'}
+                  menuRef={menuRef}
+                  onToggle={() => setOpenMenu((m) => (m === 'speed' ? null : 'speed'))}
+                  onSelect={selectSpeed}
+                />
 
                 {theaterToggle}
                 <button
