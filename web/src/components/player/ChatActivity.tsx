@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useId,
   useLayoutEffect,
   useContext,
@@ -512,9 +513,11 @@ export function useTimelineHover() {
   const [position, setPosition] = useState<{ fraction: number; peak?: Bin } | null>(null);
   const [width, setWidth] = useState(1);
   const hoverPct = position?.fraction ?? null;
-  const clear = () => setPosition(null);
-  const show = (fraction: number, peak?: Bin) =>
-    setPosition({ fraction: Math.max(0, Math.min(1, fraction)), peak });
+  const clear = useCallback(() => setPosition(null), []);
+  const show = useCallback(
+    (fraction: number, peak?: Bin) => setPosition({ fraction: Math.max(0, Math.min(1, fraction)), peak }),
+    []
+  );
   return { hoverPct, peak: position?.peak, clear, show, width, setWidth };
 }
 type Hover = ReturnType<typeof useTimelineHover>;

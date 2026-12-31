@@ -69,3 +69,26 @@ test('the chapter stands out without motion where the viewer wants none', async 
   await at(0.25);
   assert.equal(await page.locator('.player-chapter').evaluate(el => getComputedStyle(el).animationName), 'none');
 });
+
+test('the preview stays while the mouse drags away from the seek bar', async t => {
+  const { page, box, at } = await openPlayer(t);
+  const card = page.locator('.seek-card');
+  const middle = box.y + box.height / 2;
+  await at(0.25);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.75, box.y - 200, { steps: 6 });
+  await card.getByText('1:30:00').waitFor();
+  assert.equal(await page.locator('.player-chapter').count(), 1);
+  await page.mouse.up();
+  await card.waitFor({ state: 'detached' });
+
+  // Let go on the bar, the pointer is still there. Without a drag, leaving takes the preview away.
+  await at(0.25);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, middle, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  assert.equal(await card.count(), 1);
+  await page.mouse.move(box.x + box.width / 2, box.y - 200, { steps: 4 });
+  await card.waitFor({ state: 'detached' });
+});

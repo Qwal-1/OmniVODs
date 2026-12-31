@@ -43,8 +43,9 @@ export function PlayerSeekbar({
   onScrub,
   onScrubEnd,
 }: PlayerSeekbarProps) {
+  const timelineRef = useRef<HTMLDivElement | null>(null);
   const seekbarRef = useRef<HTMLDivElement | null>(null);
-  const { hoverPct } = hover;
+  const { hoverPct, show, clear } = hover;
 
   const secFromClientX = useCallback(
     (clientX: number): number | null => {
@@ -60,9 +61,12 @@ export function PlayerSeekbar({
   const scrubTo = useCallback(
     (clientX: number) => {
       const sec = secFromClientX(clientX);
-      if (sec !== null) onScrub(sec);
+      if (sec === null) return;
+      // The pointer may be anywhere on the page during a drag.
+      show(sec / duration);
+      onScrub(sec);
     },
-    [secFromClientX, onScrub]
+    [secFromClientX, onScrub, show, duration]
   );
 
   useEffect(() => {
@@ -73,6 +77,7 @@ export function PlayerSeekbar({
       if (draggingRef.current) {
         draggingRef.current = false;
         onScrubEnd?.(secFromClientX(e.clientX));
+        if (!timelineRef.current?.contains(e.target as Node)) clear();
       }
     };
     window.addEventListener('pointermove', onMove);
@@ -83,7 +88,7 @@ export function PlayerSeekbar({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
-  }, [draggingRef, scrubTo, secFromClientX, onScrubEnd]);
+  }, [draggingRef, scrubTo, secFromClientX, onScrubEnd, clear]);
 
   const hoverTimeSec = hoverPct !== null && duration > 0 ? hoverPct * duration : null;
   const hoverChapter = useMemo(() => {
@@ -109,7 +114,13 @@ export function PlayerSeekbar({
   }, [chapters, duration]);
 
   return (
-    <div className="relative player-timeline" onPointerLeave={hover.clear}>
+    <div
+      ref={timelineRef}
+      className="relative player-timeline"
+      onPointerLeave={() => {
+        if (!draggingRef.current) clear();
+      }}
+    >
       {/* Floating Thumbnail + Chapter + Timestamp Tooltip */}
       {hoverPct !== null && hoverTimeSec !== null && (
         <SeekbarTooltip
