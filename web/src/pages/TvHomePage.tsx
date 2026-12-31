@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Clock,
   Download,
   Home,
   ListVideo,
@@ -31,7 +30,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTvKeyHandler, type TvUpdateInfo } from '../context/TvModeContext';
 import { buildCustomVodPath, buildVodPath } from '../lib/customVodUrl';
 import { formatHMS } from '../lib/format';
-import { isVodWatched, progressPercent, runtimeSec, withCheckpoint } from '../lib/libraryProgress';
+import { isVodWatched, runtimeSec, withCheckpoint } from '../lib/libraryProgress';
 import { clearCheckpoint } from '../lib/playbackCheckpoint';
 import { localStore } from '../lib/localStore';
 import { generateQrMatrix, qrToSvgPath } from '../lib/qrSvg';

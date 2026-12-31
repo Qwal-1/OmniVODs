@@ -3,12 +3,9 @@ import { usePlayerMenu } from './usePlayerMenu';
 import { useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
-  Check,
   Headphones,
   Lock,
-  Maximize,
   RotateCcw,
-  Subtitles,
   X,
 } from 'lucide-react';
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';

@@ -37,8 +37,6 @@
 
 html {
   --backdrop: rgb(10 6 24 / 0.7);
-  --youtube-glow: 0 0 8px rgba(232, 91, 96, 0.5);
-  --kick-glow: 0 0 8px rgba(115, 217, 88, 0.5);
 }
 
 html:not(.tv-mode) {
@@ -48,8 +46,6 @@ html:not(.tv-mode) {
   --backdrop: rgb(28 18 56 / 0.45);
   --menu-accent: var(--highlight-light);
   --menu-on-accent: var(--on-highlight-light);
-  --youtube-glow: 0 0 0 2px #0b2743;
-  --kick-glow: 0 0 0 2px #0b2743;
   --default-font-family: Gabarito, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --radius-sm: 6px;
   --radius: 8px;

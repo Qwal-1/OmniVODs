@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Smile,
   User as UserIcon,
-  X,
 } from 'lucide-react';
 import { api, type SyncTarget } from '../api/client';
 import { useAuth } from '../context/AuthContext';

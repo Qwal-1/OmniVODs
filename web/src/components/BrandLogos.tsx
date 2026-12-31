@@ -1,12 +1,3 @@
-export function YouTubeLogo({ className = 'w-5 h-5' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 28 20" fill="none" className={className} aria-hidden="true">
-      <rect width="28" height="20" rx="5" fill="#FF0000" />
-      <path d="M11.2 5.6L18.8 10L11.2 14.4V5.6Z" fill="#FFFFFF" />
-    </svg>
-  );
-}
-
 export function KickLogo({ className = 'w-5 h-5' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">

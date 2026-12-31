@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Loader2 } from 'lucide-react';
 import { SearchingEye, SleepyEye } from '../Eye';
 import './chat-notice.css';
 

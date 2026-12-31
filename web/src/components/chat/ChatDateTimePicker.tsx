@@ -287,11 +287,6 @@ export function ChatDateTimePicker({
     }).sort((a, b) => a.offsetMs - b.offsetMs || a.shortName.localeCompare(b.shortName));
   }, []);
 
-  const selectedCustomOption = useMemo(
-    () => timezoneOptions.find((o) => o.value === customTz),
-    [timezoneOptions, customTz]
-  );
-
   const parsedMs = useMemo(
     () => parseDatetimeValue(dateTimeValue, inputTz, customTz),
     [dateTimeValue, inputTz, customTz]
