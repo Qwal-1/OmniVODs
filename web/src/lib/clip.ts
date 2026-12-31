@@ -21,29 +21,34 @@ export interface Clip extends ClipRange {
   chatStartMs?: number;
 }
 
+const KICK_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * `/clip/{player}/{id}`. A Kick clip still uses the YouTube id when there is one: the server forgets
+ * a Kick id once that recording expires, and the clip could no longer switch to YouTube.
+ */
 export function clipPath(clip: Clip): string {
-  const [source, ...rest] = clip.vodId.split(':');
+  const id = clip.vodId.slice(clip.vodId.indexOf(':') + 1);
   const params = new URLSearchParams({ t: `${clip.start}-${clip.end}` });
-  if (clip.preferKick && source !== 'kick') params.set('player', 'kick');
   if (clip.chatStartMs !== undefined) params.set('chat', String(Math.round(clip.chatStartMs)));
   const title = clip.title.trim().slice(0, MAX_CLIP_TITLE);
   if (title) params.set('title', title);
-  return `/clip/${source === 'kick' ? 'kick' : 'youtube'}/${encodeURIComponent(rest.join(':'))}?${params}`;
+  return `/clip/${clip.preferKick ? 'kick' : 'youtube'}/${encodeURIComponent(id)}?${params}`;
 }
 
 /** Reads a clip link. Returns null when it doesn't name a VOD and a usable part of it. */
-export function parseClip(source: string | undefined, id: string | undefined, params: URLSearchParams): Clip | null {
+export function parseClip(player: string | undefined, id: string | undefined, params: URLSearchParams): Clip | null {
   const times = /^(\d{1,6})-(\d{1,6})$/.exec(params.get('t') ?? '');
-  if (!id || !times || (source !== 'youtube' && source !== 'kick')) return null;
+  if (!id || !times || (player !== 'youtube' && player !== 'kick')) return null;
   const start = Number(times[1]);
   const end = Math.min(Number(times[2]), start + MAX_CLIP_SEC);
   if (end - start < MIN_CLIP_SEC) return null;
   const chat = Number(params.get('chat') ?? NaN);
   return {
-    vodId: `${source === 'kick' ? 'kick' : 'yt'}:${id}`,
+    vodId: `${KICK_ID.test(id) ? 'kick' : 'yt'}:${id}`,
     start,
     end,
-    preferKick: source === 'kick' || params.get('player') === 'kick',
+    preferKick: player === 'kick',
     title: (params.get('title') ?? '').trim().slice(0, MAX_CLIP_TITLE),
     chatStartMs: Number.isFinite(chat) && chat > 0 ? chat : undefined,
   };
@@ -67,14 +72,19 @@ export function moveClipEdge(range: ClipRange, edge: 'start' | 'end', sec: numbe
   return { start: range.start, end: Math.max(range.start + MIN_CLIP_SEC, Math.min(last, range.start + MAX_CLIP_SEC, at)) };
 }
 
-/** "Set here" for a moment outside the clip: moves the whole clip there when the edge alone can't reach it. */
+/** Moves the whole clip and keeps its length. */
+export function moveClip(range: ClipRange, startSec: number, durationSec: number): ClipRange {
+  const length = range.end - range.start;
+  const last = durationSec > 0 ? Math.floor(durationSec) : Infinity;
+  const start = Math.max(0, Math.min(last - length, Math.round(startSec)));
+  return { start, end: start + length };
+}
+
+/** Puts an edge at an exact moment. Moves the whole clip there when the edge alone can't reach it. */
 export function setClipEdge(range: ClipRange, edge: 'start' | 'end', sec: number, durationSec: number): ClipRange {
   const moved = moveClipEdge(range, edge, sec, durationSec);
   if (moved[edge] === Math.round(sec)) return moved;
-  const length = range.end - range.start;
-  const last = durationSec > 0 ? Math.floor(durationSec) : Infinity;
-  const start = Math.max(0, Math.min(last - length, Math.round(edge === 'start' ? sec : sec - length)));
-  return { start, end: start + length };
+  return moveClip(range, edge === 'start' ? sec : sec - (range.end - range.start), durationSec);
 }
 
 /** The stretch of the VOD that the trim bar shows, with the clip in the middle. */

@@ -1,14 +1,18 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 /** The window that clips are made and watched in. It fills the screen on phones. */
-export function ClipDialog({ label, header, closeLabel, onClose, children }: {
+export function ClipDialog({ label, header, closeLabel, barsPx = 58, onClose, children }: {
   label: string;
   header: ReactNode;
   closeLabel: string;
+  /** The height of everything above and below the video. The window is sized so the video fills the rest. */
+  barsPx?: number;
   onClose: () => void;
   children: ReactNode;
 }) {
+  const { preferences } = useAuth();
   const ref = useRef<HTMLDialogElement | null>(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -26,7 +30,8 @@ export function ClipDialog({ label, header, closeLabel, onClose, children }: {
         e.preventDefault();
         onClose();
       }}
-      className="clip-dialog m-auto w-[min(1100px,calc(100vw-2rem))] h-[min(720px,calc(100dvh-2rem))] max-w-none max-h-none max-lg:w-screen max-lg:h-dvh rounded-xl max-lg:rounded-none border max-lg:border-0 border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#15171c] text-zinc-900 dark:text-zinc-100 overflow-hidden outline-none backdrop:bg-black/75"
+      style={{ '--clip-chat': `min(${preferences.chatWidth || 340}px, 35vw)`, '--clip-bars': `${barsPx}px` } as CSSProperties}
+      className="clip-dialog m-auto max-w-none max-h-none rounded-xl max-lg:rounded-none border max-lg:border-0 border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#15171c] text-zinc-900 dark:text-zinc-100 overflow-hidden outline-none backdrop:bg-black/35"
     >
       <div className="h-full flex flex-col">
         <div className="shrink-0 flex items-center gap-2 px-4 py-2 max-lg:landscape:py-1">
@@ -49,12 +54,13 @@ export function ClipDialog({ label, header, closeLabel, onClose, children }: {
 
 /** Video and chat side by side, or stacked on an upright phone. */
 export function ClipStage({ player, chat }: { player: ReactNode; chat: ReactNode }) {
+  const left = useAuth().preferences.chatSide === 'left';
   return (
-    <div className="flex-1 min-h-0 flex max-lg:portrait:flex-col">
+    <div className={`flex-1 min-h-0 flex ${left ? 'flex-row-reverse' : ''} max-lg:portrait:flex-col`}>
       <div className="relative flex-1 min-w-0 max-lg:portrait:flex-none bg-black">{player}</div>
       <aside
         aria-label="Chat replay"
-        className="w-[290px] max-lg:landscape:w-[230px] max-lg:portrait:w-full max-lg:portrait:flex-1 min-h-0 shrink-0 max-lg:portrait:shrink border-l max-lg:portrait:border-l-0 border-zinc-200 dark:border-zinc-800/90 bg-zinc-50 dark:bg-[#0e0f12]"
+        className={`w-(--clip-chat) max-lg:landscape:w-[230px] max-lg:portrait:w-full max-lg:portrait:flex-1 min-h-0 shrink-0 max-lg:portrait:shrink ${left ? 'border-r' : 'border-l'} max-lg:portrait:border-x-0 border-zinc-200 dark:border-zinc-800/90 bg-zinc-50 dark:bg-[#0e0f12]`}
       >
         {chat}
       </aside>

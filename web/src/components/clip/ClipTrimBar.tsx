@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
-import { moveClipEdge, trimView, type ClipRange } from '../../lib/clip';
+import { moveClip, moveClipEdge, trimView, type ClipRange } from '../../lib/clip';
 import { formatHMS } from '../../lib/format';
 import { useActivityBins } from '../player/ChatActivity';
 import { wave } from '../player/activity';
@@ -9,17 +9,20 @@ import { spriteStyle, useThumbnailSprite, type ThumbnailSources } from '../playe
 const SPANS = [60, 180, 600, 1800];
 const FRAMES = 8;
 const WAVE_WIDTH = 400;
+/** Moving the pointer less than this is a click. */
+const DRAG_PX = 4;
 
 interface ClipTrimBarProps {
   range: ClipRange;
   durationSec: number;
   currentSec: number;
   thumbnails: ThumbnailSources;
-  /** Called while an edge moves. */
+  /** Called while the clip or an edge moves. */
   onChange: (range: ClipRange) => void;
-  /** Called once an edge has been let go. */
+  /** Called once it has been let go. */
   onCommit: (range: ClipRange, edge: 'start' | 'end') => void;
-  onSeek: (sec: number) => void;
+  /** Called with the moment that was clicked. */
+  onPlayFrom: (sec: number) => void;
 }
 
 function Frame({ sec, durationSec, thumbnails }: { sec: number; durationSec: number; thumbnails: ThumbnailSources }) {
@@ -36,7 +39,7 @@ function Frame({ sec, durationSec, thumbnails }: { sec: number; durationSec: num
   );
 }
 
-export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChange, onCommit, onSeek }: ClipTrimBarProps) {
+export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChange, onCommit, onPlayFrom }: ClipTrimBarProps) {
   const barRef = useRef<HTMLDivElement | null>(null);
   const [span, setSpan] = useState(180);
   // Stays still while an edge is dragged, so the bar doesn't slide away under the pointer.
@@ -71,14 +74,35 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
     const start = Math.max(0, Math.min(last - viewSec, view.start + (direction * viewSec) / 2));
     setView({ start, end: start + viewSec });
   };
-  const commit = (next: ClipRange, edge: 'start' | 'end') => {
-    // Show the whole clip again, with some room to move the edges further.
+  const draggingRef = useRef(false);
+  const [moving, setMoving] = useState(false);
+  const grabRef = useRef<{ x: number; start: number } | null>(null);
+  // Shows the whole clip again, with some room to move the edges further.
+  const showClip = (next: ClipRange) => {
     if (next.start < view.start + viewSec * 0.05 || next.end > view.end - viewSec * 0.05) {
       const fitting = SPANS.find((s) => s >= Math.max(span, (next.end - next.start) * 1.2)) ?? SPANS[SPANS.length - 1];
       setSpan(fitting);
       setView(trimView(next, fitting, durationSec));
     }
+  };
+  const showClipRef = useRef(showClip);
+  showClipRef.current = showClip;
+  useEffect(() => {
+    if (!draggingRef.current) showClipRef.current(range);
+  }, [range]);
+  const commit = (next: ClipRange, edge: 'start' | 'end') => {
+    draggingRef.current = false;
+    showClip(next);
     onCommit(next, edge);
+  };
+
+  const endMove = (e: PointerEvent<HTMLDivElement>) => {
+    const grab = grabRef.current;
+    grabRef.current = null;
+    if (!grab) return;
+    setMoving(false);
+    if (draggingRef.current) commit(latest.current, 'start');
+    else if (e.type === 'pointerup') onPlayFrom(secAt(e.clientX));
   };
 
   const handle = (edge: 'start' | 'end') => ({
@@ -89,6 +113,7 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
     onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
       e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
+      draggingRef.current = true;
     },
     onPointerMove: (e: PointerEvent<HTMLButtonElement>) => {
       if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
@@ -118,7 +143,7 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
         <div
           ref={barRef}
           data-testid="trim-bar"
-          onPointerDown={(e) => onSeek(secAt(e.clientX))}
+          onPointerDown={(e) => onPlayFrom(secAt(e.clientX))}
           className="relative h-16 max-lg:landscape:h-10 cursor-pointer select-none"
         >
           <div className="absolute inset-0 flex gap-px rounded overflow-hidden">
@@ -144,7 +169,26 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
           <div className="pointer-events-none absolute inset-y-0 left-0 bg-black/70 rounded-l" style={{ width: pct(range.start) }} />
           <div className="pointer-events-none absolute inset-y-0 right-0 bg-black/70 rounded-r" style={{ left: pct(range.end) }} />
           <div
-            className="pointer-events-none absolute inset-y-0 border-y-3 border-sky-400"
+            data-testid="clip-selection"
+            title="Drag to move the clip, click to play from here"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              if (e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              grabRef.current = { x: e.clientX, start: range.start };
+            }}
+            onPointerMove={(e) => {
+              const grab = grabRef.current;
+              if (!grab || (!draggingRef.current && Math.abs(e.clientX - grab.x) < DRAG_PX)) return;
+              draggingRef.current = true;
+              setMoving(true);
+              const next = moveClip(latest.current, grab.start + secAt(e.clientX) - secAt(grab.x), durationSec);
+              latest.current = next;
+              onChange(next);
+            }}
+            onPointerUp={endMove}
+            onPointerCancel={endMove}
+            className={`absolute inset-y-0 border-y-3 border-sky-400 touch-none ${moving ? 'cursor-grabbing' : 'cursor-grab'}`}
             style={{ left: pct(range.start), right: `calc(100% - ${pct(range.end)})` }}
           />
           {range.start >= view.start && range.start <= view.end && (

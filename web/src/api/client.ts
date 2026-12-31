@@ -470,11 +470,12 @@ export const api = {
     });
   },
 
-  async getVOD(id: string, opts?: { refresh?: boolean; signal?: AbortSignal }) {
+  async getVOD(id: string, opts?: { refresh?: boolean; anonymous?: boolean; signal?: AbortSignal }) {
     const qs = opts?.refresh ? '?refresh=1' : '';
     const url = `/api/vods/${encodeURIComponent(id)}${qs}`;
-    const data = await fetchJSONWithRetry<VODDetail>(url, { signal: opts?.signal });
-    if (!opts?.refresh) {
+    const credentials = opts?.anonymous ? 'omit' : 'same-origin';
+    const data = await fetchJSONWithRetry<VODDetail>(url, { signal: opts?.signal, credentials });
+    if (!opts?.refresh && !opts?.anonymous) {
       setBoundedCache(vodDetailCache, url, data);
     }
     return data;

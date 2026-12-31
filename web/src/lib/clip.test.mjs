@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clipPath, defaultClipRange, moveClipEdge, parseClip, setClipEdge, trimView } from './clip.ts';
+import { clipPath, defaultClipRange, moveClip, moveClipEdge, parseClip, setClipEdge, trimView } from './clip.ts';
+import { parseHMS } from './format.ts';
 
 function reopen(path) {
   const url = new URL(path, 'https://example.test');
@@ -13,8 +14,11 @@ test('a clip survives the trip through its link', () => {
     vodId: 'yt:a-B_1', start: 5025, end: 5070, preferKick: true, title: 'Wait, 50% & more?', chatStartMs: 1715364000000,
   };
   assert.deepEqual(reopen(clipPath(clip)), clip);
-  const kickOnly = { vodId: 'kick:1234-ab', start: 0, end: 30, preferKick: true, title: '', chatStartMs: undefined };
-  assert.equal(clipPath(kickOnly), '/clip/kick/1234-ab?t=0-30');
+  // The link says which player it opens in, but keeps the id that outlives the Kick recording.
+  assert.match(clipPath(clip), /^\/clip\/kick\/a-B_1\?t=5025-5070&/);
+  const uuid = '0b8f3c1e-1234-4abc-9def-0123456789ab';
+  const kickOnly = { vodId: `kick:${uuid}`, start: 0, end: 30, preferKick: true, title: '', chatStartMs: undefined };
+  assert.equal(clipPath(kickOnly), `/clip/kick/${uuid}?t=0-30`);
   assert.deepEqual(reopen(clipPath(kickOnly)), kickOnly);
 });
 
@@ -40,6 +44,18 @@ test('an edge stops at the other edge, the longest clip and the ends of the VOD'
   assert.deepEqual(moveClipEdge(range, 'start', 0, 7200), { start: 430, end: 1030 });
   assert.deepEqual(moveClipEdge(range, 'end', 5000, 7200), { start: 1000, end: 1600 });
   assert.deepEqual(moveClipEdge(range, 'end', 1100, 1050), { start: 1000, end: 1050 });
+});
+
+test('the whole clip moves without changing its length', () => {
+  const range = { start: 1000, end: 1030 };
+  assert.deepEqual(moveClip(range, 1200.4, 7200), { start: 1200, end: 1230 });
+  assert.deepEqual(moveClip(range, -50, 7200), { start: 0, end: 30 });
+  assert.deepEqual(moveClip(range, 7190, 7200), { start: 7170, end: 7200 });
+});
+
+test('typed times are read, and anything else is refused', () => {
+  assert.deepEqual(['1:02:03', '2:03', ' 45 ', '90'].map(parseHMS), [3723, 123, 45, 90]);
+  assert.deepEqual(['', 'abc', '1:2:3:4', '-5', '1:'].map(parseHMS), [null, null, null, null, null]);
 });
 
 test('"Set here" outside the clip moves the whole clip', () => {

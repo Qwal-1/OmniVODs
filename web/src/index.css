@@ -176,3 +176,17 @@ header[data-theater]:is(:hover, :focus-within) {
 .player-cursor-hidden * {
   cursor: none !important;
 }
+
+/* The clip window fills a phone. On larger screens it is as big as fits around a 16:9 video. */
+.clip-dialog {
+  width: 100vw;
+  height: 100dvh;
+}
+@media (width >= 64rem) {
+  .clip-dialog {
+    --clip-width: min(95vw, calc((95dvh - var(--clip-bars)) * 16 / 9 + var(--clip-chat)));
+    width: var(--clip-width);
+    height: calc((var(--clip-width) - var(--clip-chat)) * 9 / 16 + var(--clip-bars));
+    min-height: min(95dvh, 540px);
+  }
+}

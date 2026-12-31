@@ -36,6 +36,45 @@ test('a clip is made in the editor and opens as a clip', async t => {
   await editor.getByText('0:51 long').waitFor();
   await lastChatLine(page, 'message at 610s');
 
+  // Dragging the selection moves the clip. Clicking in it plays from there.
+  const selection = editor.getByTestId('clip-selection');
+  const grab = async () => {
+    const box = await selection.boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + 20 };
+  };
+  let from = await grab();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - (bar.width * 60) / 180, from.y, { steps: 4 });
+  await page.mouse.up();
+  const start = editor.getByLabel('Start', { exact: true });
+  const endField = editor.getByLabel('End', { exact: true });
+  assert.equal(await start.inputValue(), '8:29');
+  assert.equal(await endField.inputValue(), '9:20');
+  await position(page, 509);
+  await page.evaluate(() => window.fakePlayer.pauseVideo());
+  from = await grab();
+  await page.mouse.click(from.x, from.y);
+  await page.waitForFunction(() => Math.abs(window.fakePlayer.position - 534.5) < 1 && window.fakePlayer.state === 1);
+  assert.equal(await start.inputValue(), '8:29');
+
+  // Typed times: a start past the end takes the clip along.
+  await start.fill('1:09:29');
+  await start.press('Enter');
+  assert.equal(await endField.inputValue(), '1:10:20');
+  await start.fill('9:28');
+  await start.press('Enter');
+  await start.press('ArrowUp');
+  assert.equal(await start.inputValue(), '9:29');
+  await start.fill('nonsense');
+  await start.press('Escape');
+  assert.equal(await start.inputValue(), '9:29');
+  await endField.fill('10:20');
+  await endField.blur();
+  await editor.getByText('0:51 long').waitFor();
+  await start.press('ArrowDown');
+  await start.press('ArrowUp');
+
   // Playback repeats the clip.
   await page.waitForTimeout(1600);
   await jump(page, 620);
@@ -94,7 +133,7 @@ test('watching a clip keeps the saved position in the VOD', async t => {
 });
 
 test('a Kick clip plays on YouTube once the Kick recording is gone', async t => {
-  const { page } = await openApp(t, '/clip/youtube/video5?t=600-640&player=kick');
+  const { page } = await openApp(t, '/clip/kick/video5?t=600-640');
   await page.getByText('The Kick recording isn’t available, so this plays from YouTube.').waitFor();
   await position(page, 600);
 });
@@ -102,4 +141,24 @@ test('a Kick clip plays on YouTube once the Kick recording is gone', async t => 
 test('a damaged clip link says so', async t => {
   const { page } = await openApp(t, '/clip/youtube/video1?t=600');
   await page.getByText('This clip link is incomplete or damaged').waitFor();
+});
+
+test('a clip uses the viewer’s chat settings, but not their chat timing', async t => {
+  const { page } = await openApp(t, '/');
+  await page.context().addCookies([{ name: 'session', value: 'viewer', url: page.url() }]);
+  await page.evaluate(() => localStorage.setItem('omnivods:guest-prefs:v1', JSON.stringify({
+    chatSide: 'left', chatWidth: 300, showTimestamps: true, ignoredUsers: 'viewer18',
+  })));
+  const [request] = await Promise.all([
+    page.waitForRequest(r => r.url().includes('/api/vods/yt')),
+    page.goto(new URL('/clip/youtube/video1?t=600-640', page.url()).href),
+  ]);
+  // The server adds the viewer's own timing to a VOD only when it knows who asks.
+  assert.equal((await request.allHeaders()).cookie, undefined);
+  const chat = page.getByRole('dialog').getByRole('complementary', { name: 'Chat replay' });
+  await lastChatLine(page, 'message at 590s');
+  const box = await chat.boundingBox();
+  const dialog = await page.getByRole('dialog').boundingBox();
+  assert.ok(Math.abs(box.x - dialog.x) < 3 && Math.abs(box.width - 300) < 2, JSON.stringify({ box, dialog }));
+  assert.equal(await chat.getByText('message at 580s').count(), 0);
 });

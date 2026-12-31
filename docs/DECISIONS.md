@@ -55,5 +55,5 @@ Consequences: Before adding transcripts again, show that YouTube accepts the req
 Date: 2026-12-31 | Status: Accepted
 Decision: A clip link holds the VOD, start, end, player and optional title and chat timing (`web/src/lib/clip.ts`). The server stores nothing and no video is generated.
 Why: The owner wanted no generated files and chose this over saved short links (owner, 2026-12-31). It needs no sign-in, storage or moderation.
-Rejected: Short links saved on the server. They would allow a list of clips, view counts and deletion, but need storage and abuse limits.
+Rejected: Short links saved on the server. They would allow a list of clips, view counts and deletion, but need storage and abuse limits. Kick ids in links to VODs that are also on YouTube: the server forgets them when Kick deletes the recording, so the clip couldn't switch to YouTube. The path is `/clip/{player}/{YouTube id}` instead, with a Kick id only for VODs that are not on YouTube.
 Consequences: Links are longer, can't be listed or taken back, and anyone can edit the title in one. Links already shared must keep working when the format changes. A corrected chat timing is copied into the link and doesn't follow later corrections.

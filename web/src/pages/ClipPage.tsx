@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ExternalLink, RotateCcw } from 'lucide-react';
 import { api, type VODDetail } from '../api/client';
 import { ChatReplay } from '../components/chat/ChatReplay';
+import { findActiveChapterIndex } from '../components/chapters/ChapterPanel';
 import { ClipDialog, ClipStage } from '../components/clip/ClipDialog';
 import { ClipPlayer } from '../components/clip/ClipPlayer';
 import type { PlayerHandle } from '../components/player/types';
+import { readTvChatLayout } from '../components/tv/TvWatchOverlay';
+import { WatchSidebar } from '../components/watch/WatchSidebar';
 import { WatchSkeleton } from '../components/watch/WatchSkeleton';
 import { WatchTopBar } from '../components/watch/WatchTopBar';
+import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
 import { MIN_CLIP_SEC, parseClip, SEEK_SETTLE_MS, type Clip } from '../lib/clip';
 import { buildVodPath } from '../lib/customVodUrl';
@@ -21,6 +25,7 @@ const noSync = async () => undefined;
 export function ClipPage() {
   const { source, externalId } = useParams();
   const [searchParams] = useSearchParams();
+  const { preferences } = useAuth();
   const clip = useMemo(() => parseClip(source, externalId, searchParams), [source, externalId, searchParams]);
   const [loaded, setLoaded] = useState<{ id: string; vod?: VODDetail; error?: string } | null>(null);
   const vodId = clip?.vodId;
@@ -28,8 +33,9 @@ export function ClipPage() {
   useEffect(() => {
     if (!vodId) return;
     const controller = new AbortController();
+    // Without the account, because the viewer's own chat timing must not change what the maker saw.
     api
-      .getVOD(vodId, { signal: controller.signal })
+      .getVOD(vodId, { anonymous: true, signal: controller.signal })
       .then((vod) => setLoaded({ id: vodId, vod }))
       .catch((e) => {
         if (controller.signal.aborted) return;
@@ -39,7 +45,7 @@ export function ClipPage() {
   }, [vodId]);
 
   const current = loaded?.id === vodId ? loaded : null;
-  if (clip && !current) return <WatchSkeleton theaterMode={false} chatSide="right" />;
+  if (clip && !current) return <WatchSkeleton theaterMode={false} chatSide={preferences.chatSide === 'left' ? 'left' : 'right'} />;
   if (!clip || !current?.vod) {
     return (
       <div className="h-dvh bg-zinc-50 dark:bg-[#0b0c0e] text-zinc-700 dark:text-zinc-300 flex flex-col items-center justify-center gap-3 px-4 text-center">
@@ -52,6 +58,81 @@ export function ClipPage() {
   }
   return <ClipViewer key={`${source}/${externalId}?${searchParams}`} vod={current.vod} clip={clip} />;
 }
+
+/** The VOD page behind the window, blurred and standing still at the start of the clip. */
+const WatchPageBehind = memo(function WatchPageBehind({ vod, atSec, useKickPlayer }: {
+  vod: VODDetail;
+  atSec: number;
+  useKickPlayer: boolean;
+}) {
+  const { preferences, defaults } = useAuth();
+  const chatSide = preferences.chatSide === 'left' ? 'left' : 'right';
+  const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const { kickUUID, kickParts } = resolvePlaybackSource(vod, useKickPlayer);
+  const poster = vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl;
+  return (
+    <div inert aria-hidden="true" className="flex-1 min-h-0 flex flex-col blur-[3px]">
+      <WatchTopBar
+        vod={vod}
+        isCustomVod={false}
+        theaterMode={false}
+        currentTimeSec={atSec}
+        copiedAtSec={null}
+        handleShareAtTimestamp={noop}
+        useKickPlayer={useKickPlayer}
+        kickUUID={kickUUID}
+        preferKick={useKickPlayer}
+        switchPlayer={noop}
+        hasPlayerBar
+        theaterToggle={null}
+      />
+      <div
+        className={`flex-1 min-h-0 flex flex-col ${
+          chatSide === 'left'
+            ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse'
+            : 'max-lg:landscape:flex-row lg:flex-row'
+        }`}
+      >
+        <div className="relative flex-1 min-w-0 max-lg:portrait:flex-none max-lg:portrait:aspect-video overflow-hidden bg-zinc-900">
+          {/* The poster is small, so blur it more than the page around it. */}
+          {poster && <img src={poster} alt="" className="w-full h-full object-cover scale-110 blur-lg" />}
+        </div>
+        <WatchSidebar
+          vod={vod}
+          isCustomVod={false}
+          isAdmin={false}
+          isTvMode={false}
+          theaterMode={false}
+          tvChatLayout={readTvChatLayout()}
+          tvChatEditing={false}
+          chatWidth={preferences.chatWidth || null}
+          chatSide={chatSide}
+          toggleChatSide={noop}
+          chapterBarPos={(preferences.chapterBarPos ?? defaults.chapterBarPos) === 'video' ? 'video' : 'sidebar'}
+          toggleChapterBarPos={noop}
+          rightTab="chat"
+          setRightTab={noop}
+          chatSettingsOpen={false}
+          setChatSettingsOpen={noop}
+          chatSettingsBtnRef={settingsBtnRef}
+          vodChapters={vod.chapters}
+          activeChapterIdx={findActiveChapterIndex(vod.chapters, atSec)}
+          wholeTimeSec={atSec}
+          currentTimeSec={atSec}
+          effectiveDurationSec={vod.durationSec}
+          incompleteLwod={null}
+          syncingChapters={false}
+          isPlaying={false}
+          chatTimeGaps={findChatTimeGaps(kickParts)}
+          setReplayOrigin={noop}
+          handleSeek={noop}
+          handleChapterSeek={noop}
+          handleSaveSync={noSync}
+        />
+      </div>
+    </div>
+  );
+});
 
 function ClipViewer({ vod, clip }: { vod: VODDetail; clip: Clip }) {
   const navigate = useNavigate();
@@ -145,32 +226,10 @@ function ClipViewer({ vod, clip }: { vod: VODDetail; clip: Clip }) {
   const openVod = () => navigate(vodPath);
   const buttonClass =
     'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md text-[13px] font-semibold cursor-pointer';
-  const poster = vod.thumbnailUrl || vod.linkedKick?.thumbnailUrl;
 
   return (
     <div className="h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0c0e] dark:text-[#e4e6eb] overflow-hidden">
-      <div inert className="flex-1 min-h-0 flex flex-col">
-        <WatchTopBar
-          vod={vod}
-          isCustomVod={false}
-          theaterMode={false}
-          currentTimeSec={currentSec}
-          copiedAtSec={null}
-          handleShareAtTimestamp={noop}
-          useKickPlayer={useKickPlayer}
-          kickUUID={kickUUID}
-          preferKick={useKickPlayer}
-          switchPlayer={noop}
-          hasPlayerBar
-          theaterToggle={null}
-        />
-        <div className="flex-1 min-h-0 flex">
-          <div className="flex-1 bg-black flex items-center justify-center">
-            {poster && <img src={poster} alt="" className="w-full h-full object-contain" />}
-          </div>
-          <div className="max-lg:hidden w-[370px] xl:w-[400px] border-l border-zinc-200 dark:border-zinc-800/90 dark:bg-[#0e0f12]" />
-        </div>
-      </div>
+      <WatchPageBehind vod={vod} atSec={start} useKickPlayer={useKickPlayer} />
 
       <ClipDialog
         label={`Clip: ${title}`}

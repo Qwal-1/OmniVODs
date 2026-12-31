@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Check, ExternalLink, Link as LinkIcon, Play } from 'lucide-react';
 import type { VODDetail } from '../../api/client';
 import {
-  clipPath, defaultClipRange, MAX_CLIP_TITLE, moveClipEdge, SEEK_SETTLE_MS, setClipEdge, type ClipRange,
+  clipPath, defaultClipRange, MAX_CLIP_TITLE, SEEK_SETTLE_MS, setClipEdge, type ClipRange,
 } from '../../lib/clip';
 import { copyText } from '../../lib/copyText';
 import { formatHMS } from '../../lib/format';
@@ -12,6 +12,7 @@ import type { PlayerHandle } from '../player/types';
 import { ClipDialog, ClipStage } from './ClipDialog';
 import { ClipPlayer } from './ClipPlayer';
 import { ClipTrimBar } from './ClipTrimBar';
+import { TimeField } from './TimeField';
 
 const noSync = async () => undefined;
 /** After the end moves, play this much before it, so the maker hears how the clip ends. */
@@ -54,6 +55,11 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
     if (isPlaying && loopingRef.current && sec >= end && Date.now() > settleUntilRef.current) seek(start);
   }, [seek]);
 
+  const playFrom = (sec: number) => {
+    seek(sec);
+    playerRef.current?.play?.();
+  };
+
   const commit = (next: ClipRange, edge: 'start' | 'end') => {
     rangeRef.current = next;
     setRange(next);
@@ -73,19 +79,11 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
     'inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-md text-[13px] cursor-pointer bg-zinc-200 hover:bg-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-100';
   const edgeControls = (edge: 'start' | 'end', label: string) => (
     <div className="flex items-center gap-1">
-      <span className="w-8 text-xs text-zinc-500 dark:text-zinc-400">{label}</span>
-      {[-1, 1].map((step) => (
-        <button
-          key={step}
-          type="button"
-          onClick={() => commit(moveClipEdge(range, edge, range[edge] + step, durationSec), edge)}
-          aria-label={`${label} one second ${step < 0 ? 'earlier' : 'later'}`}
-          className={`${buttonClass} w-9 px-0 text-xs ${step < 0 ? 'order-1' : 'order-3'}`}
-        >
-          {step < 0 ? '−1' : '+1'}
-        </button>
-      ))}
-      <span className="order-2 min-w-[62px] text-center text-sm font-semibold tabular-nums">{formatHMS(range[edge])}</span>
+      <TimeField
+        label={label}
+        sec={range[edge]}
+        onChange={(sec) => commit(setClipEdge(range, edge, sec, durationSec), edge)}
+      />
       <button
         type="button"
         onClick={() => {
@@ -96,7 +94,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
         }}
         aria-label={`Set ${label.toLowerCase()} to the current moment`}
         title="Use the moment the video is at now"
-        className="order-4 h-9 px-2 text-xs text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-sky-100 cursor-pointer whitespace-nowrap"
+        className="h-9 px-2 text-xs text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-sky-100 cursor-pointer whitespace-nowrap"
       >
         Set here
       </button>
@@ -106,6 +104,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
   return (
     <ClipDialog
       label="Create a clip"
+      barsPx={267}
       closeLabel="Close the clip editor"
       onClose={onClose}
       header={<h2 className="flex-1 text-[15px] font-semibold">Create a clip</h2>}
@@ -155,7 +154,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
             setRange(next);
           }}
           onCommit={commit}
-          onSeek={seek}
+          onPlayFrom={playFrom}
         />
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
           {edgeControls('start', 'Start')}
@@ -174,10 +173,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
           />
           <button
             type="button"
-            onClick={() => {
-              seek(range.start);
-              playerRef.current?.play?.();
-            }}
+            onClick={() => playFrom(range.start)}
             className={`${buttonClass} max-sm:flex-1`}
           >
             <Play className="w-3.5 h-3.5 fill-current" />

@@ -42,3 +42,10 @@ export function subjectColor(subject: string): string {
   }
   return 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/30';
 }
+
+/** Reads `1:02:03`, `2:03` or plain seconds. Returns null for anything else. */
+export function parseHMS(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d+(:\d{1,2}){0,2}$/.test(trimmed)) return null;
+  return trimmed.split(':').reduce((sec, part) => sec * 60 + Number(part), 0);
+}
