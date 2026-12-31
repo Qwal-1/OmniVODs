@@ -73,43 +73,43 @@
 }
 
 @media (hover: hover) {
-  .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) {
+  .split-thumb:has(.split-to-youtube:is(:hover, :focus-visible)) {
     --split-seam: 64;
     transition: --split-seam 0s calc(var(--split-time) * 0.5);
   }
-  .split-thumb:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) {
+  .split-thumb:has(.split-to-kick:is(:hover, :focus-visible)) {
     --split-seam: -64;
     transition: --split-seam 0s calc(var(--split-time) * 0.5);
   }
-  .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .split-kick-logo,
-  .split-thumb:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .split-youtube-logo {
+  .split-thumb:has(.split-to-youtube:is(:hover, :focus-visible)) .split-kick-logo,
+  .split-thumb:has(.split-to-kick:is(:hover, :focus-visible)) .split-youtube-logo {
     opacity: 0.55;
     scale: 0.7;
   }
   /* The player you would open grows, the other one shrinks. */
-  .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .split-youtube-logo,
-  .split-thumb:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .split-kick-logo {
+  .split-thumb:has(.split-to-youtube:is(:hover, :focus-visible)) .split-youtube-logo,
+  .split-thumb:has(.split-to-kick:is(:hover, :focus-visible)) .split-kick-logo {
     scale: 1.7;
   }
   /* Two names for one blink, because changing sides has to start it again. */
-  .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .split-blink {
+  .split-thumb:has(.split-to-youtube:is(:hover, :focus-visible)) .split-blink {
     animation: split-blink-youtube var(--split-time) 40ms ease-in-out;
   }
-  .split-thumb:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .split-blink {
+  .split-thumb:has(.split-to-kick:is(:hover, :focus-visible)) .split-blink {
     animation: split-blink-kick var(--split-time) 40ms ease-in-out;
   }
   /* The watched eye below looks at the side you point at. A closed one stays closed. */
   .vod-card .eye-lid {
     transition: transform 200ms;
   }
-  .vod-card:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .eye-pupil {
+  .vod-card:has(.split-to-youtube:is(:hover, :focus-visible)) .eye-pupil {
     transform: translate(-19px, -9px);
   }
-  .vod-card:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .eye-pupil {
+  .vod-card:has(.split-to-kick:is(:hover, :focus-visible)) .eye-pupil {
     transform: translate(21px, -9px);
   }
-  .vod-card:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .eye-lid,
-  .vod-card:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .eye-lid {
+  .vod-card:has(.split-to-youtube:is(:hover, :focus-visible)) .eye-lid,
+  .vod-card:has(.split-to-kick:is(:hover, :focus-visible)) .eye-lid {
     transform: translateY(-30px);
   }
 }

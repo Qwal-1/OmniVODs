@@ -5,7 +5,7 @@ import type { VODListItem } from '../../api/client';
 import { buildVodPath } from '../../lib/customVodUrl';
 import { formatHMS } from '../../lib/format';
 import { progressPercent, runtimeSec } from '../../lib/libraryProgress';
-import { PlatformLink } from './PlatformLink';
+import { PlatformLogo } from './PlatformLogo';
 import { SplitThumbnail } from './SplitThumbnail';
 
 export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; index: number; watched: boolean }) {
@@ -52,13 +52,6 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
     ) : null;
 
   if (!hasSplit) {
-    const externalHref =
-      vod.source === 'youtube'
-        ? `https://youtu.be/${encodeURIComponent(vod.externalId)}`
-        : !vod.externalId.startsWith('hls-')
-          ? `https://kick.com/destiny/videos/${encodeURIComponent(vod.externalId)}`
-          : null;
-
     return (
       <div className="relative aspect-video rounded-xl bg-black overflow-hidden">
         <Link to={watchBase} className="block w-full h-full after:absolute after:inset-0 after:bg-linear-135 after:from-black/60 after:to-30%">
@@ -78,9 +71,8 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
           )}
         </Link>
 
-        <PlatformLink
+        <PlatformLogo
           platform={vod.source === 'youtube' ? 'youtube' : 'kick'}
-          href={externalHref}
           className="absolute top-2 left-2 z-30"
         />
 
@@ -99,8 +91,6 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
   }
 
   const kickThumb = vod.linkedKick?.thumbnailUrl || vod.thumbnailUrl;
-  const ytExternalUrl = `https://youtu.be/${encodeURIComponent(vod.externalId)}`;
-  const kickExternalUrl = `https://kick.com/${encodeURIComponent(vod.linkedKick?.slug || 'destiny')}/videos/${encodeURIComponent(vod.linkedKick!.uuid)}`;
   const image = (src: string, alt: string, extra?: ImgHTMLAttributes<HTMLImageElement>) =>
     src ? (
       <img
@@ -119,7 +109,6 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
     <SplitThumbnail
       youtube={{
         to: watchBase,
-        externalHref: ytExternalUrl,
         image: image(ytThumb, `${vod.title} (YouTube)`, {
           fetchPriority: imgFetchPriority,
           onError: handleYtImgError,
@@ -128,7 +117,6 @@ export function VODCardThumbnail({ vod, index, watched }: { vod: VODListItem; in
       }}
       kick={{
         to: buildVodPath(vod, true),
-        externalHref: kickExternalUrl,
         image: image(kickThumb, `${vod.title} (Kick)`),
       }}
     >

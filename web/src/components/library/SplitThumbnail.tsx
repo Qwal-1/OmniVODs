@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { PlatformLink } from './PlatformLink';
+import { PlatformLogo } from './PlatformLogo';
 import './split-thumbnail.css';
 
 const STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
@@ -41,7 +41,6 @@ const LASHES = [
 
 interface Side {
   to: string;
-  externalHref: string;
   image: ReactNode;
 }
 
@@ -89,8 +88,8 @@ export function SplitThumbnail({ youtube, kick, children }: { youtube: Side; kic
         aria-label="Watch on Kick"
       />
 
-      <PlatformLink platform="youtube" href={youtube.externalHref} className="split-youtube-logo absolute top-2 left-2 z-30" />
-      <PlatformLink platform="kick" href={kick.externalHref} className="split-kick-logo absolute bottom-2 right-2 z-30" />
+      <PlatformLogo platform="youtube" className="split-youtube-logo absolute top-2 left-2 z-30" />
+      <PlatformLogo platform="kick" className="split-kick-logo absolute bottom-2 right-2 z-30" />
       {children}
     </div>
   );
