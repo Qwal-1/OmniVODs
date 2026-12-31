@@ -1,0 +1,123 @@
+/* Polls in the look of the chat panel, still laid out like the ones in DGG chat.
+   Android TV mode keeps the plain classes in the markup. */
+html:not(.tv-mode) .poll-widget {
+  --poll-muted: color-mix(in srgb, var(--menu-ink) 78%, transparent);
+  --poll-track: color-mix(in srgb, var(--menu-ink) 8%, var(--lid-field));
+  --poll-open: #c5525a;
+  --poll-won: #2f8550;
+  margin: 8px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: var(--lid-surface);
+  color: var(--menu-ink);
+  box-shadow: none;
+  font-size: 13px;
+
+  .poll-header {
+    margin-bottom: 9px;
+  }
+  .poll-meta {
+    color: var(--poll-muted);
+    font-size: 12px;
+    line-height: 1.35;
+    opacity: 1;
+  }
+  .poll-question {
+    margin-top: 3px;
+    font-size: 14.5px;
+  }
+  .poll-options:not(.grid) > * + * {
+    margin-top: 6px;
+  }
+  .poll-options.grid {
+    gap: 5px;
+  }
+  /* In a narrow column the count moves below the text, which would otherwise break after every word. */
+  .poll-options.grid .poll-info {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .poll-options.grid .poll-text {
+    flex-basis: 64px;
+  }
+  .poll-options.grid .poll-count {
+    margin-left: auto;
+  }
+  .poll-option {
+    min-width: 0;
+    padding: 6px 9px;
+    border-radius: 9px;
+    background: var(--lid-field);
+  }
+  .poll-option :is(.poll-number, .poll-text, .poll-count) {
+    padding: 0;
+    font-size: 13px;
+  }
+  .poll-track {
+    height: 7px;
+    margin-top: 5px;
+    border-radius: 4px;
+    background: var(--poll-track);
+  }
+  .poll-bar {
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--menu-ink) 55%, var(--poll-track));
+    box-shadow: none;
+  }
+  .poll-bar[data-state='open'] {
+    background: var(--poll-open);
+  }
+  .poll-bar[data-state='won'] {
+    background: var(--poll-won);
+  }
+  .poll-footer {
+    margin-top: 10px;
+    color: var(--poll-muted);
+    font-size: 12px;
+  }
+  .poll-time {
+    padding: 0;
+    border-radius: 2px;
+    background: var(--poll-track);
+  }
+  .poll-time > div {
+    border-radius: 2px;
+    background: var(--menu-accent);
+    box-shadow: none;
+  }
+}
+html.dark:not(.tv-mode) .poll-widget {
+  --poll-track: color-mix(in srgb, #000 30%, var(--lid-surface));
+  --poll-open: #f09a9f;
+  --poll-won: #98dba6;
+}
+html:not(.tv-mode) .poll-widget[data-dense] {
+  padding: 9px 11px;
+
+  .poll-header {
+    margin-bottom: 7px;
+  }
+  .poll-options:not(.grid) > * + * {
+    margin-top: 4px;
+  }
+  .poll-option {
+    padding: 4px 8px 5px;
+  }
+  .poll-option :is(.poll-number, .poll-text) {
+    font-size: 12px;
+  }
+  .poll-option .poll-count {
+    font-size: 11.5px;
+  }
+  .poll-track {
+    margin-top: 4px;
+  }
+  .poll-footer {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 1023px) {
+  html:not(.tv-mode) .poll-widget {
+    margin: 6px;
+  }
+}

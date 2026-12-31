@@ -138,15 +138,15 @@ test('the card of a user opens on a right-click and highlights that user', async
   await page.locator('.chat-mark').first().waitFor();
 });
 
-test('the player reaches past its frame, so rounding leaves no black edge', async t => {
+test('the player fits its frame exactly, so nothing of the video is cut off', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
-  const frame = page.locator('.player-picture iframe');
+  const frame = page.locator('.watch-video iframe');
   await frame.waitFor();
   for (const [width, height] of [[1920, 950], [1441, 903], [390, 844]]) {
     await page.setViewportSize({ width, height });
     const [inner, outer] = await frame.evaluate(el => [el, el.parentElement].map(item => item.getBoundingClientRect().toJSON()));
-    for (const [side, sign] of [['left', 1], ['top', 1], ['right', -1], ['bottom', -1]]) {
-      assert.ok(Math.abs((outer[side] - inner[side]) * sign - 3) < 0.1, `${side} at ${width}`);
+    for (const side of ['left', 'top', 'right', 'bottom']) {
+      assert.ok(Math.abs(outer[side] - inner[side]) < 0.1, `${side} at ${width}`);
     }
   }
 });

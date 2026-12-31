@@ -97,3 +97,8 @@ Date: 2026-12-31 | Status: Accepted (changes which settings D-012 puts on the ba
 Decision: Speed, subtitles, quality and audio-only have a button on a wide bar. The heatmap settings are in the settings menu. On a narrow bar or an upright phone all of them are in the menu, and one that is changed also gets a button, speed first. `PlayerSettings` measures what fits. If the first one doesn't, the total time gives up its place.
 Why: The owner changes speed often on a phone and seldom changes the heatmap (owner, 2026-12-31).
 Rejected: Fixed widths per screen size, because the time and the live buttons vary in length.
+
+## D-015: Polls keep the layout of DGG chat but take the theme's colours
+Date: 2026-12-31 | Status: Accepted
+Decision: Order, texts and bars stay as in DGG chat. Panel, boxes and time bar follow the colour theme. Red while voting and green for the winner are the same two pastels in every theme. Android TV keeps the DGG colours.
+Why: The grey and bright blue boxes were left over from the old design, but viewers know the layout (owner, 2026-12-31).

@@ -430,14 +430,3 @@ html:not(.tv-mode) button:focus-visible .play-lid {
     transition: none;
   }
 }
-
-/* Players round the picture to whole pixels, which can leave a thin black edge beside it.
-   A little larger than its frame, that edge is cut off. A video of another shape keeps its bars. */
-html:not(.tv-mode) .player-picture > :is(iframe, video) {
-  position: absolute;
-  top: -3px;
-  left: -3px;
-  width: calc(100% + 6px);
-  max-width: none;
-  height: calc(100% + 6px);
-}

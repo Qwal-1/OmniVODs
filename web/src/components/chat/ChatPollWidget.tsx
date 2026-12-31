@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { DggPoll } from '../../api/client';
 import { MessageText } from './ChatMessageRenderer';
 import type { DggAssetMaps } from './dggAssets';
+import './chat-poll.css';
 
 const EMPTY_NICKS = new Map<string, string>();
 const SIM_STEPS = 24;
@@ -122,16 +123,16 @@ export const ChatPollWidget = memo(function ChatPollWidget({
 
   return (
     <div
+      data-dense={isDense || undefined}
       className={`poll-widget m-1 rounded-[4px] bg-zinc-200 dark:bg-[#2f2f2f] text-zinc-900 dark:text-[#dedede] shadow-md shrink-0 flex flex-col min-h-0 max-h-[50%] overflow-hidden ${
         isDense
           ? 'px-2.5 py-1.5 text-[12px] max-lg:px-2 max-lg:py-1 max-lg:text-[11.5px]'
           : 'px-3 py-2 max-lg:px-2.5 max-lg:py-1.5 text-[13px] max-lg:text-[12px]'
       }`}
     >
-      {/* .poll-header */}
-      <div className={`flex flex-col w-full shrink-0 ${isDense ? 'mb-1.5' : 'mb-2 max-lg:mb-1.5'}`}>
+      <div className={`poll-header flex flex-col w-full shrink-0 ${isDense ? 'mb-1.5' : 'mb-2 max-lg:mb-1.5'}`}>
         <div className="flex items-center justify-between gap-2 w-full">
-          <div className="flex items-center justify-between gap-2 flex-1 min-w-0 opacity-60 dark:opacity-50 text-[11px] max-lg:text-[10.5px] leading-tight">
+          <div className="poll-meta flex items-center justify-between gap-2 flex-1 min-w-0 opacity-60 dark:opacity-50 text-[11px] max-lg:text-[10.5px] leading-tight">
             <span className="truncate">{headerLabel}</span>
             <span
               className="tabular-nums shrink-0 mr-1"
@@ -150,7 +151,7 @@ export const ChatPollWidget = memo(function ChatPollWidget({
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
-        <div className="font-bold leading-snug break-words line-clamp-2 mt-0.5">
+        <div className="poll-question font-bold leading-snug break-words line-clamp-2 mt-0.5">
           <MessageText
             text={poll.question}
             assets={assets}
@@ -161,9 +162,8 @@ export const ChatPollWidget = memo(function ChatPollWidget({
         </div>
       </div>
 
-      {/* .poll-options */}
       <div
-        className={`flex-1 min-h-0 overflow-y-auto dgg-scroll ${
+        className={`poll-options flex-1 min-h-0 overflow-y-auto dgg-scroll ${
           isGrid
             ? 'grid grid-cols-2 gap-1'
             : isDense
@@ -185,17 +185,16 @@ export const ChatPollWidget = memo(function ChatPollWidget({
           return (
             <div
               key={`${poll.id}-${idx}`}
-              className={`rounded-[5px] bg-white dark:bg-[#222222] ${
+              className={`poll-option rounded-[5px] bg-white dark:bg-[#222222] ${
                 isDense ? 'px-2 py-1 max-lg:py-0.5' : 'px-2 py-1'
               }`}
             >
-              {/* .opt-info */}
-              <div className="flex items-start gap-1.5 min-w-0">
-                <span className="rounded-[3px] px-0.5 text-[11px] max-lg:text-[10.5px] font-bold leading-snug shrink-0">
+              <div className="poll-info flex items-start gap-1.5 min-w-0">
+                <span className="poll-number rounded-[3px] px-0.5 text-[11px] max-lg:text-[10.5px] font-bold leading-snug shrink-0">
                   {idx + 1}
                 </span>
                 <span
-                  className={`flex-1 min-w-0 font-medium leading-snug break-words ${
+                  className={`poll-text flex-1 min-w-0 font-medium leading-snug break-words ${
                     isDense
                       ? 'text-[11.5px] max-lg:text-[11px]'
                       : 'text-[12px] max-lg:text-[11.5px]'
@@ -210,7 +209,7 @@ export const ChatPollWidget = memo(function ChatPollWidget({
                   />
                 </span>
                 <span
-                  className={`font-medium leading-snug tabular-nums whitespace-nowrap shrink-0 ${
+                  className={`poll-count font-medium leading-snug tabular-nums whitespace-nowrap shrink-0 ${
                     isDense ? 'text-[11px] max-lg:text-[10.5px]' : 'text-[11.5px] max-lg:text-[11px]'
                   }`}
                 >
@@ -218,14 +217,14 @@ export const ChatPollWidget = memo(function ChatPollWidget({
                 </span>
               </div>
 
-              {/* .opt-bar */}
               <div
-                className={`w-full overflow-hidden bg-zinc-200 dark:bg-[#111111] rounded-[3px] mt-1 ${
+                className={`poll-track w-full overflow-hidden bg-zinc-200 dark:bg-[#111111] rounded-[3px] mt-1 ${
                   isDense ? 'h-[6px] max-lg:h-[5px]' : 'h-[7px] max-lg:h-[6px]'
                 }`}
               >
                 <div
-                  className={`h-full rounded-[3px] transition-[width,background-color] duration-700 ease-out shadow-[1px_1px_3px_rgba(0,0,0,0.1)] ${barColor}`}
+                  data-state={isClosed ? (isWinner ? 'won' : 'lost') : 'open'}
+                  className={`poll-bar h-full rounded-[3px] transition-[width,background-color] duration-700 ease-out shadow-[1px_1px_3px_rgba(0,0,0,0.1)] ${barColor}`}
                   style={{ width: `${pct}%` }}
                 />
               </div>
@@ -234,16 +233,15 @@ export const ChatPollWidget = memo(function ChatPollWidget({
         })}
       </div>
 
-      {/* .poll-footer */}
       <div
-        className={`shrink-0 flex items-center text-[11px] max-lg:text-[10.5px] text-zinc-600 dark:text-[#999999] ${
+        className={`poll-footer shrink-0 flex items-center text-[11px] max-lg:text-[10.5px] text-zinc-600 dark:text-[#999999] ${
           isDense ? 'mt-1.5' : 'mt-2 max-lg:mt-1.5'
         }`}
       >
         {isClosed ? (
           <span>Poll ended</span>
         ) : (
-          <div className="w-full bg-zinc-300 dark:bg-[#222222] overflow-hidden p-[2px] rounded-[5px]">
+          <div className="poll-time w-full bg-zinc-300 dark:bg-[#222222] overflow-hidden p-[2px] rounded-[5px]">
             <div
               className="h-[4px] bg-[#0079bf] rounded-[3px] shadow-[1px_1px_3px_rgba(0,0,0,0.1)] transition-[width] duration-200 linear"
               style={{ width: `${remainingPct}%` }}
