@@ -37,7 +37,7 @@ export function LibraryHeader({
 }) {
   return (
     <header className="sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-3">
+      <div className="max-w-7xl mx-auto px-4 max-sm:px-3 py-2 flex items-center justify-between gap-3 max-sm:gap-1">
         <Link to="/" onClick={onHome} className="shrink-0 rounded-lg">
           <Brand />
         </Link>
@@ -59,12 +59,12 @@ export function LibraryHeader({
             onClick={toggleFilters}
             aria-expanded={showFilters}
             title="Search and filter"
-            className={`${buttonClass} ${showFilters ? 'bg-zinc-200 dark:bg-white/15' : ''}`}
+            className={`${buttonClass} relative ${showFilters ? 'bg-zinc-200 dark:bg-white/15' : ''}`}
           >
             <Search className="w-[18px] h-[18px]" />
             <span className="max-sm:sr-only">Search</span>
             {activeFilterCount > 0 && (
-              <span className="min-w-5 px-1.5 rounded-full bg-go text-on-go text-xs font-bold leading-5 text-center">
+              <span className="min-w-5 px-1.5 max-sm:absolute max-sm:top-0 max-sm:right-0 max-sm:min-w-4 max-sm:px-1 rounded-full bg-go text-on-go text-xs max-sm:text-[10px] font-bold leading-5 max-sm:leading-4 text-center">
                 {activeFilterCount}
               </span>
             )}

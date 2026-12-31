@@ -199,3 +199,13 @@ test('an empty search names what was searched for and can be cleared', async t =
   await waitForTitles(page, allTitles);
   await page.waitForURL(url => !url.searchParams.has('q'));
 });
+
+test('the header fits on a phone while a search is active', async t => {
+  const { page } = await openApp(t, '/');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { user: null, providers: ['dgg'] } }));
+  await page.goto(new URL('/?q=chess', page.url()).href);
+  await waitForTitles(page, ['Chess with viewers', 'Late night chess']);
+  const box = await page.getByRole('button', { name: 'Sign in' }).boundingBox({ timeout: 5000 });
+  assert.ok(box.x + box.width <= 360, `the button ends at ${box.x + box.width}`);
+});
