@@ -29,8 +29,8 @@ test('chat alone can be paused, skipped through and sped up', async t => {
   const press = name => () => page.getByRole('button', { name, exact: true }).click();
   assert.equal(await moves(press('Back 10 seconds')), -10);
   assert.equal(await moves(press('Forward 10 seconds')), 10);
-  assert.equal(await moves(press('Back 5 minutes')), -300);
-  assert.equal(await moves(press('Forward 30 seconds')), 30);
+  assert.equal(await moves(press('Back 1 minute')), -60);
+  assert.equal(await moves(press('Forward 1 minute')), 60);
   await page.locator('body').click({ position: { x: 5, y: 400 } });
   assert.equal(await moves(() => page.keyboard.press('ArrowLeft')), -10);
   assert.equal(await moves(() => page.keyboard.press('Shift+ArrowRight')), 60);
@@ -60,37 +60,66 @@ test('the line of the chat-only page moves within the day once it is let go', as
   assert.ok(Math.abs(await playhead() - day - 12 * HOUR) < 5 * 60_000);
 });
 
-test('the chat-only page opens its time window, chat settings and further skips', async t => {
-  const { page, moves } = await openChat(t);
+test('the chat-only page has its controls above chat, with the window for the time and the chat settings', async t => {
+  const { page } = await openChat(t);
+  const bar = await page.locator('.chat-only-bar').boundingBox();
+  const chat = await page.locator('.chat-surface').boundingBox();
+  assert.ok(bar.y + bar.height <= chat.y + 1, JSON.stringify({ bar, chat }));
+  assert.deepEqual(await page.locator('.chat-only-play button').evaluateAll(els => els.map(el => el.getAttribute('aria-label'))),
+    ['Back 1 minute', 'Back 10 seconds', 'Play chat replay', 'Forward 10 seconds', 'Forward 1 minute']);
   await page.getByTitle('Jump to another date and time').click();
   await page.getByRole('dialog', { name: 'Jump to a date and time' }).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Chat settings', exact: true }).click();
   await page.getByText('Show timestamps').waitFor();
-  await page.keyboard.press('Escape');
+});
 
-  for (const [title, side] of [['Align chat left', 'left'], ['Align chat right', 'right'], ['Full width', 'full']]) {
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    await page.getByRole('button', { name: title }).click();
-    await page.keyboard.press('Escape');
-    const box = await page.locator('main').boundingBox();
-    if (side !== 'right') assert.ok(box.x < 12, `${side} starts at ${box.x}`);
-    if (side !== 'left') assert.ok(box.x + box.width > 1268, `${side} ends at ${box.x + box.width}`);
+test('buttons on the bar place chat left, right, in the middle or over the whole width', async t => {
+  const { page } = await openChat(t);
+  const place = async title => {
+    const button = page.getByRole('button', { name: title });
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    const { x, width } = await page.locator('main').boundingBox();
+    return { left: x, right: 1280 - x - width };
+  };
+  const left = await place('Align chat left');
+  assert.ok(left.left < 12 && left.right > 300, JSON.stringify(left));
+  const right = await place('Align chat right');
+  assert.ok(right.right < 12 && right.left > 300, JSON.stringify(right));
+  const middle = await place('Center chat');
+  assert.ok(Math.abs(middle.left - middle.right) < 2, JSON.stringify(middle));
+  const full = await place('Full width');
+  assert.ok(full.left < 12 && full.right < 12, JSON.stringify(full));
+  await place('Align chat right');
+  await page.reload();
+  assert.equal(await page.getByRole('button', { name: 'Align chat right' }).getAttribute('aria-pressed'), 'true');
+});
+
+test('every control of the chat-only page fits in a narrow window or panel', async t => {
+  const { page } = await openChat(t);
+  const problems = [];
+  const check = async what => problems.push(...(await page.evaluate(() => {
+    const pane = document.querySelector('main').getBoundingClientRect();
+    const boxes = [...document.querySelectorAll('.chat-only-bar :is(button, input), .watch-bar :is(button, a)')]
+      .map(el => ({ name: el.title, inPane: Boolean(el.closest('main')), box: el.getBoundingClientRect() }))
+      .filter(({ box }) => box.width);
+    return boxes.flatMap(({ name, inPane, box }, i) => {
+      const cut = box.left < (inPane ? pane.left : 0) || box.right > (inPane ? pane.right : innerWidth) + 0.5;
+      const on = boxes.slice(i + 1).find(({ box: b }) =>
+        box.left < b.right - 1 && b.left < box.right - 1 && box.top < b.bottom - 1 && b.top < box.bottom - 1);
+      return [...(cut ? [`${name} is cut off`] : []), ...(on ? [`${name} is on ${on.name}`] : [])];
+    });
+  })).map(problem => `${what}: ${problem}`));
+  for (const width of [240, 400, 600, 690, 768]) {
+    await page.locator('main').evaluate((el, px) => el.style.setProperty('--chat-only-width', `${px}px`), width);
+    await check(`panel of ${width}px`);
   }
-
-  // As narrow as a popup. The bar has no room for the further skips, so the menu has them.
-  for (const width of [300, 400]) {
+  for (const width of [300, 340, 400]) {
     await page.setViewportSize({ width, height: 600 });
-    assert.equal(await moves(async () => {
-      await page.getByRole('button', { name: 'More', exact: true }).click();
-      await page.getByRole('button', { name: 'Back 5 minutes' }).click();
-      await page.keyboard.press('Escape');
-    }), -300);
-    const cutOff = await page.locator('.chat-only-bar button, .watch-bar button').evaluateAll(els => els
-      .filter(el => el.getBoundingClientRect().width && (el.getBoundingClientRect().right > innerWidth + 0.5 || el.getBoundingClientRect().left < 0))
-      .map(el => el.title));
-    assert.deepEqual(cutOff, [], `at ${width}px`);
+    await check(`window of ${width}px`);
   }
+  assert.deepEqual(problems, []);
 });
 
 test('dragging the edge of the chat-only page resizes chat, and a double-click resets it', async t => {

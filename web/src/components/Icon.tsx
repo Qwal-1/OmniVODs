@@ -8,14 +8,28 @@ const SHAPES = {
     <>
       <path d="M6.3 5.6A9 9 0 1 0 12 3" />
       <path d="M12.4 .7v4.6L8.6 3z" {...solid} strokeWidth="1.2" />
-      <TenText />
+      <RingText text="10" />
     </>
   ),
   forward10: (
     <>
       <path d="M17.7 5.6A9 9 0 1 1 12 3" />
       <path d="M11.6 .7v4.6L15.4 3z" {...solid} strokeWidth="1.2" />
-      <TenText />
+      <RingText text="10" />
+    </>
+  ),
+  back60: (
+    <>
+      <path d="M6.3 5.6A9 9 0 1 0 12 3" />
+      <path d="M12.4 .7v4.6L8.6 3z" {...solid} strokeWidth="1.2" />
+      <RingText text="1m" />
+    </>
+  ),
+  forward60: (
+    <>
+      <path d="M17.7 5.6A9 9 0 1 1 12 3" />
+      <path d="M11.6 .7v4.6L15.4 3z" {...solid} strokeWidth="1.2" />
+      <RingText text="1m" />
     </>
   ),
   volume: (
@@ -135,7 +149,7 @@ const SHAPES = {
   ),
 } satisfies Record<string, ReactNode>;
 
-function TenText() {
+function RingText({ text }: { text: string }) {
   return (
     <text
       x="12"
@@ -148,7 +162,7 @@ function TenText() {
       letterSpacing="-.4"
       fontFamily="Gabarito, ui-sans-serif, system-ui, sans-serif"
     >
-      10
+      {text}
     </text>
   );
 }

@@ -1,25 +1,27 @@
 /* Links, names and small text in chat, as plain as on destiny.gg: a link is only coloured, and one from a
-   message tagged NSFW, NSFL or spoiler has a thin dashed line in the colour DGG uses for it.
+   message tagged NSFW, NSFL or spoiler has a dashed line in the colour DGG uses for it,
+   twice as thick as there because it was hard to see.
    Light themes have darker versions. Android TV mode keeps the classes in the markup. */
 html:not(.tv-mode) {
   --chat-link: #00608c;
   --chat-link-visited: #6d2fb5;
-  --chat-nsfw: #d40000;
-  --chat-nsfl: #7a7200;
-  --chat-spoiler: #c0307e;
+  --chat-nsfw: #b80000;
+  --chat-nsfl: #5c5600;
+  --chat-spoiler: #a3205f;
   --chat-green: #2f5c0b;
 }
 html.dark:not(.tv-mode),
 html:not(.tv-mode) .dark {
   --chat-link: #02c2ff;
   --chat-link-visited: #c39bf0;
-  --chat-nsfw: #ff3b3b;
+  --chat-nsfw: #ff4d4d;
   --chat-nsfl: #fff000;
   --chat-spoiler: #ff80ce;
   --chat-green: #86c23c;
 }
 .chat-link {
-  border-bottom: 1px dashed transparent;
+  border-bottom: 2px dashed transparent;
+  padding-bottom: 1px;
   color: var(--chat-link);
   overflow-wrap: anywhere;
 }

@@ -26,7 +26,7 @@ async function openWithLines(t, query = '') {
 }
 
 /** The colours of an element on what is painted behind it, and their contrast. */
-const contrast = locator => locator.evaluate(el => {
+const contrast = (locator, part = 'color') => locator.evaluate((el, part) => {
   const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   const over = (colour, fresh) => {
     if (fresh) canvas.clearRect(0, 0, 1, 1);
@@ -47,10 +47,10 @@ const contrast = locator => locator.evaluate(el => {
     over(stop, true);
     let back;
     for (const colour of chain) back = over(colour);
-    const [a, b] = [luminance(back), luminance(over(getComputedStyle(el).color))];
+    const [a, b] = [luminance(back), luminance(over(getComputedStyle(el)[part]))];
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   }));
-});
+}, part);
 
 test('a tagged link has only a dashed line, and no badge', async t => {
   const page = await openWithLines(t);
@@ -67,7 +67,7 @@ test('a tagged link has only a dashed line, and no badge', async t => {
   for (const [link, title] of [[nsfw, /NSFW/], [nsfl, /NSFL/], [spoiler, /Spoiler/]]) {
     assert.match(link.title, title);
     assert.match(link.text, /^https:/);
-    assert.deepEqual([link.line, link.width, link.badges], ['dashed', '1px', 0]);
+    assert.deepEqual([link.line, link.width, link.badges], ['dashed', '2px', 0]);
     assert.equal(link.background, 'rgba(0, 0, 0, 0)');
     assert.notEqual(link.lineColour, 'rgba(0, 0, 0, 0)');
   }
@@ -91,6 +91,10 @@ test('names, links and highlighted names are readable in every theme', async t =
         for (const [part, locator] of Object.entries(what)) {
           const ratio = await contrast(locator);
           if (ratio < 4.5) problems.push(`${mode} ${palette || 'blue-violet'} ${part} ${ratio.toFixed(2)}`);
+        }
+        for (const tagged of await page.locator('.externallink[data-tag]').all()) {
+          const ratio = await contrast(tagged, 'borderBottomColor');
+          if (ratio < 4.5) problems.push(`${mode} ${palette || 'blue-violet'} line ${await tagged.getAttribute('data-tag')} ${ratio.toFixed(2)}`);
         }
       }
     }

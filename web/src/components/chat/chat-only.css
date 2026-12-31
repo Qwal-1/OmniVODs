@@ -1,4 +1,4 @@
-/* The page with only chat: the panel of the watch page, with the player's buttons below the messages. */
+/* The page with only chat: the panel of the watch page, with the player's buttons above the messages. */
 .chat-only-stage {
   flex: 1;
   display: flex;
@@ -34,11 +34,9 @@
     border-radius: 18px 18px 0 0;
   }
 }
-/* The settings open right above their button. */
+/* The settings open right below their button. */
 .chat-only-pane .chat-settings {
-  top: auto;
   right: 8px;
-  bottom: 8px;
   left: auto;
 }
 
@@ -49,31 +47,61 @@
   position: relative;
   z-index: 31;
   flex: none;
-  padding: 2px 12px max(6px, env(safe-area-inset-bottom));
+  padding: 6px 10px 2px;
   color: var(--menu-ink);
   font-size: 15px;
 }
 .chat-only-bar button {
   cursor: pointer;
 }
-.chat-only-controls {
+.chat-only-rows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.chat-only-group {
   display: flex;
   align-items: center;
   gap: 1px;
 }
-.chat-only-controls .player-button {
+.chat-only-play {
+  margin-right: auto;
+}
+.chat-only-group .player-button {
   min-width: 40px;
   height: 40px;
+  padding: 0 4px;
 }
-.chat-only-skips {
-  display: none;
-  font-variant-numeric: tabular-nums;
+.chat-only-align [aria-pressed='true'] {
+  background: var(--menu-accent);
+  color: var(--menu-on-accent);
+}
+/* Chat is as wide as a phone anyway. */
+@media (max-width: 767px) {
+  .chat-only-align {
+    display: none;
+  }
+}
+/* Playing and the settings come first, then the time, the line and the position of chat.
+   Once there is room, everything but the line shares the first row. */
+.chat-only-rows::after {
+  content: '';
+  order: 2;
+  flex: 0 0 100%;
+}
+.chat-only-tools {
+  order: 1;
+}
+.chat-only-time {
+  order: 3;
+}
+.chat-only-align {
+  order: 5;
+  margin-left: auto;
 }
 .chat-only-time {
   display: grid;
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-right: auto;
+  flex: none;
   padding: 3px 10px;
   border-radius: 14px;
   line-height: 1.25;
@@ -88,65 +116,59 @@
   font-weight: 600;
 }
 .chat-only-time small {
-  overflow: hidden;
   font-size: 13px;
-  text-overflow: ellipsis;
 }
 .chat-only-time span {
   display: none;
 }
 .chat-only-bar .watch-menu {
-  top: auto;
-  bottom: calc(100% + 8px);
   min-width: 150px;
   max-height: min(340px, 60dvh);
 }
-@container (min-width: 480px) {
+@container (min-width: 560px) {
   .chat-only-time span {
     display: inline;
   }
 }
-@container (min-width: 620px) {
-  .chat-only-skips {
-    display: flex;
-  }
-}
-/* The menu has them where the bar has no room. */
-@media (min-width: 768px) {
-  .chat-only-menu .chat-only-more-skips {
+@container (min-width: 690px) {
+  .chat-only-rows::after {
     display: none;
   }
-  html:has(.chat-only-pane[data-narrow]) .chat-only-menu .chat-only-more-skips {
-    display: grid;
+  .chat-only-play {
+    margin-right: 0;
   }
-}
-@media (max-width: 767px) {
-  .chat-only-menu .chat-only-align {
-    display: none;
+  .chat-only-time {
+    order: 1;
+    margin-right: auto;
+  }
+  .chat-only-align {
+    order: 2;
+    margin: 0 6px 0 0;
+  }
+  .chat-only-tools {
+    order: 3;
+  }
+  .chat-only-rows .chat-only-line {
+    flex-basis: 100%;
   }
 }
 @container (max-width: 350px) {
-  .chat-only-controls .player-eye {
+  .chat-only-group .player-eye {
     width: 44px;
     height: 32px;
     margin-right: 0;
   }
-  .chat-only-controls .player-button {
+  .chat-only-group .player-button {
     min-width: 36px;
     padding: 0 2px;
-  }
-  .chat-only-time {
-    padding: 3px 4px;
-    font-size: 14px;
-  }
-  .chat-only-time small {
-    font-size: 12px;
   }
 }
 
 .chat-only-line {
   display: block;
-  width: 100%;
+  order: 4;
+  flex: 1 1 90px;
+  min-width: 0;
   height: 24px;
   margin: 0;
   appearance: none;
@@ -181,42 +203,4 @@
 .chat-only-bar :focus-visible {
   outline: 2px solid var(--menu-accent);
   outline-offset: 1px;
-}
-
-/* Two rows in the menu that are choices instead of links. */
-.chat-only-menu {
-  font-size: 15px;
-}
-.chat-only-row {
-  display: grid;
-  gap: 6px;
-  padding: 6px 8px 8px;
-}
-.chat-only-row > span {
-  padding-left: 6px;
-}
-.chat-only-row > div {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-}
-.chat-only-row button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 52px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--lid-field);
-  cursor: pointer;
-}
-.chat-only-row button:hover {
-  background: color-mix(in srgb, var(--menu-accent) 24%, var(--lid-field));
-}
-.chat-only-row button svg {
-  color: inherit;
-}
-.chat-only-row button[aria-pressed='true'] {
-  background: var(--menu-accent);
-  color: var(--menu-on-accent);
 }

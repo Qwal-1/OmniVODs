@@ -5,8 +5,7 @@ import { AuthMenu } from '../components/AuthMenu';
 import { Brand } from '../components/Eye';
 import { Icon } from '../components/Icon';
 import { ChatNotice } from '../components/chat/ChatNotice';
-import { ChatOnlyBar, SPEED_OPTIONS } from '../components/chat/ChatOnlyBar';
-import { ChatOnlyMenu, type ChatAlign } from '../components/chat/ChatOnlyMenu';
+import { ChatOnlyBar, SPEED_OPTIONS, type ChatAlign } from '../components/chat/ChatOnlyBar';
 import { ChatOnlyModal } from '../components/chat/ChatOnlyModal';
 import { ChatReplay } from '../components/chat/ChatReplay';
 import { loadDggAssets } from '../components/chat/dggAssets';
@@ -17,9 +16,6 @@ import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../lib/playback
 const ISSUES_URL = `${(import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '')}/issues/new/choose`;
 const MIN_CHAT_WIDTH = 240;
 const MAX_CHAT_WIDTH = 1600;
-const DEFAULT_CHAT_WIDTH = 768;
-/** Below this the bar has no room for the buttons that skip further. */
-const WIDE_BAR = 644;
 const LS_CHAT_ONLY_ALIGN = 'omnivods:chat-only-align';
 const LS_CHAT_ONLY_WIDTH = 'omnivods:chat-only-width';
 
@@ -332,12 +328,16 @@ export function ChatOnlyPage() {
             </button>
           )}
           <ThemeToggle compact />
-          <ChatOnlyMenu
-            align={align}
-            onAlign={handleSetAlign}
-            onSkip={baseStartMs !== null ? skipBySeconds : undefined}
-            issuesUrl={ISSUES_URL}
-          />
+          <a
+            className="watch-action"
+            href={ISSUES_URL}
+            target="_blank"
+            rel="noreferrer"
+            title="Report a bug or send feedback"
+            aria-label="Report a bug or send feedback"
+          >
+            <Icon name="bug" />
+          </a>
           <AuthMenu compact />
         </div>
       </header>
@@ -353,9 +353,25 @@ export function ChatOnlyPage() {
           <main
             style={chatWidth !== null ? ({ '--chat-only-width': `${chatWidth}px` } as CSSProperties) : undefined}
             data-full={align === 'full' || undefined}
-            data-narrow={(align !== 'full' && (chatWidth ?? DEFAULT_CHAT_WIDTH) < WIDE_BAR) || undefined}
             className="chat-only-pane chat-pane"
           >
+            {currentPlayheadMs !== null && baseStartMs !== null && (
+              <ChatOnlyBar
+                playheadMs={currentPlayheadMs}
+                playing={isPlaying}
+                playbackRate={playbackRate}
+                align={align}
+                settingsOpen={settingsOpen}
+                settingsBtnRef={settingsBtnRef}
+                onTogglePlay={() => setIsPlaying((p) => !p)}
+                onSkip={skipBySeconds}
+                onSeek={(ms) => setElapsedSec(Math.min(Date.now() - baseStartMs, ms - baseStartMs) / 1000)}
+                onPickTime={() => setShowTimeModal(true)}
+                onSpeed={handleSpeedChange}
+                onAlign={handleSetAlign}
+                onToggleSettings={() => setSettingsOpen((open) => !open)}
+              />
+            )}
             <div className="flex-1 min-h-0">
               {baseStartMs !== null ? (
                 <ChatReplay
@@ -387,21 +403,6 @@ export function ChatOnlyPage() {
                 </ChatNotice>
               )}
             </div>
-            {currentPlayheadMs !== null && baseStartMs !== null && (
-              <ChatOnlyBar
-                playheadMs={currentPlayheadMs}
-                playing={isPlaying}
-                playbackRate={playbackRate}
-                settingsOpen={settingsOpen}
-                settingsBtnRef={settingsBtnRef}
-                onTogglePlay={() => setIsPlaying((p) => !p)}
-                onSkip={skipBySeconds}
-                onSeek={(ms) => setElapsedSec(Math.min(Date.now() - baseStartMs, ms - baseStartMs) / 1000)}
-                onPickTime={() => setShowTimeModal(true)}
-                onSpeed={handleSpeedChange}
-                onToggleSettings={() => setSettingsOpen((open) => !open)}
-              />
-            )}
           </main>
           {(align === 'center' || align === 'left') && grip('right')}
         </div>
