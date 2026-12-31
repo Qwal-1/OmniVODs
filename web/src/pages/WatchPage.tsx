@@ -1,5 +1,5 @@
 import { ActivityProvider } from '../components/player/ChatActivity';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Bug, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, FastForward, FileSpreadsheet, ListVideo, Loader2, MessageSquare, RectangleHorizontal, PanelsTopLeft, Rewind, RotateCcw, Settings, Share2, X } from 'lucide-react';
 import { api, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
@@ -24,6 +24,7 @@ import {
 } from '../components/tv/TvWatchOverlay';
 import { useAuth } from '../context/AuthContext';
 import { useTvMode } from '../context/TvModeContext';
+import { MAX_CHAT_WIDTH, MIN_CHAT_WIDTH, useChatResize } from '../hooks/useChatResize';
 import { useMediaSession } from '../hooks/useMediaSession';
 import { useSeekUndo } from '../hooks/useSeekUndo';
 import { useWakeLock } from '../hooks/useWakeLock';
@@ -42,9 +43,6 @@ const KickHlsPlayer = lazy(() =>
   importKickHlsPlayer().then((m) => ({ default: m.KickHlsPlayer }))
 );
 
-const MIN_CHAT_WIDTH = 180;
-const MAX_CHAT_WIDTH = 1600;
-const MIN_PLAYER_WIDTH = 160;
 const EMPTY_CHAPTERS: Chapter[] = [];
 
 function formatJumpDelta(deltaSec: number): string {
@@ -158,9 +156,6 @@ export function WatchPage() {
     () => (preferences.chatSide === 'left' ? 'left' : 'right')
   );
   const [chatWidth, setChatWidth] = useState<number | null>(() => resolvePrefChatWidth(preferences.chatWidth));
-  const [isResizingChat, setIsResizingChat] = useState(false);
-  const splitContainerRef = useRef<HTMLDivElement | null>(null);
-  const resizeCleanupRef = useRef<(() => void) | null>(null);
   const [kickThumbTemplate, setKickThumbTemplate] = useState<string | undefined>(undefined);
   const [kickStoryboard, setKickStoryboard] = useState<KickStoryboardSpec | undefined>(undefined);
   const [kickStoryboardSegments, setKickStoryboardSegments] = useState<StoryboardSegment[] | undefined>(undefined);
@@ -814,73 +809,11 @@ export function WatchPage() {
     void updatePreferences({ chatSide: next });
   }, [chatSide, updatePreferences]);
 
-  useEffect(() => {
-    return () => {
-      resizeCleanupRef.current?.();
-    };
-  }, []);
-
-  const handleChatResizeStart = useCallback(
-    (e: ReactPointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0) return;
-      resizeCleanupRef.current?.();
-
-      const startX = e.clientX;
-      const rect = splitContainerRef.current?.getBoundingClientRect();
-      const containerLeft = rect?.left ?? 0;
-      const containerRight = rect?.right ?? window.innerWidth;
-      const containerWidth = rect?.width ?? window.innerWidth;
-      const maxWidth = Math.min(
-        MAX_CHAT_WIDTH,
-        Math.max(MIN_CHAT_WIDTH, Math.floor(containerWidth - MIN_PLAYER_WIDTH))
-      );
-
-      let dragging = false;
-      let latestWidth: number | null = null;
-
-      const onMove = (ev: PointerEvent) => {
-        if (!dragging) {
-          if (Math.abs(ev.clientX - startX) < 3) return;
-          dragging = true;
-          setIsResizingChat(true);
-        }
-        const raw = chatSide === 'left' ? ev.clientX - containerLeft : containerRight - ev.clientX;
-        const clamped = Math.round(Math.min(maxWidth, Math.max(MIN_CHAT_WIDTH, raw)));
-        latestWidth = clamped;
-        setChatWidth(clamped);
-      };
-
-      const finish = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', finish);
-        window.removeEventListener('pointercancel', finish);
-        resizeCleanupRef.current = null;
-        if (dragging) {
-          setIsResizingChat(false);
-        }
-        if (latestWidth !== null) {
-          void updatePreferences({ chatWidth: latestWidth });
-        }
-      };
-
-      resizeCleanupRef.current = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', finish);
-        window.removeEventListener('pointercancel', finish);
-        resizeCleanupRef.current = null;
-      };
-
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', finish);
-      window.addEventListener('pointercancel', finish);
-    },
-    [chatSide, updatePreferences]
-  );
-
-  const handleChatResizeReset = useCallback(() => {
-    setChatWidth(null);
-    void updatePreferences({ chatWidth: 0 });
-  }, [updatePreferences]);
+  const { isResizingChat, splitContainerRef, handleChatResizeStart, handleChatResizeReset } = useChatResize({
+    chatSide,
+    setChatWidth,
+    updatePreferences,
+  });
 
   const useKickPlayer = Boolean(
     vod && (vod.source === 'kick' || (vod.source === 'rumble' && vod.playbackUrl) || (preferKick && vod.linkedKick))
