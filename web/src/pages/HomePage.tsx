@@ -9,6 +9,7 @@ import { ChapterPreviewModal } from '../components/library/ChapterPreviewModal';
 import { FilterPanel } from '../components/library/FilterPanel';
 import type { LibraryFilters, SortOption } from '../components/library/libraryFilters';
 import { LibraryFooter } from '../components/library/LibraryFooter';
+import { FadePicker, useLibraryFade } from '../components/library/LibraryFade';
 import { LibraryHeader } from '../components/library/LibraryHeader';
 import { LibraryTools } from '../components/library/LibraryTools';
 import { LibraryPagination } from '../components/library/LibraryPagination';
@@ -530,6 +531,8 @@ export function HomePage() {
     }
   };
 
+  const fades = useLibraryFade();
+
   const filters: LibraryFilters = {
     anyOfText,
     setAnyOfText,
@@ -556,7 +559,12 @@ export function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink">
+    <div
+      className="library min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink"
+      data-fade={fades.fade || undefined}
+    >
+      {fades.fade && <div className="library-fade" />}
+      <FadePicker {...fades} />
       <LibraryHeader
         query={query}
         setQuery={setQuery}

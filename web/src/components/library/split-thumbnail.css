@@ -17,7 +17,7 @@
 }
 
 .split-thumb {
-  --split-time: 620ms;
+  --split-time: 430ms;
   --split-cover: var(--color-zinc-100);
   --split-ink: var(--color-zinc-500);
   /* Leaving the card doesn't blink. The line slides back instead. */
@@ -81,10 +81,10 @@
   }
   /* Two names for one blink, because changing sides has to start it again. */
   .split-thumb:has(:is(.split-to-youtube, .split-youtube-logo):is(:hover, :focus-visible)) .split-blink {
-    animation: split-blink-youtube var(--split-time) 60ms ease-in-out;
+    animation: split-blink-youtube var(--split-time) 40ms ease-in-out;
   }
   .split-thumb:has(:is(.split-to-kick, .split-kick-logo):is(:hover, :focus-visible)) .split-blink {
-    animation: split-blink-kick var(--split-time) 60ms ease-in-out;
+    animation: split-blink-kick var(--split-time) 40ms ease-in-out;
   }
   /* The watched eye below looks at the side you point at. A closed one stays closed. */
   .vod-card .eye-lid {
