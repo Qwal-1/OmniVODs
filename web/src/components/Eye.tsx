@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import './eye.css';
 
-const ALMOND = 'M4 50C22 20 46 8 70 8s48 12 66 42C118 80 94 92 70 92S22 80 4 50Z';
+export const ALMOND = 'M4 50C22 20 46 8 70 8s48 12 66 42C118 80 94 92 70 92S22 80 4 50Z';
 const SHUT = 'M6 44C24 70 46 80 70 80s46-10 64-36M24 64L14 76M46 76l-6 14M94 76l6 14M116 64l10 12';
 
 export type EyeState = 'open' | 'half' | 'shut';
@@ -65,6 +65,8 @@ export function Eye({ state = 'open', follow = false, className }: {
   );
 }
 
+export const PLAY_SIGN = 'M62 41v26l21-13Z';
+
 /** When the sign of `PlayEye` changes. The lid is down by then: player-panel.css closes it in 120 ms. */
 const PLAY_BLINK_MS = 150;
 
@@ -93,7 +95,7 @@ export function PlayEye({ playing, className }: { playing: boolean; className: s
       <g clipPath={`url(#${clipId})`}>
         <circle cx="70" cy="51" r="36" className="fill-eye-iris" />
         <path
-          d={shown ? 'M57 35h5v32h-5ZM78 35h5v32h-5Z' : 'M62 41v26l21-13Z'}
+          d={shown ? 'M57 35h5v32h-5ZM78 35h5v32h-5Z' : PLAY_SIGN}
           className="fill-eye-line stroke-eye-line"
           data-sign={shown ? 'pause' : 'play'}
           strokeWidth="8"

@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import { PlayEye } from '../Eye';
 import { Icon } from '../Icon';
+import { DozingPlayEye } from './DozingPlayEye';
 import { formatSkipDelta, SEEK_STEP_SEC } from './usePendingSkip';
 
 interface TouchControlsProps {
@@ -105,7 +106,7 @@ export function TouchControls({
           aria-label="Play video"
           className="hidden lg:block pointer-events-auto w-28 h-20 transition-transform hover:scale-105 cursor-pointer drop-shadow-lg"
         >
-          <PlayEye playing={false} className="w-full h-full" />
+          <DozingPlayEye />
         </button>
       )}
     </div>

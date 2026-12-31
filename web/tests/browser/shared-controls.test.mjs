@@ -234,6 +234,61 @@ for (const player of ['youtube', 'kick']) {
     assert.deepEqual(await page.evaluate(() => window.looks), ['open pause', 'shut pause', 'hanging play', 'shut play', 'open pause']);
   });
 
+  test(`${player}: the eye over a paused video dozes off, looks at the chat and wakes up`, async t => {
+    const page = await openPlayer(t, player);
+    // A stand-in for the chat, left of the player.
+    await page.evaluate(() => {
+      document.getElementById('player').style.marginLeft = '300px';
+      const chat = Object.assign(document.createElement('div'), { className: 'watch-side' });
+      chat.style.cssText = 'position:fixed;left:0;top:0;width:290px;height:540px';
+      document.body.append(chat);
+    });
+    const eye = page.locator('.dozing-eye');
+    const doing = () => eye.getAttribute('data-doing');
+    const irisX = () => eye.locator('.dozing-iris').evaluate(iris => parseFloat(iris.style.translate));
+    await page.clock.install();
+    await page.mouse.move(500, 100);
+    // The pointer is where the eye appears, and must not hold it open until it moves.
+    await page.mouse.click(780, 270);
+    await eye.waitFor();
+    assert.equal(await doing(), 'land');
+    await page.clock.runFor(1500);
+    assert.equal(await doing(), 'awake');
+    await page.clock.runFor(60_000);
+    assert.equal(await doing(), 'sleep');
+    for (let i = 0; i < 70 && await doing() === 'sleep'; i++) await page.clock.runFor(1000);
+    assert.equal(await doing(), 'glance');
+    await page.clock.runFor(1500);
+    assert.ok(await irisX() < -10, `${await irisX()} does not look left at the chat`);
+    await page.clock.runFor(8000);
+    assert.equal(await doing(), 'sleep', 'it must fall asleep again');
+
+    await page.mouse.move(520, 120);
+    assert.equal(await doing(), 'wake');
+    await page.clock.runFor(1500);
+    assert.equal(await doing(), 'awake');
+    await page.mouse.move(780, 270);
+    assert.equal(await doing(), 'open');
+    await page.mouse.move(500, 100);
+    assert.equal(await doing(), 'close');
+    // Playing never waits for the eye.
+    await page.mouse.click(500, 100);
+    assert.equal((await media(page)).paused, false);
+    assert.equal(await eye.count(), 0);
+  });
+
+  test(`${player}: the eye over a paused video stays still for people who prefer less motion`, async t => {
+    const page = await openPlayer(t, player, '', { viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    const lid = () => page.locator('.dozing-lid').evaluate(el => el.style.translate);
+    await page.clock.install();
+    await page.mouse.click(200, 100);
+    await page.locator('.dozing-eye').waitFor();
+    const before = await lid();
+    await page.clock.runFor(120_000);
+    assert.equal(await lid(), before);
+    assert.equal(await page.locator('.dozing-eye').getAttribute('data-doing'), null);
+  });
+
   test(`${player}: the loading screen goes when the video starts`, async t => {
     const page = await openPlayer(t, player, '&slow');
     const loading = page.getByText(player === 'kick' ? 'Loading Kick…' : 'Loading YouTube…');
