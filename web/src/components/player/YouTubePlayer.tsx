@@ -1,6 +1,6 @@
 import { usePlayerControls } from './usePlayerControls';
 import { usePlayerMenu } from './usePlayerMenu';
-import { ActivitySettings, useTimelineHover } from './ChatActivity';
+import { useTimelineHover } from './ChatActivity';
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -12,8 +12,6 @@ import {
   Play,
   RotateCcw,
   Subtitles,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
@@ -24,6 +22,7 @@ import { LIVE_TOLERANCE_SEC, timelinePosition, YouTubeLiveEnd } from '../../lib/
 import { LiveControls } from './LiveControls';
 import { SeekBack10Icon, SeekForward10Icon } from './PlayerIcons';
 import { PlayerSeekbar } from './PlayerSeekbar';
+import { PlayerTransport } from './PlayerTransport';
 import type { StoryboardSegment } from './SeekbarTooltip';
 import { SPEED_OPTIONS, SpeedMenu } from './SpeedMenu';
 import type { PlayerHandle, PlayerProps } from './types';
@@ -866,6 +865,20 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     focusYouTubeIframe();
   }, [scrub, focusYouTubeIframe]);
 
+  const changeVolume = (val: number) => {
+    setVolume(val);
+    if (playerRef.current) {
+      playerRef.current.setVolume?.(val);
+      if (val === 0) {
+        playerRef.current.mute?.();
+        setMuted(true);
+      } else {
+        playerRef.current.unMute?.();
+        setMuted(false);
+      }
+    }
+  };
+
   const selectSpeed = (nextRate: number) => {
     chooseSpeed(nextRate);
     setOpenMenu(null);
@@ -1209,76 +1222,18 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
 
             {/* Bottom Controls Row */}
             <div className="player-controls flex items-center justify-between text-xs text-zinc-200">
-              <div className="flex items-center gap-3">
-                <ActivitySettings />
-                <button
-                  type="button"
-                  onClick={togglePlay}
-                  className="transport-button cursor-pointer"
-                  title="Play/Pause (Space)"
-                >
-                  {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => queueSkip(-SEEK_STEP_SEC)}
-                  className="hidden lg:inline-flex items-center justify-center transport-button cursor-pointer"
-                  title={`Back ${SEEK_STEP_SEC}s (J)`}
-                  aria-label={`Back ${SEEK_STEP_SEC} seconds`}
-                >
-                  <SeekBack10Icon className="w-[18px] h-[18px]" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => queueSkip(SEEK_STEP_SEC)}
-                  className="hidden lg:inline-flex items-center justify-center transport-button cursor-pointer"
-                  title={`Forward ${SEEK_STEP_SEC}s (L)`}
-                  aria-label={`Forward ${SEEK_STEP_SEC} seconds`}
-                >
-                  <SeekForward10Icon className="w-[18px] h-[18px]" />
-                </button>
-
-                {pendingSkipSec !== 0 && (
-                  <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white/15 text-white text-[11px] font-semibold tabular-nums">
-                    {formatSkipDelta(pendingSkipSec)}
-                  </span>
-                )}
-
-                <div className="flex items-center gap-1.5 group/vol">
-                  <button
-                    type="button"
-                    onClick={toggleMute}
-                    className="transport-button cursor-pointer"
-                    title="Mute (M)"
-                  >
-                    {muted || volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                  </button>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={muted ? 0 : volume}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      setVolume(val);
-                      if (playerRef.current) {
-                        playerRef.current.setVolume?.(val);
-                        if (val === 0) {
-                          playerRef.current.mute?.();
-                          setMuted(true);
-                        } else {
-                          playerRef.current.unMute?.();
-                          setMuted(false);
-                        }
-                      }
-                    }}
-                    className="w-16 accent-[#E85B60] h-1 cursor-pointer hidden sm:block"
-                  />
-                </div>
-
+              <PlayerTransport
+                accent="youtube"
+                playing={playing}
+                pendingSkipSec={pendingSkipSec}
+                muted={muted}
+                volume={volume}
+                maxVolume={100}
+                onTogglePlay={togglePlay}
+                onSkip={queueSkip}
+                onToggleMute={toggleMute}
+                onVolumeChange={changeVolume}
+              >
                 {isLive ? (
                   <LiveControls
                     atLive={isAtLive}
@@ -1292,7 +1247,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
                     <span>{formatHMS(currentTime)} /</span> <span>{formatHMS(duration)}</span>
                   </span>
                 )}
-              </div>
+              </PlayerTransport>
 
               <div className="flex items-center gap-1.5 sm:gap-2 relative">
                 {/* Passive Audio-only info button (explains YouTube background-play limitation) */}
