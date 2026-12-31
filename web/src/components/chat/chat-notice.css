@@ -81,3 +81,16 @@
 .chat-start-line:hover span {
   background: color-mix(in srgb, var(--menu-accent) 34%, transparent);
 }
+
+/* The bar above the chat of a custom VOD, which has no chapter lid to hold these. */
+.chat-bar-button {
+  align-items: center;
+  height: 34px;
+  padding: 0 6px;
+  border-radius: 12px;
+  color: var(--menu-ink);
+  cursor: pointer;
+}
+.chat-bar-button:is(:hover, [aria-expanded='true']) {
+  background: color-mix(in srgb, var(--menu-accent) 22%, transparent);
+}

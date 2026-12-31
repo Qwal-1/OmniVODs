@@ -187,7 +187,7 @@ export function AdminStatsModal({ onClose }: { onClose: () => void }) {
             </div>
           </div>
         ) : error && !data ? (
-          <div className="py-8 text-center text-red-500">{error}</div>
+          <div className="py-8 text-center text-red-700 dark:text-red-300">{error}</div>
         ) : data ? (
           <>
             {/* Live Traffic */}

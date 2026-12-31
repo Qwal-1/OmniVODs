@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, Check, ChevronLeft, ChevronRight, Clock, Crosshair, FastForward, Loader2, RotateCcw, Search, Settings, X } from 'lucide-react';
+import { ArrowDown, Check, Clock, Crosshair, FastForward, Loader2, RotateCcw, Search, X } from 'lucide-react';
 import { api, ApiError, type ChatMessage, type DggPoll } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useTvMode } from '../../context/TvModeContext';
@@ -15,6 +15,7 @@ import { ChatPollWidget } from './ChatPollWidget';
 import { ChatLoadingEye, ChatNotice, ChatProblemNotice, ChatTooOld, type ChatProblem } from './ChatNotice';
 import { UserCard } from './UserCard';
 import { loadDggAssets, type DggAssetMaps } from './dggAssets';
+import { Icon } from '../Icon';
 import './chat-settings.css';
 
 const CHUNK_MS = 5 * 60 * 1000; // Fetch 5-minute slices
@@ -1190,7 +1191,7 @@ export function ChatReplay({
       {/* Slim Chat Status / Settings Bar (hidden when empty & cog lives in tab bar) */}
       {showTopBar && (
         <div
-          className={`h-8 max-lg:landscape:h-6 px-2.5 max-lg:landscape:px-2 flex items-center justify-between gap-2 shrink-0 ${
+          className={`${hideInternalSettingsButton ? 'h-8 max-lg:landscape:h-6' : 'h-10'} px-2.5 max-lg:landscape:px-2 flex items-center justify-between gap-2 shrink-0 ${
             chatSide === 'left' ? 'max-lg:landscape:flex-row-reverse lg:flex-row-reverse' : ''
           }`}
         >
@@ -1199,15 +1200,11 @@ export function ChatReplay({
               <button
                 type="button"
                 onClick={onToggleChatSide}
-                className="hidden max-lg:landscape:inline-flex lg:inline-flex p-1 rounded transition-colors cursor-pointer text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 shrink-0"
+                className="chat-bar-button hidden max-lg:landscape:inline-flex lg:inline-flex"
                 title={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
                 aria-label={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
               >
-                {chatSide === 'left' ? (
-                  <ChevronRight className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                )}
+                <Icon name="otherSide" className={`w-[21px] h-[21px] ${chatSide === 'left' ? 'rotate-180' : ''}`} />
               </button>
             )}
             {showStartLine ? (
@@ -1230,15 +1227,12 @@ export function ChatReplay({
               ref={settingsBtnRef}
               type="button"
               onClick={() => setShowSettings((s) => !s)}
-              className={`relative p-1 rounded transition-colors cursor-pointer shrink-0 ${
-                showSettings
-                  ? 'bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-white'
-                  : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800'
-              }`}
+              className="chat-bar-button relative inline-flex"
+              aria-expanded={showSettings}
               title="Chat settings"
               aria-label="Chat settings"
             >
-              <Settings className="w-3.5 h-3.5" />
+              <Icon name="chatSettings" className="w-[21px] h-[21px]" />
               {hasPendingOffset && !showSettings && (
                 <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-go" />
               )}
