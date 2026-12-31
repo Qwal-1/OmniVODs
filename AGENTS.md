@@ -26,6 +26,8 @@ Some Go tests need `TEST_DATABASE_URL` and `ACTIVITY_TEST_DATABASE`. Without the
 - `web/src/lib`: mostly logic without UI; `web/src/hooks`, `web/src/context`: shared React hooks and state
 - `web/src/api/client.ts`: API types and most calls. Heatmap and live DGG requests are made in `ChatActivity.tsx`, `LiveDggChat.tsx` and `dggLiveWs.ts`
 
+Keep new files under about 500 lines. Before adding a feature to a larger file, extract the part you need to change first, as a separate change.
+
 ## Decisions
 
 Check `docs/DECISIONS.md` before changing architecture, adding a dependency, or adding or removing a major feature. Log new choices that are costly to reverse or likely to be questioned later. Don't rewrite accepted entries: add a new one and mark the old one "Superseded by D-xxx". If a decision no longer seems to fit, tell the owner instead of working around it.
