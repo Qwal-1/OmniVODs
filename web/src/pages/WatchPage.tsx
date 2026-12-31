@@ -34,7 +34,7 @@ import {
 } from '../lib/customVodUrl';
 import { canResumeAt, runtimeSec } from '../lib/libraryProgress';
 import { resumePosition, saveCheckpoint } from '../lib/playbackCheckpoint';
-import { localStore } from '../lib/localStore';
+import { localStore, type LocalProgressEntry } from '../lib/localStore';
 import { importKickHlsPlayer, scheduleBackgroundPreload } from '../lib/preload';
 
 const KickHlsPlayer = lazy(() =>
@@ -47,6 +47,8 @@ function resolvePrefChatWidth(val?: number): number | null {
   if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return null;
   return Math.min(MAX_CHAT_WIDTH, Math.max(MIN_CHAT_WIDTH, Math.round(val)));
 }
+
+const SAVE_RETRY_MS = 5000;
 
 export function WatchPage() {
   const { id, source: routeSource, externalId: routeExternalId } = useParams<{
@@ -160,6 +162,7 @@ export function WatchPage() {
   const lastCheckpointRef = useRef({ at: 0, sec: -1 });
   const pendingAuthResumeRef = useRef(false);
   const lastSaveTimeRef = useRef<number>(0);
+  const saveRetryAtRef = useRef<number>(0);
   const latestSecRef = useRef<number>(0);
   const dirtyProgressRef = useRef<boolean>(false);
   const dirtyOwnerRef = useRef<string | null>(null);
@@ -247,12 +250,20 @@ export function WatchPage() {
       setPlayerDurationSec(runtimeSec(detail));
       setIsPlaying(false);
       pendingAuthResumeRef.current = authLoadingRef.current && !isCustomVod && !hasExplicitTime;
+      // Until sign-in is settled, start at this browser's own position. Starting at 0 would save
+      // over it once playback has run for a few seconds.
+      let guestEntry: LocalProgressEntry | null = null;
+      if (pendingAuthResumeRef.current && !userRef.current && !detail.watchedSec && !detail.completed) {
+        localStore.adoptKickProgress(detail);
+        guestEntry = localStore.getProgressEntry(detail.id);
+      }
       const watchedSec = userRef.current && !isCustomVod
         ? resumePosition(userRef.current.id, detail)
-        : detail.watchedSec;
+        : detail.watchedSec || guestEntry?.watchedSec || 0;
       const canResume =
         !isCustomVod &&
         !hasExplicitTime &&
+        !guestEntry?.completed &&
         canResumeAt(detail, watchedSec);
       let partOffsetSec = 0;
       if (apiVodId?.startsWith('kick:') && detail.linkedKick?.parts && detail.linkedKick.parts.length > 1) {
@@ -512,6 +523,15 @@ export function WatchPage() {
     };
   }, [vod?.id, isRecentOrLive]);
 
+  // After the jump to ?t=, a refresh should return to the saved position instead of that time.
+  const dropTimeParamRef = useRef<() => void>(() => undefined);
+  dropTimeParamRef.current = () => {
+    if (!hasExplicitTime) return;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('t');
+    navigate({ pathname: location.pathname, search: nextParams.toString() }, { replace: true, state: location.state });
+  };
+
   const persistProgress = useCallback(
     (sec: number, force = false, bypassHold = false) => {
       if (!vod || isCustomVod || authLoadingRef.current || sec < 3) return;
@@ -530,12 +550,16 @@ export function WatchPage() {
           dirtyProgressRef.current = false;
           localStore.setProgress(vod.id, sec);
         }
+        dropTimeParamRef.current();
       }
       if (user) {
+        // A paused player reports its position several times a second, so space out failed saves.
+        if (now < saveRetryAtRef.current) return;
         if (!force && (now - lastSaveTimeRef.current < 20_000 || Math.abs(sec - lastSavedSecRef.current) < 3)) return;
         lastSaveTimeRef.current = now;
         const vodId = vod.id;
         void api.updateVODProgress(vodId, sec).then((ok) => {
+          saveRetryAtRef.current = ok ? 0 : Date.now() + SAVE_RETRY_MS;
           if (!ok) return;
           lastSavedSecRef.current = sec;
           if (Math.abs(latestSecRef.current - sec) < 1) {

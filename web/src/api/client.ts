@@ -378,9 +378,28 @@ async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+const RETRY_DELAYS_MS = [500, 1000, 2000, 4000];
+
+/** Rides out a server restart or a short outage, which would otherwise look like a signed-out visitor. */
+async function fetchJSONWithRetry<T>(url: string, init?: RequestInit): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { credentials: 'same-origin', ...init }).catch((e: unknown) => {
+      if (init?.signal?.aborted || attempt >= RETRY_DELAYS_MS.length) throw e;
+      return null;
+    });
+    if (res?.ok) return res.json() as Promise<T>;
+    if (res && ((res.status < 500 && res.status !== 429) || attempt >= RETRY_DELAYS_MS.length)) {
+      const text = await res.text().catch(() => '');
+      throw new Error(text || `HTTP ${res.status}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+    init?.signal?.throwIfAborted();
+  }
+}
+
 export const api = {
   getMe() {
-    return fetchJSON<AuthMeResponse>('/api/auth/me', { cache: 'no-store' });
+    return fetchJSONWithRetry<AuthMeResponse>('/api/auth/me', { cache: 'no-store' });
   },
 
   logout() {
@@ -454,7 +473,7 @@ export const api = {
   async getVOD(id: string, opts?: { refresh?: boolean; signal?: AbortSignal }) {
     const qs = opts?.refresh ? '?refresh=1' : '';
     const url = `/api/vods/${encodeURIComponent(id)}${qs}`;
-    const data = await fetchJSON<VODDetail>(url, { signal: opts?.signal });
+    const data = await fetchJSONWithRetry<VODDetail>(url, { signal: opts?.signal });
     if (!opts?.refresh) {
       setBoundedCache(vodDetailCache, url, data);
     }

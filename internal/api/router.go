@@ -299,7 +299,15 @@ func NewRouter(
 
 func (s *Server) optionalAuthMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if user := s.authMgr.AuthenticateRequest(r); user != nil {
+		user, err := s.authMgr.AuthenticateRequest(r)
+		if err != nil {
+			// Answering as a guest would show an account's saved positions as 0, and the page
+			// would then save over them.
+			w.Header().Set("Cache-Control", "no-store")
+			writeServerErr(w, http.StatusServiceUnavailable, "could not check the session", err)
+			return
+		}
+		if user != nil {
 			r = r.WithContext(auth.WithUser(r.Context(), user))
 		}
 		next.ServeHTTP(w, r)

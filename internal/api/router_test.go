@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -560,5 +561,34 @@ func TestHeatmapPreferences(t *testing.T) {
 	server.handleUpdatePreferences(w, req.WithContext(auth.WithUser(req.Context(), &auth.User{ID: "one"})))
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"preferences":{"heatmapDotCount":15,"heatmapEmoteCount":0,"heatmapMarkers":true,"heatmapVisible":false}}` {
 		t.Fatal(w.Code, w.Body.String())
+	}
+}
+
+type failingSessionStore struct{ *memStore }
+
+func (failingSessionStore) GetSessionUser(context.Context, string) (*db.SessionUser, error) {
+	return nil, errors.New("connection reset")
+}
+
+func TestFailedSessionLookupIsNotTreatedAsGuest(t *testing.T) {
+	store := failingSessionStore{newMemStore()}
+	r := NewRouter(store, nil, nil, nil, auth.NewManager(store, config.Config{}), nil, RouterOptions{DisableRateLimit: true})
+	for _, path := range []string{"/api/auth/me", "/api/vods/yt:6EnQdrG6-So"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "token"})
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s with a failed session lookup = %d, want 503", path, rec.Code)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s Cache-Control = %q, want no-store", path, got)
+		}
+
+		rec = httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code == http.StatusServiceUnavailable {
+			t.Errorf("%s without a session cookie should still work", path)
+		}
 	}
 }

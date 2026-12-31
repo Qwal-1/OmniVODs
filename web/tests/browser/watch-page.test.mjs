@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openApp, user } from './app-page.mjs';
 
@@ -77,4 +78,76 @@ test('dragging the chat border resizes chat, and a double-click resets it', asyn
   await chatWidth(initial + 150);
   await border.dblclick();
   await chatWidth(initial);
+});
+
+test('refreshing after opening a chapter link returns to where playback got to', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await waitForPosition(page, 600, '10:00');
+  await page.evaluate(() => { window.fakePlayer.position = 620; });
+  await waitForPosition(page, 620, '10:20');
+  await page.waitForURL(url => !url.searchParams.has('t'));
+  await page.reload();
+  await waitForPosition(page, 620, '10:20');
+});
+
+test('a slow sign-in check does not reset a guest to the start', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1');
+  await page.waitForFunction(() => window.fakePlayer?.position === 0);
+  await page.evaluate(() => { window.fakePlayer.position = 50; });
+  await waitForPosition(page, 50, '0:50');
+
+  let finishSignInCheck;
+  const signInCheck = new Promise(resolve => { finishSignInCheck = resolve; });
+  await page.route('**/api/auth/me', async route => {
+    await signInCheck;
+    await route.fulfill({ json: { user: null, providers: [] } });
+  });
+  await page.reload();
+  // Playback runs for a few seconds before the check finishes.
+  await page.waitForFunction(() => window.fakePlayer);
+  await page.evaluate(() => { window.fakePlayer.position += 10; });
+  await page.getByTitle(/^Copy link at current timestamp \((0:10|1:00)\)$/).waitFor();
+  finishSignInCheck();
+  await page.waitForFunction(() => {
+    const saved = JSON.parse(localStorage.getItem('omnivods:progress:v1'))['yt:video1'].watchedSec;
+    return saved !== 50;
+  });
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('omnivods:progress:v1'))['yt:video1'].watchedSec);
+  assert.equal(saved, 60);
+});
+
+test('a signed-in user resumes after the server briefly fails', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1', { account: user, watchedSec: 1800 });
+  await waitForPosition(page, 1800, '30:00');
+  await page.evaluate(() => sessionStorage.clear());
+  let down = true;
+  const failed = new Set();
+  await page.route(/\/api\/(auth\/me|vods\/[^/]+)$/, route => {
+    if (!down) return route.fallback();
+    failed.add(route.request().url());
+    return route.fulfill({ status: 503, json: { error: 'could not check the session' } });
+  });
+  await page.reload();
+  // The server comes back once both the sign-in check and the VOD request have failed.
+  while (failed.size < 2) await page.waitForTimeout(50);
+  await page.waitForTimeout(100);
+  down = false;
+  await waitForPosition(page, 1800, '30:00');
+});
+
+test('failed saves are not repeated several times a second while paused', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1', { account: user, watchedSec: 1800 });
+  await waitForPosition(page, 1800, '30:00');
+  let saves = 0;
+  await page.route('**/api/vods/*/progress', route => {
+    saves += 1;
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await page.evaluate(() => {
+    window.fakePlayer.getPlayerState = () => 2;
+    window.fakePlayer.position = 1820;
+  });
+  await waitForPosition(page, 1820, '30:20');
+  await page.waitForTimeout(2000);
+  assert.ok(saves >= 1 && saves <= 2, `expected one or two saves, got ${saves}`);
 });

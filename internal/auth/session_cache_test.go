@@ -51,11 +51,11 @@ func TestSessionCacheHitAndInvalidation(t *testing.T) {
 		return req
 	}
 
-	u1 := mgr.AuthenticateRequest(makeReq())
+	u1, _ := mgr.AuthenticateRequest(makeReq())
 	if u1 == nil || u1.ID != "user-1" {
 		t.Fatalf("expected user-1, got %+v", u1)
 	}
-	u2 := mgr.AuthenticateRequest(makeReq())
+	u2, _ := mgr.AuthenticateRequest(makeReq())
 	if u2 == nil || u2.ID != "user-1" {
 		t.Fatalf("expected cached user-1, got %+v", u2)
 	}
@@ -65,7 +65,7 @@ func TestSessionCacheHitAndInvalidation(t *testing.T) {
 
 	// Preference/profile update invalidation should force a fresh lookup.
 	mgr.InvalidateUserSessions("user-1")
-	u3 := mgr.AuthenticateRequest(makeReq())
+	u3, _ := mgr.AuthenticateRequest(makeReq())
 	if u3 == nil || u3.ID != "user-1" {
 		t.Fatalf("expected user-1 after invalidation, got %+v", u3)
 	}
@@ -79,7 +79,7 @@ func TestSessionCacheHitAndInvalidation(t *testing.T) {
 	if got := st.deleteCalls.Load(); got != 1 {
 		t.Fatalf("expected 1 DeleteSession call, got %d", got)
 	}
-	if u4 := mgr.AuthenticateRequest(makeReq()); u4 != nil {
+	if u4, _ := mgr.AuthenticateRequest(makeReq()); u4 != nil {
 		t.Fatalf("expected nil user after logout, got %+v", u4)
 	}
 }

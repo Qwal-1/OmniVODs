@@ -298,10 +298,12 @@ func (m *Manager) issueSessionCookie(ctx context.Context, w http.ResponseWriter,
 	return nil
 }
 
-func (m *Manager) AuthenticateRequest(r *http.Request) *User {
+// AuthenticateRequest returns the signed-in user, or nil for a guest. An error means the session
+// could not be checked, so the caller must not treat the request as coming from a guest.
+func (m *Manager) AuthenticateRequest(r *http.Request) (*User, error) {
 	cookie, err := r.Cookie(SessionCookieName)
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
-		return nil
+		return nil, nil
 	}
 	tokenHash := HashToken(cookie.Value)
 	now := time.Now()
@@ -310,17 +312,20 @@ func (m *Manager) AuthenticateRequest(r *http.Request) *User {
 	entry, ok := m.sessionCache[tokenHash]
 	m.sessionCacheMu.RUnlock()
 	if ok && now.Before(entry.expiresAt) {
-		return entry.user
+		return entry.user, nil
 	}
 
 	su, err := m.store.GetSessionUser(r.Context(), tokenHash)
-	if err != nil || su == nil {
+	if err != nil {
+		return nil, fmt.Errorf("look up session: %w", err)
+	}
+	if su == nil {
 		if ok {
 			m.sessionCacheMu.Lock()
 			delete(m.sessionCache, tokenHash)
 			m.sessionCacheMu.Unlock()
 		}
-		return nil
+		return nil, nil
 	}
 	user := &User{
 		ID:             su.ID,
@@ -345,7 +350,7 @@ func (m *Manager) AuthenticateRequest(r *http.Request) *User {
 	}
 	m.sessionCache[tokenHash] = cachedSession{user: user, expiresAt: cacheUntil}
 	m.sessionCacheMu.Unlock()
-	return user
+	return user, nil
 }
 
 // InvalidateUserSessions evicts all cached sessions belonging to userID so
