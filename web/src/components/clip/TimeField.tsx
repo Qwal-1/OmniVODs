@@ -38,7 +38,7 @@ export function TimeField({ label, sec, showHours, onChange }: {
     >
       {units.map((unit, i) => (
         <Fragment key={unit.sec}>
-          {i > 0 && <span aria-hidden="true" className="text-sm font-semibold text-zinc-400 dark:text-zinc-500">:</span>}
+          {i > 0 && <span aria-hidden="true" className="font-semibold opacity-75">:</span>}
           {/* No min or max: the arrows go past 59 and below 0, which carries over to the next part. */}
           <input
             ref={(el) => {
@@ -78,7 +78,7 @@ export function TimeField({ label, sec, showHours, onChange }: {
                 setDrafts({});
               }
             }}
-            className="time-part w-10 h-7 pl-1 pointer-coarse:w-8 pointer-coarse:h-8 pointer-coarse:pl-0 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-field text-center text-sm max-lg:text-base font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
+            className="time-part"
           />
         </Fragment>
       ))}

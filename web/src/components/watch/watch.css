@@ -137,15 +137,19 @@
     background: #000;
   }
 }
-.watch-framed .watch-side {
+/* Chat elsewhere, such as in a clip, has the same background. */
+.watch-framed .watch-side,
+.chat-pane {
   --watch-pane: rgb(255 255 255 / 0.55);
   background: var(--watch-pane);
   color: var(--menu-ink);
 }
-.dark .watch-framed .watch-side {
+.dark .watch-framed .watch-side,
+.dark .chat-pane {
   --watch-pane: var(--chat-shade);
 }
-.watch-framed .watch-side .chat-surface {
+.watch-framed .watch-side .chat-surface,
+.chat-pane .chat-surface {
   background: none;
 }
 /* Until the viewer picks a width, chat leaves the video as wide as it needs to be as tall as chat.

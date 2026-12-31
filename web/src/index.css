@@ -54,6 +54,33 @@ html.dark .dgg-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--color-zinc-600);
 }
 
+/* Outside Android TV mode, thin scrollbars everywhere take the colour of the theme's text. */
+html:not(.tv-mode) {
+  --scroll-thumb: color-mix(in srgb, var(--menu-ink) 28%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--menu-ink) 48%, transparent);
+}
+html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .library-dialog *)::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .library-dialog *)::-webkit-scrollbar-track {
+  background: transparent;
+}
+html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .library-dialog *)::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 3px;
+}
+html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .library-dialog *)::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+/* Firefox. In Chrome these would replace the ones above, which are thinner. */
+@supports not selector(::-webkit-scrollbar) {
+  html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .library-dialog *) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+
 .emote {
   display: inline-block;
   position: relative;
@@ -177,23 +204,4 @@ header[data-theater]:is(:hover, :focus-within) {
 .player-cursor-hidden,
 .player-cursor-hidden * {
   cursor: none !important;
-}
-
-/* The clip window fills a phone. On larger screens it is as big as fits around a 16:9 video. */
-.clip-dialog {
-  width: 100vw;
-  height: 100dvh;
-}
-@media (width >= 64rem) {
-  .clip-dialog {
-    --clip-width: min(95vw, calc((95dvh - var(--clip-bars)) * 16 / 9 + var(--clip-chat)));
-    width: var(--clip-width);
-    height: calc((var(--clip-width) - var(--clip-chat)) * 9 / 16 + var(--clip-bars));
-    min-height: min(95dvh, 540px);
-  }
-}
-
-/* Browsers show a number field's arrows only on hover. Keep them in sight. */
-.time-part::-webkit-inner-spin-button {
-  opacity: 1;
 }

@@ -1,37 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import {
-  AlignCenter,
-  AlignJustify,
-  AlignLeft,
-  AlignRight,
-  Bug,
-  CalendarClock,
-  Check,
-  MessageSquare,
-  Pause,
-  Play,
-  RotateCcw,
-  RotateCw,
-  Share2,
-} from 'lucide-react';
+import { CalendarClock } from 'lucide-react';
 import { AuthMenu } from '../components/AuthMenu';
 import { Brand } from '../components/Eye';
-import { ChatOnlyModal, formatLocalShortTz, formatLocalTimeZoneLabel } from '../components/chat/ChatOnlyModal';
+import { Icon } from '../components/Icon';
+import { ChatNotice } from '../components/chat/ChatNotice';
+import { ChatOnlyBar, SPEED_OPTIONS } from '../components/chat/ChatOnlyBar';
+import { ChatOnlyMenu, type ChatAlign } from '../components/chat/ChatOnlyMenu';
+import { ChatOnlyModal } from '../components/chat/ChatOnlyModal';
 import { ChatReplay } from '../components/chat/ChatReplay';
 import { loadDggAssets } from '../components/chat/dggAssets';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useWakeLock } from '../hooks/useWakeLock';
-import { formatClockUTC } from '../lib/format';
 import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../lib/playbackRate';
 
-const SPEED_OPTIONS = [0.5, 1, 1.25, 1.5, 2, 3, 4];
+const ISSUES_URL = `${(import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '')}/issues/new/choose`;
 const MIN_CHAT_WIDTH = 240;
 const MAX_CHAT_WIDTH = 1600;
+const DEFAULT_CHAT_WIDTH = 768;
+/** Below this the bar has no room for the buttons that skip further. */
+const WIDE_BAR = 644;
 const LS_CHAT_ONLY_ALIGN = 'omnivods:chat-only-align';
 const LS_CHAT_ONLY_WIDTH = 'omnivods:chat-only-width';
-
-type ChatAlign = 'left' | 'center' | 'right' | 'full';
 
 function readStoredAlign(): ChatAlign {
   try {
@@ -72,29 +62,6 @@ function parseStartParam(raw: string | null): number | null {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
-function formatLocalDateTime(epochMs: number): string {
-  const d = new Date(epochMs);
-  return d.toLocaleString([], {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-}
-
-function formatUtcDateTime(epochMs: number): string {
-  const local = new Date(epochMs);
-  const utcDate = local.toISOString().slice(0, 10);
-  const localDate = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}`;
-  if (utcDate !== localDate) {
-    return `${utcDate} ${formatClockUTC(epochMs)} UTC`;
-  }
-  return `${formatClockUTC(epochMs)} UTC`;
-}
-
 export function ChatOnlyPage() {
   useEffect(() => {
     void loadDggAssets();
@@ -120,7 +87,8 @@ export function ChatOnlyPage() {
   const lastTickRef = useRef<number>(performance.now());
   const containerRef = useRef<HTMLDivElement | null>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
-  const localTzFull = useMemo(() => formatLocalTimeZoneLabel(), []);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
 
   // Sync if URL `t` query param changes externally (e.g. browser back/forward)
   useEffect(() => {
@@ -327,326 +295,116 @@ export function ChatOnlyPage() {
 
   const handleNoopSync = useCallback(async () => {}, []);
 
+  const grip = (edge: 'left' | 'right') => (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize chat panel"
+      title="Drag to resize chat · Double-click to reset"
+      onPointerDown={handleResizeStart(edge)}
+      onDoubleClick={handleResizeReset}
+      data-dragging={isResizing}
+      className="watch-divider chat-only-grip"
+    />
+  );
+
   return (
-    <div className="h-dvh flex flex-col bg-zinc-100 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden bg-(image:--fade)">
-      {/* Top Header */}
-      <header className="h-12 shrink-0 px-3 flex items-center justify-between gap-2 z-30">
-        <div className="flex items-center gap-4 min-w-0">
-          <Link to="/" className="flex items-center gap-2 shrink-0 group">
+    <div className="watch-framed h-dvh flex flex-col overflow-hidden text-(--menu-ink)">
+      <header className="watch-bar">
+        <div className="flex items-center gap-4 max-sm:gap-2.5 min-w-0">
+          <Link to="/" className="flex shrink-0" title="Back to OmniVODs library">
             <Brand compact />
           </Link>
-          <div className="flex items-center gap-1.5 min-w-0">
-            <MessageSquare className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-            <span className="text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">
-              Chat Replay
-            </span>
-          </div>
+          <h1 className="text-lg max-sm:text-base font-bold truncate">Chat Replay</h1>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 max-sm:gap-0 shrink-0">
           {currentPlayheadMs !== null && (
             <button
               type="button"
+              className="watch-action"
               onClick={handleShare}
-              className={`inline-flex items-center gap-1.5 h-8 px-2 sm:px-2.5 rounded text-sm cursor-pointer transition-colors ${
-                copied
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  : 'hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100'
-              }`}
               title="Copy link to current chat timestamp"
               aria-label="Copy link to current chat timestamp"
             >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span className="hidden sm:inline">Copied</span>
-                </>
-              ) : (
-                <>
-                  <Share2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                  <span className="hidden sm:inline">Share</span>
-                </>
-              )}
+              <Icon name={copied ? 'check' : 'share'} />
+              <span>{copied ? 'Copied' : 'Share'}</span>
             </button>
           )}
-
-          <a
-            href={`${(import.meta.env.VITE_APP_REPO_URL || 'https://github.com/Qwal-1/OmniVODs').replace(/\/+$/, '')}/issues/new/choose`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center justify-center h-8 w-8 rounded transition-colors hover:bg-zinc-200 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-100"
-            title="Report a bug or send feedback"
-            aria-label="Report a bug or send feedback"
-          >
-            <Bug className="w-3.5 h-3.5" />
-          </a>
           <ThemeToggle compact />
+          <ChatOnlyMenu
+            align={align}
+            onAlign={handleSetAlign}
+            onSkip={baseStartMs !== null ? skipBySeconds : undefined}
+            issuesUrl={ISSUES_URL}
+          />
           <AuthMenu compact />
         </div>
       </header>
 
-      {/* Main Chat Area with Alignment & Resize Handles */}
-      <div
-        ref={containerRef}
-        className={`flex-1 min-h-0 flex w-full ${
-          align === 'left' ? 'justify-start' : align === 'right' ? 'justify-end' : 'justify-center'
-        }`}
-      >
-        {/* Left Resize Handle (shown when centered or right-aligned) */}
-        {(align === 'center' || align === 'right') && (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize chat panel"
-            title="Drag to resize chat · Double-click to reset"
-            onPointerDown={handleResizeStart('left')}
-            onDoubleClick={handleResizeReset}
-            className={`hidden md:flex w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-100 dark:bg-page ${
-              isResizing ? 'bg-sky-500/15' : ''
-            }`}
-          >
-            <div
-              className={`transition-colors ${
-                isResizing
-                  ? 'w-0.5 bg-sky-500 dark:bg-sky-400'
-                  : 'w-px bg-zinc-200 dark:bg-zinc-800/90 group-hover:w-0.5 group-hover:bg-sky-500/80 dark:group-hover:bg-sky-400/80'
-              }`}
-            />
-          </div>
-        )}
-
-        <main
-          style={
-            align !== 'full' && chatWidth !== null
-              ? ({ '--chat-width': `${chatWidth}px` } as CSSProperties)
-              : undefined
-          }
-          className={`flex flex-col min-h-0 min-w-0 max-w-full w-full ${
-            align === 'full'
-              ? 'flex-1'
-              : chatWidth !== null
-                ? 'md:w-[var(--chat-width)] shrink-0'
-                : 'md:w-[768px] shrink-0'
-          } bg-zinc-50 dark:bg-pane shadow-sm dark:shadow-none`}
+      <div className="chat-only-stage">
+        <div
+          ref={containerRef}
+          className={`flex-1 min-w-0 flex ${
+            align === 'left' ? 'justify-start' : align === 'right' ? 'justify-end' : 'justify-center'
+          }`}
         >
-        {/* Playback Controls Bar */}
-        {currentPlayheadMs !== null && (
-          <div className="shrink-0 bg-white dark:bg-raised border-b border-zinc-200 dark:border-zinc-800/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setIsPlaying((p) => !p)}
-                className="inline-flex items-center justify-center w-8 h-7 rounded-md bg-go hover:bg-go-hover text-on-go cursor-pointer transition-colors"
-                title={isPlaying ? 'Pause chat replay (Space)' : 'Play chat replay (Space)'}
-                aria-label={isPlaying ? 'Pause chat replay' : 'Play chat replay'}
-              >
-                {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              </button>
-
-              <div className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700/80 overflow-hidden bg-zinc-50 dark:bg-field">
-                <button
-                  type="button"
-                  onClick={() => skipBySeconds(-300)}
-                  className="px-1.5 py-1 hover:bg-zinc-200 dark:hover:bg-zinc-800 font-mono text-[11px] text-zinc-700 dark:text-zinc-300 cursor-pointer transition-colors"
-                  title="Back 5 minutes"
-                >
-                  -5m
-                </button>
-                <button
-                  type="button"
-                  onClick={() => skipBySeconds(-30)}
-                  className="px-1.5 py-1 border-l border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-800 font-mono text-[11px] text-zinc-700 dark:text-zinc-300 cursor-pointer transition-colors"
-                  title="Back 30 seconds"
-                >
-                  -30s
-                </button>
-                <button
-                  type="button"
-                  onClick={() => skipBySeconds(-10)}
-                  className="inline-flex items-center gap-0.5 px-1.5 py-1 border-l border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-800 font-mono text-[11px] text-zinc-700 dark:text-zinc-300 cursor-pointer transition-colors"
-                  title="Back 10 seconds (Left arrow)"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  10s
-                </button>
-                <button
-                  type="button"
-                  onClick={() => skipBySeconds(10)}
-                  className="inline-flex items-center gap-0.5 px-1.5 py-1 border-l border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-800 font-mono text-[11px] text-zinc-700 dark:text-zinc-300 cursor-pointer transition-colors"
-                  title="Forward 10 seconds (Right arrow)"
-                >
-                  10s
-                  <RotateCw className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => skipBySeconds(30)}
-                  className="px-1.5 py-1 border-l border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-800 font-mono text-[11px] text-zinc-700 dark:text-zinc-300 cursor-pointer transition-colors"
-                  title="Forward 30 seconds"
-                >
-                  +30s
-                </button>
-                <button
-                  type="button"
-                  onClick={() => skipBySeconds(300)}
-                  className="px-1.5 py-1 border-l border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-800 font-mono text-[11px] text-zinc-700 dark:text-zinc-300 cursor-pointer transition-colors"
-                  title="Forward 5 minutes"
-                >
-                  +5m
-                </button>
-              </div>
-
-              <select
-                value={playbackRate}
-                onChange={(e) => handleSpeedChange(Number(e.target.value))}
-                aria-label="Replay speed"
-                title="Replay speed"
-                className="h-7 px-1.5 rounded-md bg-zinc-50 dark:bg-field border border-zinc-200 dark:border-zinc-700/80 font-mono text-[11px] text-zinc-800 dark:text-zinc-200 cursor-pointer focus:outline-none focus:border-sky-500"
-              >
-                {SPEED_OPTIONS.map((rate) => (
-                  <option key={rate} value={rate}>
-                    {rate}x
-                  </option>
-                ))}
-              </select>
-
-              {/* Alignment controls (Left / Center / Right) */}
-              <div
-                className="hidden md:inline-flex items-center h-7 rounded-md border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-field p-0.5"
-                role="group"
-                aria-label="Chat alignment"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleSetAlign('left')}
-                  aria-pressed={align === 'left'}
-                  title="Align chat left"
-                  className={`inline-flex items-center justify-center w-6 h-full rounded-sm cursor-pointer transition-colors ${
-                    align === 'left'
-                      ? 'bg-white dark:bg-zinc-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  <AlignLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetAlign('center')}
-                  aria-pressed={align === 'center'}
-                  title="Center chat"
-                  className={`inline-flex items-center justify-center w-6 h-full rounded-sm cursor-pointer transition-colors ${
-                    align === 'center'
-                      ? 'bg-white dark:bg-zinc-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  <AlignCenter className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetAlign('right')}
-                  aria-pressed={align === 'right'}
-                  title="Align chat right"
-                  className={`inline-flex items-center justify-center w-6 h-full rounded-sm cursor-pointer transition-colors ${
-                    align === 'right'
-                      ? 'bg-white dark:bg-zinc-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  <AlignRight className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetAlign('full')}
-                  aria-pressed={align === 'full'}
-                  title="Full width"
-                  className={`inline-flex items-center justify-center w-6 h-full rounded-sm cursor-pointer transition-colors ${
-                    align === 'full'
-                      ? 'bg-white dark:bg-zinc-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  <AlignJustify className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowTimeModal(true)}
-              className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1 rounded-md border border-zinc-200 hover:border-sky-500/60 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-700/80 dark:hover:border-sky-500/60 dark:bg-field dark:hover:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 font-mono text-[11px] cursor-pointer transition-colors shadow-2xs"
-              title={`Local (${localTzFull}) / UTC — Click to jump to another date & time`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarClock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                <span className="tabular-nums">{formatLocalDateTime(currentPlayheadMs)}</span>
-                <span className="px-1 py-0.25 rounded bg-zinc-200/80 dark:bg-zinc-800 text-[10px] text-zinc-600 dark:text-zinc-300">
-                  {formatLocalShortTz(currentPlayheadMs)}
-                </span>
-              </span>
-              <span className="text-zinc-400 dark:text-zinc-600 select-none">·</span>
-              <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
-                {formatUtcDateTime(currentPlayheadMs)}
-              </span>
-            </button>
-          </div>
-        )}
-
-        {/* Chat Stream */}
-        <div className="flex-1 min-h-0">
-          {baseStartMs !== null ? (
-            <ChatReplay
-              vodId="chat-only"
-              chatStartMs={baseStartMs}
-              startTimeSource="manual"
-              manualOffsetSec={0}
-              currentTimeSec={elapsedSec}
-              isPlaying={isPlaying}
-              chatSide={align === 'left' ? 'left' : 'right'}
-              hideSyncControls
-              onSaveSync={handleNoopSync}
-            />
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center p-6 text-center gap-3 text-zinc-500 dark:text-zinc-400">
-              <MessageSquare className="w-8 h-8 text-sky-500/80" />
-              <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-                Select a date and time to start chat replay
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowTimeModal(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-go hover:bg-go-hover text-on-go text-xs font-medium cursor-pointer"
-              >
-                <CalendarClock className="w-4 h-4" />
-                Choose Date &amp; Time
-              </button>
-            </div>
-          )}
-        </div>
-        </main>
-
-        {/* Right Resize Handle (shown when centered or left-aligned) */}
-        {(align === 'center' || align === 'left') && (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize chat panel"
-            title="Drag to resize chat · Double-click to reset"
-            onPointerDown={handleResizeStart('right')}
-            onDoubleClick={handleResizeReset}
-            className={`hidden md:flex w-1.5 shrink-0 cursor-col-resize items-stretch justify-center group select-none touch-none bg-zinc-100 dark:bg-page ${
-              isResizing ? 'bg-sky-500/15' : ''
-            }`}
+          {(align === 'center' || align === 'right') && grip('left')}
+          <main
+            style={chatWidth !== null ? ({ '--chat-only-width': `${chatWidth}px` } as CSSProperties) : undefined}
+            data-full={align === 'full' || undefined}
+            data-narrow={(align !== 'full' && (chatWidth ?? DEFAULT_CHAT_WIDTH) < WIDE_BAR) || undefined}
+            className="chat-only-pane chat-pane"
           >
-            <div
-              className={`transition-colors ${
-                isResizing
-                  ? 'w-0.5 bg-sky-500 dark:bg-sky-400'
-                  : 'w-px bg-zinc-200 dark:bg-zinc-800/90 group-hover:w-0.5 group-hover:bg-sky-500/80 dark:group-hover:bg-sky-400/80'
-              }`}
-            />
-          </div>
-        )}
+            <div className="flex-1 min-h-0">
+              {baseStartMs !== null ? (
+                <ChatReplay
+                  vodId="chat-only"
+                  chatStartMs={baseStartMs}
+                  startTimeSource="manual"
+                  manualOffsetSec={0}
+                  currentTimeSec={elapsedSec}
+                  isPlaying={isPlaying}
+                  chatSide={align === 'left' ? 'left' : 'right'}
+                  hideInternalSettingsButton
+                  settingsOpen={settingsOpen}
+                  onSettingsOpenChange={setSettingsOpen}
+                  externalSettingsBtnRef={settingsBtnRef}
+                  hideSyncControls
+                  onSaveSync={handleNoopSync}
+                />
+              ) : (
+                <ChatNotice
+                  title="Pick a date and time"
+                  action={
+                    <button type="button" className="chat-notice-button inline-flex items-center gap-2" onClick={() => setShowTimeModal(true)}>
+                      <CalendarClock className="w-4 h-4" />
+                      Choose date and time
+                    </button>
+                  }
+                >
+                  Chat then replays from that moment.
+                </ChatNotice>
+              )}
+            </div>
+            {currentPlayheadMs !== null && baseStartMs !== null && (
+              <ChatOnlyBar
+                playheadMs={currentPlayheadMs}
+                playing={isPlaying}
+                playbackRate={playbackRate}
+                settingsOpen={settingsOpen}
+                settingsBtnRef={settingsBtnRef}
+                onTogglePlay={() => setIsPlaying((p) => !p)}
+                onSkip={skipBySeconds}
+                onSeek={(ms) => setElapsedSec(Math.min(Date.now() - baseStartMs, ms - baseStartMs) / 1000)}
+                onPickTime={() => setShowTimeModal(true)}
+                onSpeed={handleSpeedChange}
+                onToggleSettings={() => setSettingsOpen((open) => !open)}
+              />
+            )}
+          </main>
+          {(align === 'center' || align === 'left') && grip('right')}
+        </div>
       </div>
 
       {showTimeModal && (

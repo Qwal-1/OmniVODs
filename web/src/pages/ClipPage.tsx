@@ -5,6 +5,7 @@ import { api, ApiError, type VODDetail } from '../api/client';
 import { ChatReplay } from '../components/chat/ChatReplay';
 import { findActiveChapterIndex } from '../components/chapters/ChapterPanel';
 import { ClipDialog, ClipStage } from '../components/clip/ClipDialog';
+import { clipButton, clipSoftButton } from '../components/clip/clipStyles';
 import { ClipPlayer } from '../components/clip/ClipPlayer';
 import type { PlayerHandle } from '../components/player/types';
 import { ErrorPage, LoadFailedPage } from '../components/ErrorPage';
@@ -220,11 +221,8 @@ function ClipViewer({ vod, clip }: { vod: VODDetail; clip: Clip }) {
   if (isTvMode) return <Navigate to={`${buildVodPath(vod, clip.preferKick)}?t=${start}`} replace />;
 
   const openVod = () => navigate(vodPath);
-  const buttonClass =
-    'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md text-[13px] font-semibold cursor-pointer';
-
   return (
-    <div className="watch-framed h-dvh flex flex-col bg-zinc-50 text-zinc-900 dark:bg-page dark:text-ink overflow-hidden">
+    <div className="watch-framed h-dvh flex flex-col text-(--menu-ink) overflow-hidden">
       <WatchPageBehind vod={vod} atSec={start} useKickPlayer={useKickPlayer} />
 
       <ClipDialog
@@ -235,21 +233,21 @@ function ClipViewer({ vod, clip }: { vod: VODDetail; clip: Clip }) {
           <>
             <div className="flex-1 min-w-0">
               <h1 className="text-lg leading-tight font-bold truncate">{title}</h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+              <p className="text-sm truncate">
                 {clip.title && <>From “{vod.title}”, </>}
                 {formatDay(vod.date)} at {formatHMS(start)}
               </p>
             </div>
-            <Link to={vodPath} className={`${buttonClass} shrink-0 bg-go hover:bg-go-hover text-on-go`}>
+            <Link to={vodPath} className={`${clipButton} shrink-0`}>
               <ExternalLink className="w-4 h-4" />
-              <span className="max-sm:hidden">Watch full VOD</span>
+              <span className="max-sm:hidden">Watch the full VOD</span>
               <span className="sm:hidden">Full VOD</span>
             </Link>
           </>
         }
       >
         {switched && (
-          <p role="status" className="shrink-0 px-4 pb-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <p role="status" className="shrink-0 px-5 max-lg:px-4 pb-2 text-sm">
             The {useKickPlayer ? 'YouTube' : 'Kick'} recording isn’t available, so this plays from{' '}
             {useKickPlayer ? 'Kick' : 'YouTube'}.
           </p>
@@ -270,11 +268,11 @@ function ClipViewer({ vod, clip }: { vod: VODDetail; clip: Clip }) {
               />
               {ended && (
                 <div className="absolute inset-0 z-30 flex flex-wrap items-center content-center justify-center gap-2.5 bg-black/75 p-4">
-                  <button type="button" onClick={replay} className={`${buttonClass} bg-zinc-800 hover:bg-zinc-700 text-zinc-100`}>
+                  <button type="button" onClick={replay} className={`dark ${clipSoftButton} text-white`}>
                     <RotateCcw className="w-4 h-4" />
                     Replay clip
                   </button>
-                  <button type="button" onClick={openVod} className={`${buttonClass} bg-go hover:bg-go-hover text-on-go`}>
+                  <button type="button" onClick={openVod} className={`dark ${clipButton}`}>
                     Keep watching from here
                   </button>
                 </div>

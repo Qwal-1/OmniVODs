@@ -132,10 +132,6 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
   });
 
   const spanIndex = SPANS.indexOf(span);
-  const toolClass =
-    'inline-flex items-center justify-center w-8 h-8 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 disabled:opacity-35 disabled:pointer-events-none dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 cursor-pointer';
-  const handleClass =
-    'absolute inset-y-0 z-10 w-4 max-lg:w-6 bg-progress rounded cursor-ew-resize touch-none flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:focus-visible:outline-white';
 
   return (
     <div>
@@ -146,7 +142,7 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
           onPointerDown={(e) => onPlayFrom(secAt(e.clientX))}
           className="relative h-16 max-lg:landscape:h-10 cursor-pointer select-none"
         >
-          <div className="absolute inset-0 flex gap-px rounded overflow-hidden">
+          <div className="absolute inset-0 flex gap-px rounded-md overflow-hidden">
             {Array.from({ length: FRAMES }, (_, i) => (
               <Frame
                 key={i}
@@ -166,8 +162,8 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
               <path d={activityPath} />
             </svg>
           )}
-          <div className="pointer-events-none absolute inset-y-0 left-0 bg-black/70 rounded-l" style={{ width: pct(range.start) }} />
-          <div className="pointer-events-none absolute inset-y-0 right-0 bg-black/70 rounded-r" style={{ left: pct(range.end) }} />
+          <div className="pointer-events-none absolute inset-y-0 left-0 bg-black/70 rounded-l-md" style={{ width: pct(range.start) }} />
+          <div className="pointer-events-none absolute inset-y-0 right-0 bg-black/70 rounded-r-md" style={{ left: pct(range.end) }} />
           <div
             data-testid="clip-selection"
             title="Drag to move the clip, click to play from here"
@@ -188,43 +184,43 @@ export function ClipTrimBar({ range, durationSec, currentSec, thumbnails, onChan
             }}
             onPointerUp={endMove}
             onPointerCancel={endMove}
-            className={`absolute inset-y-0 border-y-3 border-progress touch-none ${moving ? 'cursor-grabbing' : 'cursor-grab'}`}
+            className={`absolute inset-y-0 border-y-3 border-(--menu-accent) touch-none ${moving ? 'cursor-grabbing' : 'cursor-grab'}`}
             style={{ left: pct(range.start), right: `calc(100% - ${pct(range.end)})` }}
           />
           {range.start >= view.start && range.start <= view.end && (
-            <button type="button" role="slider" aria-label="Clip start" {...handle('start')} className={`${handleClass} -translate-x-full`} style={{ left: pct(range.start) }}>
-              <span className="w-0.5 h-5 bg-eye-line" />
+            <button type="button" role="slider" aria-label="Clip start" {...handle('start')} className="trim-handle -translate-x-full" style={{ left: pct(range.start) }}>
+              <span />
             </button>
           )}
           {range.end >= view.start && range.end <= view.end && (
-            <button type="button" role="slider" aria-label="Clip end" {...handle('end')} className={handleClass} style={{ left: pct(range.end) }}>
-              <span className="w-0.5 h-5 bg-eye-line" />
+            <button type="button" role="slider" aria-label="Clip end" {...handle('end')} className="trim-handle" style={{ left: pct(range.end) }}>
+              <span />
             </button>
           )}
           {currentSec >= view.start && currentSec <= view.end && (
-            <div className="pointer-events-none absolute -inset-y-1 z-20 w-0.5 -translate-x-1/2 bg-zinc-900 dark:bg-white" style={{ left: pct(currentSec) }} />
+            <div className="trim-playhead" style={{ left: pct(currentSec) }} />
           )}
         </div>
       </div>
-      <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+      <div className="mt-1 flex items-center justify-between text-[13px] tabular-nums">
         <div className="flex items-center">
-          <button type="button" className={toolClass} onClick={() => pan(-1)} disabled={view.start <= 0} aria-label="Show earlier" title="Show earlier">
+          <button type="button" className="trim-tool" onClick={() => pan(-1)} disabled={view.start <= 0} aria-label="Show earlier" title="Show earlier">
             <ChevronLeft className="w-4 h-4" />
           </button>
           <span>{formatHMS(view.start)}</span>
         </div>
         <div className="flex items-center">
-          <button type="button" className={toolClass} onClick={() => zoom(SPANS[spanIndex - 1])} disabled={spanIndex <= 0} aria-label="Zoom in" title="Zoom in">
+          <button type="button" className="trim-tool" onClick={() => zoom(SPANS[spanIndex - 1])} disabled={spanIndex <= 0} aria-label="Zoom in" title="Zoom in">
             <ZoomIn className="w-4 h-4" />
           </button>
-          <span className="px-2 text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">{formatHMS(range.end - range.start)} long</span>
-          <button type="button" className={toolClass} onClick={() => zoom(SPANS[spanIndex + 1])} disabled={spanIndex >= SPANS.length - 1} aria-label="Zoom out" title="Zoom out">
+          <span className="px-2 text-[15px] font-semibold">{formatHMS(range.end - range.start)} long</span>
+          <button type="button" className="trim-tool" onClick={() => zoom(SPANS[spanIndex + 1])} disabled={spanIndex >= SPANS.length - 1} aria-label="Zoom out" title="Zoom out">
             <ZoomOut className="w-4 h-4" />
           </button>
         </div>
         <div className="flex items-center">
           <span>{formatHMS(view.end)}</span>
-          <button type="button" className={toolClass} onClick={() => pan(1)} disabled={durationSec > 0 && view.end >= durationSec} aria-label="Show later" title="Show later">
+          <button type="button" className="trim-tool" onClick={() => pan(1)} disabled={durationSec > 0 && view.end >= durationSec} aria-label="Show later" title="Show later">
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>

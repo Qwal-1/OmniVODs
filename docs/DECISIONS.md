@@ -102,3 +102,13 @@ Rejected: Fixed widths per screen size, because the time and the live buttons va
 Date: 2026-12-31 | Status: Accepted
 Decision: Order, texts and bars stay as in DGG chat. Panel, boxes and time bar follow the colour theme. Red while voting and green for the winner are the same two pastels in every theme. Android TV keeps the DGG colours.
 Why: The grey and bright blue boxes were left over from the old design, but viewers know the layout (owner, 2026-12-31).
+
+## D-016: Chat links look like on destiny.gg
+Date: 2026-12-31 | Status: Accepted
+Decision: Links in chat are plain coloured text. NSFW, NSFL and spoiler links only get DGG's thin dashed line in its colour for that tag, without badges. Light themes use darker versions of these colours and of name colours that are too light. Android TV keeps the badges.
+Why: The badges and boxes were too busy, and viewers know the lines from DGG chat (owner, 2026-12-31).
+
+## D-017: The chat-only page has a line for the current day
+Date: 2026-12-31 | Status: Accepted
+Decision: Chat without a video has no length, so its seek line covers the day of the playhead on the viewer's clock, up to now. Another day is picked in the date and time window.
+Why: The page got the buttons of the player, and a line needs a start and an end. A day matches how people look up a moment.

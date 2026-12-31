@@ -9,6 +9,7 @@ import { ChatReplay, type ChatTimeGap } from '../chat/ChatReplay';
 import type { ThumbnailSources } from '../player/thumbnailSprites';
 import type { PlayerHandle } from '../player/types';
 import { ClipDialog, ClipStage } from './ClipDialog';
+import { clipButton, clipSoftButton } from './clipStyles';
 import { ClipPlayer } from './ClipPlayer';
 import { ClipTrimBar } from './ClipTrimBar';
 import { TimeField } from './TimeField';
@@ -86,12 +87,10 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
   });
   const copied = copiedPath === path;
 
-  const buttonClass =
-    'inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-md text-[13px] cursor-pointer bg-zinc-200 hover:bg-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-100';
   const edgeControls = (edge: 'start' | 'end', label: string) => (
     <div className="flex max-lg:portrait:flex-col max-lg:portrait:items-start items-center gap-x-2.5 gap-y-1">
-      <div className="flex lg:flex-col max-lg:portrait:w-full items-center lg:items-start justify-between gap-x-2 text-xs">
-        <span className="text-zinc-500 dark:text-zinc-400">{label}</span>
+      <div className="flex lg:flex-col max-lg:portrait:w-full items-center lg:items-start justify-between gap-x-2 text-sm">
+        <span>{label}</span>
         <button
           type="button"
           onClick={() => {
@@ -102,7 +101,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
           }}
           aria-label={`Set ${label.toLowerCase()} to the current moment`}
           title="Use the moment the video is at now"
-          className="py-1 pointer-coarse:py-2 text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-sky-100 cursor-pointer whitespace-nowrap"
+          className="py-0.5 pointer-coarse:py-2.5 font-semibold text-(--menu-accent) hover:underline cursor-pointer whitespace-nowrap"
         >
           Set here
         </button>
@@ -119,10 +118,10 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
   return (
     <ClipDialog
       label="Create a clip"
-      barsPx={227}
+      barsPx={236}
       closeLabel="Close the clip editor"
       onClose={onClose}
-      header={<h2 className="flex-1 text-lg font-bold">Create a clip</h2>}
+      header={<h2 className="flex-1 text-xl max-lg:text-lg font-bold">Create a clip</h2>}
     >
       <ClipStage
         player={
@@ -183,12 +182,12 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
             onChange={(e) => setTitle(e.target.value)}
             aria-label="Clip title"
             placeholder="Title (optional)"
-            className="flex-1 basis-44 max-lg:landscape:basis-24 max-sm:basis-full min-w-0 h-9 px-2.5 rounded-md bg-white dark:bg-zinc-800 text-sm max-lg:text-base"
+            className="flex-1 basis-44 max-lg:landscape:basis-16 max-sm:basis-full min-w-0 h-10 px-3.5 rounded-xl bg-white/80 dark:bg-black/25 text-[15px] max-lg:text-base placeholder:text-(--menu-ink) placeholder:opacity-75 focus:outline-2 focus:outline-go"
           />
           <button
             type="button"
             onClick={() => playFrom(range.start)}
-            className={`${buttonClass} max-sm:flex-1`}
+            className={`${clipSoftButton} max-sm:flex-1`}
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span className="max-lg:landscape:sr-only">Play clip</span>
@@ -196,14 +195,15 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
           <button
             type="button"
             onClick={() => void copyText(window.location.origin + path).then(() => setCopiedPath(path))}
-            className="max-sm:flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-md text-[13px] font-semibold cursor-pointer bg-go hover:bg-go-hover text-on-go"
+            aria-label={copied ? 'Link copied' : 'Copy clip link'}
+            className={`${clipButton} max-sm:flex-1`}
           >
             {copied ? <Check className="w-4 h-4" /> : <LinkIcon className="w-4 h-4" />}
-            {copied ? 'Link copied' : 'Copy clip link'}
+            {copied ? 'Link copied' : <>Copy <span className="max-lg:landscape:hidden">clip </span>link</>}
           </button>
           <span role="status" className="sr-only">{copied ? 'Link copied' : ''}</span>
           {copied && (
-            <a href={path} target="_blank" rel="noreferrer" className={buttonClass}>
+            <a href={path} target="_blank" rel="noreferrer" className={clipSoftButton}>
               <ExternalLink className="w-3.5 h-3.5" />
               Open clip
             </a>
