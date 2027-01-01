@@ -104,6 +104,7 @@ test('an eye that has had enough stays shut and just changes its colour', async 
   for (let i = 0; i < 4; i++) await logo.click();
   await openMenu(page);
   await button(page, 'Mint').click();
+  await page.waitForFunction(() => document.documentElement.dataset.palette === 'mint');
   assert.equal(await page.locator('.brand-eye').getAttribute('data-doing'), 'shut');
   assert.equal(await iris(page), rgb(IRIS.Mint[0]));
 });
@@ -124,7 +125,8 @@ test('the eye over a paused video changes its colour while it is shut too', asyn
   await openMenu(page);
   await watch(page, '.dozing-eye', '.dozing-lid');
   await button(page, 'Rose').click();
-  await page.locator('.dozing-eye[data-doing="show"]').waitFor();
+  // It only shows for a moment, so look at what was noted.
+  await page.waitForFunction(colour => window.frames_.some(([fill]) => fill === colour), rgb(IRIS.Rose[0]));
   await page.locator('.dozing-eye[data-doing="awake"]').waitFor();
   const [change, ...more] = await changes(page);
   assert.deepEqual(more, []);

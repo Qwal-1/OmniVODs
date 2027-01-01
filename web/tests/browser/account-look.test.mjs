@@ -37,7 +37,12 @@ const waitForLook = (page, expected) => page.waitForFunction(([theme, palette]) 
 const inBrowser = (page, key) => page.evaluate(name => localStorage.getItem(name), key);
 const pick = async (page, ...names) => {
   await page.getByRole('button', { name: 'Theme and colours' }).click();
-  for (const name of names) await page.getByRole('button', { name, exact: true }).click();
+  for (const name of names) {
+    // As a person clicks: the colours of the last one may still be spreading over the button.
+    const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(60);
+  }
   await page.keyboard.press('Escape');
 };
 async function until(check, message) {
@@ -97,7 +102,7 @@ test('changes while signed in are saved once, with the last choice', async t => 
   await waitForLook(page, 'dark rose');
   await page.getByRole('button', { name: 'Test user' }).first().waitFor();
   await pick(page, 'Mint', 'Sky', 'Light');
-  assert.equal(await look(page), 'light sky');
+  await waitForLook(page, 'light sky');
   await until(() => account.saves.length > 0, 'expected a save');
   await settle(page);
   assert.deepEqual(account.saves, [{ theme: 'light', palette: 'sky' }]);

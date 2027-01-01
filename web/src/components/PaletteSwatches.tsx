@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { PALETTES } from '../lib/palettes';
+import { spreadLook } from '../lib/spreadLook';
 import { changeEyeColour } from './eyeColour';
 import './palette-swatches.css';
 
@@ -16,10 +17,12 @@ export function PaletteSwatches() {
           aria-pressed={palette === id}
           aria-label={name}
           title={name}
-          onClick={() => {
+          onClick={(e) => {
             if (id === palette) return;
-            changeEyeColour();
-            setPalette(id);
+            spreadLook(e.currentTarget, () => {
+              changeEyeColour();
+              setPalette(id);
+            });
           }}
           style={{ '--accent': swatch[theme][0], '--surface': swatch[theme][1] } as CSSProperties}
         />

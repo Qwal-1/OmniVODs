@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Eye, PlayEye, SearchingEye } from '../Eye';
+import { Eye, PlayEye } from '../Eye';
 import { Icon } from '../Icon';
+import { MoodEye } from '../MoodEye';
 import { formatSkipDelta, SEEK_STEP_SEC } from './usePendingSkip';
 import './player-screens.css';
 
@@ -30,7 +31,7 @@ export function PlayerLoading({ loading = true, source, posterUrl }: {
     <div className="player-screen player-loading" data-done={!loading}>
       <Backdrop posterUrl={posterUrl} />
       <div className="player-loading-eye">
-        <SearchingEye className="w-32 h-[92px] max-sm:w-24 max-sm:h-[69px]" />
+        <MoodEye mood="waiting" done={!loading} className="w-32 h-[92px] max-sm:w-24 max-sm:h-[69px]" />
         <p>Loading {source}…</p>
       </div>
     </div>

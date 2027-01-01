@@ -174,7 +174,7 @@ test('a colour theme applies at once and survives a reload', async t => {
   await page.getByRole('button', { name: 'Theme and colours' }).click();
   const mint = page.getByRole('button', { name: 'Mint' });
   await mint.click();
-  assert.equal(await palette(), 'mint');
+  await page.waitForFunction(() => document.documentElement.dataset.palette === 'mint');
   assert.notEqual(await highlight(), before);
   // The panel stays open to compare, and Escape closes it.
   assert.equal(await mint.getAttribute('aria-pressed'), 'true');

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { spreadLook } from '../lib/spreadLook';
 import { useDismiss } from '../hooks/useDismiss';
 import { Menu } from './Appear';
 import { squintBrandEye } from './brandEye';
@@ -16,9 +17,12 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, close, rootRef, buttonRef);
-  const choose = (mode: typeof theme) => {
-    if (mode === 'light' && theme !== 'light') squintBrandEye();
-    setTheme(mode);
+  const choose = (button: Element, mode: typeof theme) => {
+    if (mode === theme) return;
+    spreadLook(button, () => {
+      if (mode === 'light') squintBrandEye();
+      setTheme(mode);
+    });
   };
   const iconSize = compact ? 'w-[21px] h-[21px]' : 'w-5 h-5';
 
@@ -39,7 +43,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         <Menu className="watch-menu theme-menu" role="group" aria-label="Theme and colours">
           <div className="theme-modes">
             {(['dark', 'light'] as const).map((mode) => (
-              <button key={mode} type="button" aria-pressed={theme === mode} onClick={() => choose(mode)}>
+              <button key={mode} type="button" aria-pressed={theme === mode} onClick={(e) => choose(e.currentTarget, mode)}>
                 {mode === 'dark' ? <Moon /> : <Sun />}
                 {mode === 'dark' ? 'Dark' : 'Light'}
               </button>

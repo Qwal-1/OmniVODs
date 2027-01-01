@@ -1,0 +1,13 @@
+/* A new palette or theme spreads from its button, which spreadLook.ts animates. */
+::view-transition-group(*) {
+  animation-duration: 420ms;
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* The video is the same before and after. */
+::view-transition-old(look-video) {
+  display: none;
+}

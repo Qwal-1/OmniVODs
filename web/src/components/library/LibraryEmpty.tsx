@@ -1,4 +1,4 @@
-import { SleepyEye } from '../Eye';
+import { MoodEye } from '../MoodEye';
 import { dialogButton } from './dialogStyles';
 import './library-list.css';
 
@@ -11,7 +11,7 @@ export function LibraryEmpty({ text, button, onClick, failed = false }: {
 }) {
   return (
     <div className="library-empty" role={failed ? 'alert' : 'status'}>
-      <SleepyEye className="w-[98px] h-[70px]" />
+      <MoodEye mood={failed ? 'dizzy' : 'searching'} className="w-[98px] h-[70px]" />
       <p>{text}</p>
       {button && <button type="button" className={dialogButton} onClick={onClick}>{button}</button>}
     </div>

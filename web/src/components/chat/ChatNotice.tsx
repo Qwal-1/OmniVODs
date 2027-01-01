@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { SearchingEye, SleepyEye } from '../Eye';
+import { MoodEye } from '../MoodEye';
 import './chat-notice.css';
 
 /** Why chat couldn't be loaded, and when it may be asked for again. */
@@ -10,10 +11,10 @@ export interface ChatProblem {
 }
 
 /** Fills the chat panel when there is no chat to show. */
-export function ChatNotice({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function ChatNotice({ title, children, action, failed = false }: { title: string; failed?: boolean; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="chat-notice" role="status">
-      <SleepyEye className="w-[74px] h-[53px]" />
+      {failed ? <MoodEye mood="dizzy" className="w-[74px] h-[53px]" /> : <SleepyEye className="w-[74px] h-[53px]" />}
       <strong>{title}</strong>
       {children && <p>{children}</p>}
       {action}
@@ -50,7 +51,7 @@ export function ChatProblemNotice({ problem, slim = false, onRetry }: { problem:
   const title = problem.busy ? 'Too many requests' : "Chat couldn't be loaded";
   if (slim) return <div className="chat-notice-slim" role="status"><span>{title}</span>{button}</div>;
   return (
-    <ChatNotice title={title} action={button}>
+    <ChatNotice failed title={title} action={button}>
       {problem.busy ? 'Chat needs a short break and then loads by itself.' : 'Check your connection, or try again in a moment.'}
     </ChatNotice>
   );

@@ -74,6 +74,13 @@
   width: 24px;
   height: 18px;
 }
+/* The markers wait for the spikes under them. */
+.activity-marker {
+  transition: opacity 180ms;
+}
+.activity-plot[data-rising] .activity-marker {
+  opacity: 0;
+}
 .activity-marker .emote {
   transition: none;
   flex: none;

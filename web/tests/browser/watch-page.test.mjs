@@ -90,7 +90,7 @@ test('the colour themes have their own button in the top bar', async t => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.getByRole('button', { name: 'Theme and colours' }).click();
   await page.getByRole('button', { name: 'Mint' }).click();
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), 'mint');
+  await page.waitForFunction(() => document.documentElement.dataset.palette === 'mint');
   await page.keyboard.press('Escape');
   // A phone keeps the other player in the menu, so the title has room.
   await page.getByRole('button', { name: 'More', exact: true }).click();

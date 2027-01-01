@@ -25,6 +25,7 @@ import {
   type Interval,
   type Bin,
 } from './activity';
+import { useRisingGraph } from './riseGraph';
 import './activity.css';
 
 type Page = {
@@ -236,7 +237,10 @@ function useActivity({ live, currentTime, player, id, origin, duration, gaps = e
               : pages.some((p) => p.reactionsPending.length)
                 ? 'Reactions pending'
                 : '');
+  const risen = useRef<string | null>(null);
   return {
+    id,
+    risen,
     currentTime,
     emoteCount,
     setEmoteCount: (heatmapEmoteCount: number) => updatePreferences({ heatmapEmoteCount }),
@@ -569,6 +573,7 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
   }, [setWidth]);
   const { bins, duration, markers, emoteCount, dotCount } = d;
   const { bars: filled, heights, path } = useMemo(() => wave(bins, width, duration), [bins, width, duration]);
+  useRisingGraph(ref, path, width, d.id, d.risen);
   const points = useMemo(
     () => (markers ? peaks(bins, width, duration, emoteCount, dotCount) : []),
     [bins, width, duration, markers, emoteCount, dotCount]

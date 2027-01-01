@@ -9,6 +9,16 @@
 .sleepy-lid {
   animation: eye-doze 6s ease-in-out infinite;
 }
+/* eyeMoods.ts moves these until they get sleepy. */
+.mood-eye {
+  overflow: visible;
+}
+.mood-eye:not([data-doing='sleepy']) .sleepy-lid {
+  animation: none;
+}
+.mood-spiral {
+  transform-origin: 70px 56px;
+}
 /* Something that loads at once shows no eye at all. */
 .late-eye {
   animation: screen-in 250ms 200ms backwards;

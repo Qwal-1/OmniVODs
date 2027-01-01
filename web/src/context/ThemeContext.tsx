@@ -1,5 +1,5 @@
 import { DEFAULT_PALETTE, PALETTES, toPalette, type Palette } from '../lib/palettes';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 
 export type Theme = 'dark' | 'light';
 
@@ -51,7 +51,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(readInitialTheme);
   const [palette, setPalette] = useState<Palette>(readInitialPalette);
 
-  useEffect(() => {
+  // Before the browser paints, so the page never shows half of a new look.
+  useLayoutEffect(() => {
     applyThemeToDOM(theme, palette);
     try {
       window.localStorage.setItem(LS_THEME_KEY, theme);

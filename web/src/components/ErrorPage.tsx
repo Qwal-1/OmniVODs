@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { SleepyEye } from './Eye';
+import { MoodEye } from './MoodEye';
 import './error-page.css';
 
 /** What a visitor sees in place of a page that can't be shown. */
@@ -14,7 +15,7 @@ export function ErrorPage({ title, text, onRetry, reload = false }: {
 }) {
   return (
     <main className="error-page">
-      <SleepyEye className="error-page-eye" />
+      {onRetry ? <MoodEye mood="dizzy" className="error-page-eye" /> : <SleepyEye className="error-page-eye" />}
       <h1>{title}</h1>
       <p>{text}</p>
       <div className="error-page-buttons">
