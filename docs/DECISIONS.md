@@ -146,3 +146,8 @@ Why: YouTube ignores `setPlaybackQuality` and a page can't reach into the frame.
 YouTube's controls all the time are an option, not the default, because they cost the heatmap, chapter marks and seek previews (owner, 2027-01-01).
 Rejected: Resizing the hidden frame, because it only nudges the automatic quality.
 Consequences: Each change interrupts playback twice. It depends on YouTube keeping the choice in the frame's storage. YouTube doesn't report whether its CC button is on, so subtitles turned on there don't carry back to our player.
+
+## D-025: The thin row is the default style of the player's controls
+Date: 2027-01-01 | Status: Accepted, changes the default from D-011
+Decision: The desktop player bar starts as a thin row instead of one pill (`playerLayout.ts`). Viewers who chose a style keep it, in the browser or the account.
+Why: The owner asked for it (owner, 2027-01-01).

@@ -157,7 +157,7 @@ test('the style of the controls is saved to the account', async t => {
   await page.getByTitle('Player settings').click();
   await page.locator('.player-layout').click();
   await until(() => account.saves.length > 0, 'expected a save');
-  assert.deepEqual(account.saves, [{ playerControls: 'row' }]);
+  assert.deepEqual(account.saves, [{ playerControls: 'pill' }]);
 });
 
 test('the settings of a guest still move to an account that only has a look', async t => {

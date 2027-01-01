@@ -22,7 +22,7 @@ const LOOK: Choice<{ theme: 'dark' | 'light'; palette: (typeof PALETTES)[number]
 };
 const CONTROLS: Choice<{ playerControls: 'pill' | 'row' }> = {
   unsavedKey: 'omnivods:controls-unsaved',
-  defaults: { playerControls: 'pill' },
+  defaults: { playerControls: 'row' },
   allowed: { playerControls: ['pill', 'row'] },
 };
 

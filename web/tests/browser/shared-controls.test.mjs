@@ -122,12 +122,12 @@ for (const player of ['youtube', 'kick']) {
   test(`${player}: the choice between one pill and a thin row is remembered`, async t => {
     const page = await openPlayer(t, player);
     const panel = page.locator('.player-panel');
-    assert.equal(await panel.getAttribute('data-layout'), 'pill');
+    assert.equal(await panel.getAttribute('data-layout'), 'row');
     await page.getByTitle('Player settings').click();
     await page.getByTitle('Switch between one pill and a thin row').click();
-    await page.locator('.player-panel[data-layout="row"]').waitFor();
+    await page.locator('.player-panel[data-layout="pill"]').waitFor();
     await page.reload();
-    await page.locator('.player-panel[data-layout="row"]').waitFor();
+    await page.locator('.player-panel[data-layout="pill"]').waitFor();
   });
 
   test(`${player}: keyboard shortcuts work outside text fields`, async t => {

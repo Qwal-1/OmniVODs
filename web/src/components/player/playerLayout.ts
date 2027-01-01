@@ -10,9 +10,9 @@ let current: PlayerLayout | undefined;
 function read(): PlayerLayout {
   if (current) return current;
   try {
-    current = localStorage.getItem(KEY) === 'row' ? 'row' : 'pill';
+    current = localStorage.getItem(KEY) === 'pill' ? 'pill' : 'row';
   } catch {
-    current = 'pill';
+    current = 'row';
   }
   return current;
 }
