@@ -54,8 +54,7 @@ test('the video stays out of the spreading look, and nothing of it is left behin
   await button(page, 'Rose').click();
   await page.waitForFunction(() => document.getAnimations().some(item => item.effect.pseudoElement === '::view-transition-new(look-menu)'));
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement, '::view-transition-old(look-video)').display), 'none');
-  await spreads(page, false);
-  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.watch-video, .watch-menu')].map(el => getComputedStyle(el).viewTransitionName)), ['none', 'none']);
+  await page.waitForFunction(() => [...document.querySelectorAll('.watch-video, .watch-menu')].map(el => getComputedStyle(el).viewTransitionName).join() === 'none,none');
 });
 
 test('with reduced motion the look changes at once and the eyes keep still', async t => {

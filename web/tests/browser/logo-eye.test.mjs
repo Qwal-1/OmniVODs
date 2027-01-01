@@ -18,7 +18,8 @@ test('the logo squints when the light theme is turned on, and only then', async 
   await doing(page, 'nothing');
   await choose('Light');
   await choose('Dark');
-  assert.equal(await page.locator('.brand-eye').getAttribute('data-doing'), 'nothing');
+  // It may blink by itself just now.
+  assert.notEqual(await page.locator('.brand-eye').getAttribute('data-doing'), 'squint');
 });
 
 // How far the pupil is turned, and how far it should be for the text cursor. The place of the text cursor
@@ -162,7 +163,8 @@ test('the logo on the homepage flinches when it is clicked, and still clears the
   // This opens a new tab and leaves the page as it is.
   await logo.click({ modifiers: ['ControlOrMeta'] });
   await page.waitForTimeout(100);
-  assert.equal(await page.locator('.brand-eye').getAttribute('data-doing'), 'nothing');
+  // It may blink by itself just now, but it doesn't flinch.
+  assert.notEqual(await page.locator('.brand-eye').getAttribute('data-doing'), 'poke');
 });
 
 test('the logo has had enough after four quick clicks, and opens again by itself', async t => {
