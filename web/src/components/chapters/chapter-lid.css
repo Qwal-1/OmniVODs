@@ -123,7 +123,7 @@
   stroke: var(--menu-accent);
 }
 
-/* The eye on the lid: shut, half open under the mouse, open with the list. */
+/* The eye on the lid: shut, and open with the list. Under the mouse the shut lid dips and its lashes stretch. */
 .lid-eye {
   flex: none;
   width: 38px;
@@ -157,14 +157,15 @@
 .lid-pupil {
   fill: var(--lid);
 }
-/* The iris shows below the lid, whose middle is at the same height as this edge in all three positions.
+/* The iris shows below the lid, whose middle is at the same height as this edge while it opens.
    A clip path in the shape of the lid would turn over while the eye is shut and show the upper half. */
 .lid-inner {
   clip-path: inset(108% 0 0);
 }
-.lid-crease {
-  opacity: 0;
-  stroke-width: 1.8;
+/* From where they meet the lid. */
+.lid-lashes path {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
 }
 [data-open='true'] .lid-upper {
   transform: none;
@@ -180,19 +181,10 @@
     --lid: var(--lid-hover);
   }
   .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-parts {
-    transform: translateY(1px);
+    transform: translateY(-3.2px);
   }
-  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-upper {
-    transform: scaleY(0.12);
-  }
-  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-inner {
-    clip-path: inset(41.4% 0 0);
-  }
-  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-lashes {
-    opacity: 0;
-  }
-  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-crease {
-    opacity: 1;
+  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-lashes path {
+    transform: scaleY(1.5);
   }
 }
 

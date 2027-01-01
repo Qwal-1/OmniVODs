@@ -222,6 +222,41 @@ test('the chapter count has a list icon, level with the number and the eye', asy
   }
 });
 
+test('the chapter eye stays shut under the mouse, and a click opens and shuts it', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await page.locator('.lid-eye').waitFor();
+  const settled = () => page.locator('.lid-eye').evaluate(async eye => {
+    await new Promise(requestAnimationFrame);
+    await Promise.all(eye.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => undefined)));
+    const style = name => getComputedStyle(eye.querySelector(name));
+    const scale = name => new DOMMatrix(style(name).transform);
+    return {
+      height: scale('.lid-parts').f,
+      // Below 0 the upper lid hangs on the lower one.
+      shut: scale('.lid-upper').d < 0,
+      // The clip path starts below the iris or above it.
+      iris: parseFloat(style('.lid-inner').clipPath.match(/inset\((-?[\d.]+)%/)[1]) < 100,
+      lashes: style('.lid-lashes').opacity === '1' ? scale('.lid-lashes path').d : 0,
+    };
+  });
+  const shut = { height: -5.6, shut: true, iris: false, lashes: 1 };
+  const dipped = { height: -3.2, shut: true, iris: false, lashes: 1.5 };
+  const open = { height: 0.5, shut: false, iris: true, lashes: 0 };
+  await page.mouse.move(300, 300);
+  assert.deepEqual(await settled(), shut);
+  await page.locator('.lid-name').hover();
+  assert.deepEqual(await settled(), dipped);
+  // The buttons on the block do something else.
+  await page.getByRole('button', { name: 'Next chapter' }).hover();
+  assert.deepEqual(await settled(), shut);
+  await page.locator('.lid-name').click();
+  assert.deepEqual(await settled(), open);
+  await page.locator('.lid-name').click();
+  assert.deepEqual(await settled(), dipped);
+  await page.mouse.move(300, 300);
+  assert.deepEqual(await settled(), shut);
+});
+
 test('a VOD without chapters shows no count', async t => {
   const { page } = await openApp(t, '/watch/youtube/video2');
   await page.locator('.lid-eye').waitFor();

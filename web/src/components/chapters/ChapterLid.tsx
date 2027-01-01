@@ -6,17 +6,20 @@ import { ChapterTag } from './ChapterTag';
 import { chapterStatus, type IncompleteLwodInfo } from './ChapterPanel';
 import './chapter-lid.css';
 
-/** A shut eye that looks up sleepily under the mouse and opens with the list. */
+/** A shut eye that stretches its lashes under the mouse and opens with the list. */
 function LidEye() {
   return (
     <svg viewBox="0 0 34 24" fill="none" className="lid-eye" aria-hidden="true">
       <g className="lid-parts">
-        <path className="lid-crease" d="M6.5 7.5Q17 -1.5 27.5 7.5" />
         <g className="lid-inner">
           <circle className="lid-iris" cx="17" cy="12" r="5.6" />
           <circle className="lid-pupil" cx="17" cy="12" r="2.2" />
         </g>
-        <path className="lid-lashes" d="M8.5 18 6.5 21M17 20v3.2M25.5 18l2 3" />
+        <g className="lid-lashes">
+          <path d="M8.5 18 6.5 21" />
+          <path d="M17 20v3.2" />
+          <path d="M25.5 18l2 3" />
+        </g>
         <path d="M3 12Q17 25 31 12" />
         <path className="lid-upper" d="M3 12Q17 -4 31 12" />
       </g>
