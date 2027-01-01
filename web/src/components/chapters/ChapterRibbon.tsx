@@ -2,7 +2,7 @@ import { Icon } from '../Icon';
 import './chapter-ribbon.css';
 
 /**
- * The bookmark on the chapter lid, with the number of chapters. It rolls up while the list is open.
+ * The bookmark on the chapter lid, with a list icon and the number of chapters. It rolls up while the list is open.
  * `note` says why the chapters aren't complete, which a clock shows.
  */
 export function ChapterRibbon({ count, note, busy }: { count: number; note: string | null; busy: boolean }) {
@@ -11,6 +11,7 @@ export function ChapterRibbon({ count, note, busy }: { count: number; note: stri
       {(count > 0 || note) && (
         <>
           <span className="ribbon-cloth">
+            <Icon name="list" className="ribbon-list" />
             {note && <Icon name="clock" className={`ribbon-clock ${busy ? 'animate-pulse' : ''}`} />}
             {count > 0 && count}
           </span>

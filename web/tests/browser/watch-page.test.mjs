@@ -208,6 +208,7 @@ test('the bookmark on the chapter lid has the number of chapters, and rolls up w
   const cloth = page.locator('.ribbon-cloth');
   await cloth.waitFor();
   assert.equal(await cloth.innerText(), '2');
+  await cloth.locator('.ribbon-list').waitFor();
   assert.equal(await page.locator('.lid-ribbon').getAttribute('title'), '2 chapters');
   await page.getByRole('button', { name: 'Chapters (2), now: Opening the budget' }).waitFor();
   const rolled = amount => page.waitForFunction(

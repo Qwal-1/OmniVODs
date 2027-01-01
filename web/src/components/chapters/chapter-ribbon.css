@@ -48,11 +48,16 @@
   background: linear-gradient(rgb(255 255 255 / 0.35), transparent 45%, rgb(0 0 0 / 0.3)) var(--roll);
   opacity: min(var(--rolled) * 10, (1 - var(--rolled)) * 8);
 }
+.ribbon-list,
 .ribbon-clock {
   flex: none;
   width: 15px;
   height: 15px;
   stroke-width: 2.8;
+}
+.ribbon-list {
+  width: 17px;
+  height: 17px;
 }
 /* While the list is open, an arrow shows that a click shuts it. */
 .ribbon-shut {

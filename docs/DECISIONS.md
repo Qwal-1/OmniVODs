@@ -163,3 +163,9 @@ Rejected: The word "Chapters", which says no more about opening. A tab in the mi
 Date: 2027-01-01 | Status: Accepted, changes the default from D-011
 Decision: The desktop player bar starts as a thin row instead of one pill (`playerLayout.ts`). Viewers who chose a style keep it, in the browser or the account.
 Why: The owner asked for it (owner, 2027-01-01).
+
+## D-026: The chapter bookmark has a list icon above the number
+Date: 2027-01-01 | Status: Accepted (adds to the bookmark in D-024)
+Decision: The ribbon on the chapter bar shows a list icon above the number of chapters (`ChapterRibbon.tsx`). The rest of D-024 stays.
+Why: The owner tried the vertical word "Chapters" in place of the number, wanted the number to stay, and picked the icon (owner, 2027-01-01).
+Rejected: The vertical word "Chapters" on the ribbon.
