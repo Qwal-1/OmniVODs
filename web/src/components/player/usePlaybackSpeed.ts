@@ -7,7 +7,7 @@ import { readStoredPlaybackRate, writeStoredPlaybackRate } from '../../lib/playb
  * `setMediaRate` changes the speed of the video, `resume` plays it if it is paused.
  */
 export function usePlaybackSpeed(setMediaRate: (rate: number) => void, resume: () => void) {
-  const [rate, setRate] = useState<number>(readStoredPlaybackRate);
+  const [rate, setRate] = useState<number>(() => readStoredPlaybackRate('video'));
   const rateRef = useRef(rate);
   rateRef.current = rate;
   /** 0 while not catching up. */
@@ -19,7 +19,7 @@ export function usePlaybackSpeed(setMediaRate: (rate: number) => void, resume: (
     setRate(nextRate);
     catchUpRateRef.current = 0;
     setCatchUpRate(0);
-    writeStoredPlaybackRate(nextRate);
+    writeStoredPlaybackRate('video', nextRate);
   }, [setMediaRate]);
 
   // Catch-up speed is temporary, so it never touches the stored speed that recordings use.

@@ -79,7 +79,7 @@ export function ChatOnlyPage() {
   const [isPlaying, setIsPlaying] = useState<boolean>(() => urlStartMs !== null);
   useWakeLock(isPlaying && baseStartMs !== null);
   const [playbackRate, setPlaybackRate] = useState<number>(() => {
-    const stored = readStoredPlaybackRate();
+    const stored = readStoredPlaybackRate('chat');
     return SPEED_OPTIONS.includes(stored) ? stored : 1;
   });
   const [showTimeModal, setShowTimeModal] = useState<boolean>(() => urlStartMs === null);
@@ -265,7 +265,7 @@ export function ChatOnlyPage() {
 
   const handleSpeedChange = (nextRate: number) => {
     setPlaybackRate(nextRate);
-    writeStoredPlaybackRate(nextRate);
+    writeStoredPlaybackRate('chat', nextRate);
   };
 
   // Keyboard shortcuts: Space to play/pause, Left/Right arrows to skip

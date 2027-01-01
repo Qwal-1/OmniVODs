@@ -44,6 +44,18 @@ test('chat alone can be paused, skipped through and sped up', async t => {
   await page.getByRole('button', { name: 'Replay speed 4x' }).waitFor();
 });
 
+test('the replay speed of chat alone is kept apart from the speed of videos', async t => {
+  const { page } = await openChat(t);
+  const videoSpeed = () => page.evaluate(() => localStorage.getItem('omnivods:playback-rate'));
+  await page.evaluate(() => localStorage.setItem('omnivods:playback-rate', '1.5'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Replay speed 1x' }).click();
+  await page.getByRole('group', { name: 'Replay speed' }).getByRole('button', { name: '4x' }).click();
+  assert.equal(await videoSpeed(), '1.5');
+  await page.reload();
+  await page.getByRole('button', { name: 'Replay speed 4x' }).waitFor();
+});
+
 test('the line of the chat-only page moves within the day once it is let go', async t => {
   const { page, playhead } = await openChat(t);
   const requests = [];
