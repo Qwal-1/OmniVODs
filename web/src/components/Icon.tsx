@@ -135,12 +135,6 @@ const SHAPES = {
     </>
   ),
   bug: <path d="M8 9.5a4 4 0 0 1 8 0V15a4 4 0 0 1-8 0zM8 12H4M20 12h-4M8.5 8 5.5 5.5M15.5 8l3-2.5M8.5 16l-3 2.5M15.5 16l3 2.5" />,
-  list: (
-    <>
-      <path d="M9 6h11M9 12h11M9 18h11" />
-      <path d="M4 6h.01M4 12h.01M4 18h.01" strokeWidth="2.6" />
-    </>
-  ),
   previous: <path d="m14.5 6-6 6 6 6" />,
   next: <path d="m9.5 6 6 6-6 6" />,
   clock: (
