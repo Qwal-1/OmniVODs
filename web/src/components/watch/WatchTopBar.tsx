@@ -24,9 +24,9 @@ export function WatchTopBar({
   const { vod, currentTimeSec } = menu;
   return (
     <header data-tv-hide data-theater={theaterMode || undefined} className="watch-bar">
-      <div className="flex items-center gap-4 max-sm:gap-2.5 min-w-0">
-        <Link to="/" className="flex shrink-0" title="Back to OmniVODs library">
-          <Brand compact />
+      <div className="watch-heading flex items-center gap-4 max-sm:gap-2.5 min-w-0">
+        <Link to="/" className="flex shrink-0" title="Back to OmniVODs library" aria-label="OmniVODs library">
+          <Brand compact page="watch" />
         </Link>
         {vod.isLive && <LiveBadge />}
         <h1 className="text-lg max-sm:text-base font-bold truncate">{vod.title}</h1>

@@ -1,3 +1,4 @@
+import { Brand } from '../Brand';
 import './watch.css';
 
 export function WatchSkeleton({
@@ -16,9 +17,12 @@ export function WatchSkeleton({
       aria-label="Loading VOD"
     >
       {/* Top bar skeleton */}
-      <div className={`${theaterMode ? 'hidden' : 'flex'} h-14 max-sm:h-[50px] shrink-0 px-3 items-center justify-between gap-3`}>
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="h-6 w-16 rounded-md skeleton-shimmer shrink-0" />
+      <div className={`${theaterMode ? 'hidden' : 'flex'} h-14 max-sm:h-[50px] max-lg:landscape:h-10 shrink-0 px-3.5 max-sm:px-2 items-center justify-between gap-3`}>
+        <div className="flex items-center gap-4 max-sm:gap-2.5 min-w-0 flex-1">
+          {/* In the place it has on the page, so that the eye doesn't come and go. */}
+          <span data-tv-hide className="flex shrink-0">
+            <Brand compact page="watch" />
+          </span>
           <div className="h-4 w-56 max-w-full rounded skeleton-shimmer" />
         </div>
         <div className="flex items-center gap-2 shrink-0">

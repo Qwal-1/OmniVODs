@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorPage, PageErrorBoundary } from './components/ErrorPage';
 import { SearchingEye } from './components/Eye';
+import { FlyingEye } from './components/FlyingEye';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { TvModeProvider, useTvMode } from './context/TvModeContext';
@@ -79,6 +80,7 @@ export function App() {
                 </Routes>
               </Suspense>
             </PageErrorBoundary>
+            <FlyingEye />
           </BrowserRouter>
         </TvModeProvider>
       </AuthProvider>

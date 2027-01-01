@@ -4,6 +4,7 @@ import { Menu, Search } from 'lucide-react';
 import type { BackfillStatus, SyncTarget } from '../../api/client';
 import { AuthMenu } from '../AuthMenu';
 import { Brand } from '../Brand';
+import { pokeBrandEye } from '../brandEye';
 import { ThemeToggle } from '../ThemeToggle';
 import { LibraryToolItem, type LibraryTool } from './LibraryTools';
 
@@ -38,8 +39,16 @@ export function LibraryHeader({
   return (
     <header className="sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4 max-sm:px-3 py-2 flex items-center justify-between gap-3 max-sm:gap-1">
-        <Link to="/" onClick={onHome} className="shrink-0 rounded-lg">
-          <Brand />
+        <Link
+          to="/"
+          onClick={(event) => {
+            onHome();
+            // With one of these the link opens somewhere else.
+            if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) pokeBrandEye();
+          }}
+          className="shrink-0 rounded-lg"
+        >
+          <Brand page="home" />
         </Link>
 
         <div className="flex items-center gap-1 max-sm:gap-0 shrink-0">

@@ -110,8 +110,8 @@ test('the logo stays with the text cursor until the mouse moves or the search is
   await page.waitForFunction(() => document.querySelector('.brand-eye .eye-pupil').style.transform === 'translate(0px, 0px)');
 });
 
-test('the logo blinks now and then', async t => {
-  const { page } = await openApp(t, '/');
+/** Everything the logo does in half a minute in which nobody does anything. */
+async function seenIn31s(page) {
   await page.clock.install();
   await page.reload();
   await page.locator('.brand-eye').waitFor();
@@ -122,7 +122,97 @@ test('the logo blinks now and then', async t => {
       .observe(document.querySelector('.brand-eye'), { attributeFilter: ['data-doing'] });
   });
   await page.clock.runFor(31_000);
-  assert.ok((await page.evaluate(() => window.seen)).includes('blink'));
+  return page.evaluate(() => window.seen);
+}
+
+test('the logo blinks now and then', async t => {
+  const { page } = await openApp(t, '/');
+  assert.ok((await seenIn31s(page)).includes('blink'));
+});
+
+test('the logo does not blink next to a video', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1');
+  assert.deepEqual(await seenIn31s(page), []);
+});
+
+test('the logo on the homepage flinches when it is clicked, and still clears the search', async t => {
+  const { page } = await openApp(t, '/');
+  await page.locator('.vod-card').first().waitFor();
+  await page.keyboard.press('/');
+  const search = page.getByPlaceholder(/^Search VOD titles/);
+  await search.fill('chess');
+  const logo = page.getByRole('link', { name: 'OmniVODs' }).first();
+  await logo.click();
+  await doing(page, 'poke');
+  assert.equal(new URL(page.url()).pathname, '/');
+  await page.waitForFunction(() => !document.querySelector('input[aria-label="Search"]')?.value);
+  const began = Date.now();
+  await logo.click();
+  await logo.click();
+  await doing(page, 'nothing');
+  assert.ok(Date.now() - began < 2000);
+  // It is wide open again.
+  assert.equal(await page.locator('.brand-eye .brand-lid').evaluate(el => el.style.translate), '0px -60px');
+  // Long enough for these clicks not to count with the next one.
+  await page.waitForTimeout(2000);
+  await logo.focus();
+  await page.keyboard.press('Enter');
+  await doing(page, 'poke');
+  await doing(page, 'nothing');
+  // This opens a new tab and leaves the page as it is.
+  await logo.click({ modifiers: ['ControlOrMeta'] });
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.brand-eye').getAttribute('data-doing'), 'nothing');
+});
+
+test('the logo has had enough after four quick clicks, and opens again by itself', async t => {
+  const { page } = await openApp(t, '/');
+  await page.locator('.vod-card').first().waitFor();
+  const logo = page.getByRole('link', { name: 'OmniVODs' }).first();
+  const now = () => page.locator('.brand-eye').getAttribute('data-doing');
+  for (let i = 0; i < 3; i++) await logo.click();
+  assert.equal(await now(), 'poke');
+  await logo.click();
+  assert.equal(await now(), 'shut');
+  const began = Date.now();
+
+  // The light theme doesn't open it, and the link still works, with the keyboard too.
+  await page.getByTitle('Theme and colours').click();
+  await page.getByRole('button', { name: 'Light', exact: true }).click();
+  assert.equal(await now(), 'shut');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('/');
+  const search = page.getByPlaceholder(/^Search VOD titles/);
+  await search.fill('chess');
+  await logo.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('input[aria-label="Search"]')?.value);
+  assert.equal(await now(), 'shut');
+  const again = Date.now();
+
+  await doing(page, 'peek');
+  assert.ok(Date.now() - again > 2500, `shut for ${Date.now() - again} ms after the last click`);
+  assert.ok(Date.now() - began < 9000);
+  // A click while it peeks shuts it again.
+  await logo.click();
+  assert.equal(await now(), 'shut');
+  await doing(page, 'peek');
+  await doing(page, 'nothing');
+  assert.equal(await page.locator('.brand-eye .brand-lid').evaluate(el => el.style.translate), '0px -60px');
+  // The count starts again.
+  await logo.click();
+  assert.equal(await now(), 'poke');
+});
+
+test('slow clicks on the logo never shut it', async t => {
+  const { page } = await openApp(t, '/');
+  await page.locator('.vod-card').first().waitFor();
+  const logo = page.getByRole('link', { name: 'OmniVODs' }).first();
+  for (let i = 0; i < 5; i++) {
+    await logo.click();
+    assert.equal(await page.locator('.brand-eye').getAttribute('data-doing'), 'poke');
+    await page.waitForTimeout(900);
+  }
 });
 
 test('the logo tears up in the last seconds of a VOD, and the big eye blinks when it is over', async t => {
@@ -173,6 +263,8 @@ test('reduced motion keeps the logo still', async t => {
   await page.getByPlaceholder(/^Search VOD titles/).pressSequentially('chess');
   await page.getByTitle('Theme and colours').click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'OmniVODs' }).first().click();
   assert.equal(await page.locator('.brand-eye').getAttribute('data-doing'), null);
   assert.ok(Number.isNaN(await lookX(page)));
 });

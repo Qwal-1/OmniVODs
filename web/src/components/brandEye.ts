@@ -1,5 +1,6 @@
 /** What the eye in the logo does besides looking at the mouse: it blinks, squints, reads along and cries. */
 import { stepper, type Step } from '../lib/animateSteps';
+import { showLogo, type LogoPage } from './logoFlight';
 
 interface Look {
   /** How far the upper lid is from where it hangs half shut: -60 is open and 66 is shut. */
@@ -25,6 +26,26 @@ const SQUINT: Step<Look>[] = [
   { ms: 900, to: { lid: 0, low: 14, pupil: 0.75 } }, { ms: 250 }, { ms: 900, to: REST },
 ];
 
+/** Someone pokes it: it flinches, peeks and is fine again. */
+const POKE: Step<Look>[] = [
+  { ms: 90, to: { ...REST, lid: 18, low: -3, pupil: 0.7 }, ease: 'out' }, { ms: 170 },
+  { ms: 110, to: { lid: -4, low: 16 } }, { ms: 110, to: { lid: 13, low: 2 } }, { ms: 240, to: REST, ease: 'out' },
+];
+
+/** So many pokes in so short a time are too many, and it stays shut for a while after the last one. */
+const TOO_MANY = 4;
+const TOO_MANY_MS = 2500;
+const TIGHT: Partial<Look> = { lid: 30, low: -14 };
+const SHUT: Step<Look>[] = [{ ms: 110, to: { ...REST, ...TIGHT }, ease: 'out' }, { ms: 2890 }];
+/** A poke while it is shut: the lids press together. */
+const TWITCH: Step<Look>[] = [
+  { ms: 70, to: { ...REST, lid: 38, low: -24 }, ease: 'out' }, { ms: 130, to: TIGHT }, { ms: 2800 },
+];
+/** Is it over? It looks through a slit first. */
+const PEEK: Step<Look>[] = [
+  { ms: 320, to: { lid: 8, low: 4 } }, { ms: 800 }, { ms: 110, to: { lid: 22, low: -6 } }, { ms: 200 }, { ms: 500, to: REST },
+];
+
 const TEAR: Step<Look>[] = [
   { ms: 500, to: { drop: 1 }, ease: 'out' }, { ms: 200 }, { ms: 650, to: { fall: 1 }, ease: 'in' }, { ms: 1, to: { drop: 0, fall: 0 } },
 ];
@@ -46,6 +67,7 @@ interface Point {
 
 interface BrandEye {
   squint: () => void;
+  poke: () => void;
   read: (point: Point | null, moved: boolean) => void;
   cry: (crying: boolean) => void;
 }
@@ -54,6 +76,9 @@ const eyes = new Set<BrandEye>();
 
 /** For when someone turns the light theme on. */
 export const squintBrandEye = () => eyes.forEach(eye => eye.squint());
+
+/** For a click on the logo that stays on the page. */
+export const pokeBrandEye = () => eyes.forEach(eye => eye.poke());
 
 /** Lets the eye tear up until the returned function is called. */
 export function cryBrandEye(): () => void {
@@ -67,8 +92,8 @@ export function cryBrandEye(): () => void {
  */
 export const turnBrandEye = (point: Point | null, moved = true) => eyes.forEach(eye => eye.read(point, moved));
 
-/** Moves the eye until the returned function is called. `svg` is the one of `BrandEye`. */
-export function animateBrandEye(svg: SVGSVGElement): () => void {
+/** Moves the eye until the returned function is called. `svg` is the one of `BrandEye`. On the pages that `page` names it is one and the same eye. */
+export function animateBrandEye(svg: SVGSVGElement, page?: LogoPage): () => void {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
   const find = (name: string) => svg.querySelector<SVGElement>(name);
   const [gaze, pupil, lid, low, pool, drop] =
@@ -84,7 +109,7 @@ export function animateBrandEye(svg: SVGSVGElement): () => void {
     drop.style.opacity = `${Math.min(1, look.drop * 2) * Math.min(1, (1 - look.fall) * 3)}`;
     drop.style.transform = `translateY(${look.fall * 62}px) scale(${0.4 + 0.6 * look.drop})`;
   });
-  let doing: 'nothing' | 'blink' | 'squint' | 'cry' | 'dry' = 'nothing';
+  let doing: 'nothing' | 'blink' | 'squint' | 'poke' | 'shut' | 'peek' | 'cry' | 'dry' = 'nothing';
   const start = (what: typeof doing, list: Step<Look>[], done?: () => void) => {
     doing = what;
     svg.dataset.doing = what;
@@ -92,7 +117,7 @@ export function animateBrandEye(svg: SVGSVGElement): () => void {
   };
   const rest = () => start('nothing', []);
 
-  let blinkTimer: ReturnType<typeof setTimeout>;
+  let blinkTimer: ReturnType<typeof setTimeout> | undefined;
   const planBlink = () => {
     blinkTimer = setTimeout(() => {
       if (doing === 'nothing' && !document.hidden) {
@@ -101,9 +126,12 @@ export function animateBrandEye(svg: SVGSVGElement): () => void {
       planBlink();
     }, 5000 + Math.random() * 7000);
   };
-  planBlink();
+  // Next to a video it would distract.
+  if (page !== 'watch') planBlink();
 
+  let turned = { lookX: 0, lookY: 0 };
   const turnTo = (x: number, y: number) => {
+    turned = { lookX: x, lookY: y };
     gaze.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   };
   const lookAt = (point: Point, distance: number) => {
@@ -134,8 +162,25 @@ export function animateBrandEye(svg: SVGSVGElement): () => void {
   };
   window.addEventListener('pointermove', onMove, { passive: true });
 
+  let pokes: number[] = [];
+  const hadEnough = () => doing === 'shut' || doing === 'peek';
+  const shut = (list: Step<Look>[]) => start('shut', list, () => start('peek', PEEK, () => {
+    pokes = [];
+    rest();
+  }));
+
   const eye: BrandEye = {
-    squint: () => start('squint', SQUINT, rest),
+    squint: () => {
+      // Shut, it doesn't see the light.
+      if (!hadEnough()) start('squint', SQUINT, rest);
+    },
+    poke: () => {
+      const now = performance.now();
+      pokes = [...pokes.filter(at => now - at < TOO_MANY_MS), now];
+      if (hadEnough()) shut(TWITCH);
+      else if (pokes.length >= TOO_MANY) shut(SHUT);
+      else start('poke', POKE, rest);
+    },
     read: (point, moved) => {
       if (!point) {
         if (reading) turnTo(0, 0);
@@ -154,7 +199,9 @@ export function animateBrandEye(svg: SVGSVGElement): () => void {
     },
   };
   eyes.add(eye);
+  const leave = page && showLogo(page, svg);
   return () => {
+    leave?.({ lid: look.lid, low: look.low, ...turned });
     eyes.delete(eye);
     steps.stop();
     clearTimeout(blinkTimer);
