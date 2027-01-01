@@ -1,4 +1,4 @@
-/** How the eye of the logo gets from its place on one page to its place on the other: it stretches on the way and wobbles to rest. */
+/** How the eye of the logo gets from its place on one page to its place on the other: it stretches a little on the way and settles softly. */
 
 /** An eye somewhere in the window. */
 export interface Pose {
@@ -19,11 +19,11 @@ export interface Pose {
 }
 export type Place = Pick<Pose, 'x' | 'y' | 'size'>;
 
-export const FLIGHT_MS = 620;
-/** The part of the time in which it moves. In the rest it wobbles. */
-const MOVING = 0.55;
+export const FLIGHT_MS = 520;
+/** The part of the time in which it moves. In the rest it settles. */
+const MOVING = 0.65;
 /** The part in which it lets go of what it did before, like looking at the mouse. */
-const LETTING_GO = 0.13;
+const LETTING_GO = 0.15;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (t: number) => {
@@ -37,7 +37,7 @@ export function poseAt(from: Pose, to: Place, t: number): Pose {
   const moved = smooth(way);
   const stretch = Math.sin(Math.PI * way);
   const rest = Math.max(0, (t - MOVING) / (1 - MOVING));
-  const wobble = Math.sin(3 * Math.PI * rest) * (1 - rest) * 0.2;
+  const wobble = Math.sin(2 * Math.PI * rest) * (1 - rest) * 0.07;
   // It looks ahead, and straight again in the last quarter of the way.
   const far = Math.hypot(to.x - from.x, to.y - from.y) || 1;
   const ahead = 1 - smooth((way - 0.75) / 0.25);
@@ -46,8 +46,8 @@ export function poseAt(from: Pose, to: Place, t: number): Pose {
     x: mix(from.x, to.x, moved),
     y: mix(from.y, to.y, moved),
     size: mix(from.size, to.size, moved),
-    wide: mix(from.wide, 1 + 0.3 * stretch - wobble, gone),
-    tall: mix(from.tall, 1 - 0.22 * stretch + wobble, gone),
+    wide: mix(from.wide, 1 + 0.16 * stretch - wobble, gone),
+    tall: mix(from.tall, 1 - 0.12 * stretch + wobble, gone),
     lid: mix(from.lid, -60, gone),
     low: mix(from.low, 45, gone),
     lookX: mix(from.lookX, ((to.x - from.x) / far) * 24 * ahead, gone),

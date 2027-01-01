@@ -107,7 +107,8 @@ test('the loading eye only loses its patience with a slow video', async t => {
   await doing(page, 'fed-up');
 });
 
-test('the spikes rise once, and the graph can be used meanwhile', async t => {
+/** Opens a VOD whose video never starts by itself. */
+async function openWithSpikes(t) {
   const { page } = await openApp(t, '/');
   const start = Date.UTC(2024, 4, 10, 18);
   await page.route('**/api/auth/me', route => route.fulfill({ json: { user: null, providers: [], defaults: { chatActivity: true } } }));
@@ -124,8 +125,23 @@ test('the spikes rise once, and the graph can be used meanwhile', async t => {
     };
     note();
   });
+  // The fake player says that it plays from the start.
+  await page.addInitScript(() => {
+    const { Player } = window.YT;
+    window.YT.Player = class extends Player { constructor(...args) { super(...args); this.state = 5; } };
+  });
   await page.goto(new URL('/watch/youtube/video1', page.url()).href);
+  return page;
+}
+
+test('the spikes rise once, when the video plays', async t => {
+  const page = await openWithSpikes(t);
+  // Flat until the video plays.
   await page.locator('.activity-plot[data-rising]').waitFor({ state: 'attached', timeout: 8000 });
+  await page.waitForTimeout(1000);
+  const before = await page.evaluate(() => window.tops);
+  assert.ok(Math.min(...before) > 95, `${before.map(Math.round)}`);
+  await page.evaluate(() => { window.tops = []; window.fakePlayer.setState(1); });
   await page.locator('.activity-plot:not([data-rising])').waitFor({ state: 'attached' });
   const tops = await page.evaluate(() => window.tops);
   assert.ok(tops.some(top => top > 60) && tops.at(-1) < 10, `${tops.map(Math.round)}`);
@@ -134,4 +150,11 @@ test('the spikes rise once, and the graph can be used meanwhile', async t => {
   await page.setViewportSize({ width: 1100, height: 700 });
   await page.waitForTimeout(500);
   assert.ok(Math.max(...await page.evaluate(() => window.tops)) < 10);
+});
+
+test('pointing at the spikes before the video plays shows them', async t => {
+  const page = await openWithSpikes(t);
+  await page.locator('.activity-plot[data-rising]').waitFor({ state: 'attached', timeout: 8000 });
+  await page.locator('.activity-surface').hover();
+  await page.locator('.activity-plot:not([data-rising])').waitFor({ state: 'attached' });
 });

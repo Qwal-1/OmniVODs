@@ -39,6 +39,7 @@ type Page = {
 };
 type Props = {
   live?: boolean;
+  playing?: boolean;
   player: 'youtube' | 'kick';
   currentTime: number;
   id: string;
@@ -56,7 +57,7 @@ const stamp = (t: number) =>
     .map((x) => String(x).padStart(2, '0'))
     .join(':');
 
-function useActivity({ live, currentTime, player, id, origin, duration, gaps = emptyGaps, seek }: Props) {
+function useActivity({ live, playing = false, currentTime, player, id, origin, duration, gaps = emptyGaps, seek }: Props) {
   const { preferences, updatePreferences, loading } = useAuth();
   const visible = preferences.heatmapVisible ?? true;
   const markers = preferences.heatmapMarkers ?? true;
@@ -238,9 +239,12 @@ function useActivity({ live, currentTime, player, id, origin, duration, gaps = e
                 ? 'Reactions pending'
                 : '');
   const risen = useRef<string | null>(null);
+  const [playedId, setPlayedId] = useState<string | null>(null);
+  if (playing && playedId !== id) setPlayedId(id);
   return {
     id,
     risen,
+    hasPlayed: playedId === id,
     currentTime,
     emoteCount,
     setEmoteCount: (heatmapEmoteCount: number) => updatePreferences({ heatmapEmoteCount }),
@@ -573,7 +577,10 @@ function Graph({ data: d, hover }: { data: State; hover: Hover }) {
   }, [setWidth]);
   const { bins, duration, markers, emoteCount, dotCount } = d;
   const { bars: filled, heights, path } = useMemo(() => wave(bins, width, duration), [bins, width, duration]);
-  useRisingGraph(ref, path, width, d.id, d.risen);
+  // Whoever points at it before the video plays gets to see it too.
+  const [wanted, setWanted] = useState(false);
+  if (hoverPct !== null && !wanted) setWanted(true);
+  useRisingGraph(ref, { path, width, id: d.id, risen: d.risen, ready: d.hasPlayed || wanted });
   const points = useMemo(
     () => (markers ? peaks(bins, width, duration, emoteCount, dotCount) : []),
     [bins, width, duration, markers, emoteCount, dotCount]

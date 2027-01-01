@@ -1062,6 +1062,7 @@ export function WatchPage() {
           player={useKickPlayer ? 'kick' : 'youtube'}
           currentTime={currentTimeSec}
           live={!!vod.isLive}
+          playing={isPlaying}
           origin={replayOrigin ?? 0} duration={effectiveDurationSec} gaps={chatTimeGaps} seek={handleSeek}
         >
         {/* Left: Player */}

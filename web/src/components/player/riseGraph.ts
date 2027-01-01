@@ -17,21 +17,43 @@ export const risingPath = (path: string, width: number, time: number) =>
     `L${x} ${Math.max(0, 100 - (100 - Number(y)) * grownAt(Number(x) / width, time)).toFixed(2)}`);
 
 /**
- * Lets the spikes rise out of the bar the first time that someone sees them. `risen` keeps the VOD it was done for.
+ * Lets the spikes rise out of the bar the first time that someone sees them, and lie flat until it is `ready`.
+ * `risen` keeps the VOD it was done for.
  * Only the picture moves: the graph can be used from the start.
  */
-export function useRisingGraph(plot: RefObject<HTMLElement | null>, path: string, width: number, id: string, risen: RefObject<string | null>) {
+export function useRisingGraph(plot: RefObject<HTMLElement | null>, { path, width, id, risen, ready }: {
+  path: string;
+  width: number;
+  id: string;
+  risen: RefObject<string | null>;
+  ready: boolean;
+}) {
   useLayoutEffect(() => {
     const el = plot.current;
-    if (!el || !path || width <= 1 || risen.current === id) return;
+    if (!el || !path || risen.current === id) return;
     if (standsStill()) {
       risen.current = id;
       return;
     }
     const draw = (d: string) => el.querySelectorAll('svg path').forEach((line) => line.setAttribute('d', d));
+    const flatten = () => {
+      draw(risingPath(path, width, 0));
+      el.dataset.rising = '';
+    };
+    // Before it knows its width, it would show up for a moment.
+    if (!ready || width <= 1) {
+      flatten();
+      return;
+    }
     const panel = el.closest('.player-panel');
     let frame = 0;
+    let rising = false;
+    const show = () => {
+      draw(path);
+      delete el.dataset.rising;
+    };
     const rise = () => {
+      rising = true;
       observer.disconnect();
       let began: number | undefined;
       const step = (now: number) => {
@@ -41,13 +63,12 @@ export function useRisingGraph(plot: RefObject<HTMLElement | null>, path: string
           draw(risingPath(path, width, time));
           frame = requestAnimationFrame(step);
         } else {
-          draw(path);
-          delete el.dataset.rising;
+          show();
+          rising = false;
           risen.current = id;
         }
       };
-      draw(risingPath(path, width, 0));
-      el.dataset.rising = '';
+      flatten();
       frame = requestAnimationFrame(step);
     };
     // With the controls hidden nobody would see it.
@@ -56,15 +77,17 @@ export function useRisingGraph(plot: RefObject<HTMLElement | null>, path: string
       if (seen()) rise();
     });
     if (seen()) rise();
-    else observer.observe(panel!, { attributes: true, attributeFilter: ['data-visible'] });
+    else {
+      show();
+      observer.observe(panel!, { attributes: true, attributeFilter: ['data-visible'] });
+    }
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
-      if (el.dataset.rising === undefined) return;
+      if (!rising) return;
       // More of the chat came in on the way. The rest doesn't start all over again.
-      draw(path);
-      delete el.dataset.rising;
+      show();
       risen.current = id;
     };
-  }, [plot, path, width, id, risen]);
+  }, [plot, path, width, id, risen, ready]);
 }

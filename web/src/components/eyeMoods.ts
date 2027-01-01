@@ -57,19 +57,19 @@ const SEARCH: Steps = [
   { ms: 300, to: { up: 0, rot: 0 } }, { ms: 500, to: SLEEPY },
 ];
 
-/** Round and round, ever slower and smaller. Then it shakes the dizziness off. */
+/** Round and round, ever slower and smaller. After 1.5 s it has shaken the dizziness off, because there is something to read. */
 const DIZZY: Steps = [
-  ...Array.from({ length: 24 }, (_, i): Step<Look> => {
+  ...Array.from({ length: 12 }, (_, i): Step<Look> => {
     const turn = ((i + 1) / 8) * 2 * Math.PI;
-    const far = 1 - (i + 1) / 30;
+    const far = 1 - (i + 1) / 15;
     return {
-      ms: 74 + i * 4, ease: 'linear',
-      to: { x: Math.sin(turn) * 17 * far, y: -6 - Math.cos(turn) * 10 * far, rot: Math.sin(turn) * 7 * far, spin: 118 * (i + 1) - 1.6 * (i + 1) ** 2, lid: -67 + i },
+      ms: 66 + i * 4, ease: 'linear',
+      to: { x: Math.sin(turn) * 17 * far, y: -6 - Math.cos(turn) * 10 * far, rot: Math.sin(turn) * 7 * far, spin: 118 * (i + 1) - 1.6 * (i + 1) ** 2, lid: -67 + 2 * i },
     };
   }),
-  { ms: 200, to: { x: 0, y: -6, rot: 0 } }, { ms: 110, to: { lid: SHUT }, ease: 'in' }, { ms: 1, to: { spiral: 0, spin: 0 } },
-  { ms: 70, to: { rot: -6 } }, { ms: 90, to: { rot: 6 } }, { ms: 90, to: { rot: -4 } }, { ms: 90, to: { rot: 0 } }, { ms: 80 },
-  { ms: 260, to: { lid: -52 }, ease: 'out' }, { ms: 600 }, { ms: 600, to: SLEEPY },
+  { ms: 120, to: { x: 0, y: -6, rot: 0 } }, { ms: 90, to: { lid: SHUT }, ease: 'in' }, { ms: 1, to: { spiral: 0, spin: 0 } },
+  { ms: 50, to: { rot: -6 } }, { ms: 70, to: { rot: 5 } }, { ms: 70, to: { rot: 0 } },
+  { ms: 200, to: { lid: -52 }, ease: 'out' }, { ms: 300 }, { ms: 500, to: SLEEPY },
 ];
 
 /** Moves the svg of `MoodEye`. The sleepy moods end as the eye that nods off, which eye.css moves. */
