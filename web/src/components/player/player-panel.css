@@ -75,6 +75,12 @@
 .player-eye:hover {
   scale: 1.06;
 }
+/* A phone has the large play eye over the video, which a tap brings up. Two so close together are too many. */
+@media (hover: none) and (pointer: coarse) {
+  .player-panel .player-eye {
+    display: none;
+  }
+}
 /* The lid of the play eye hangs a little while paused, and opens under the mouse. */
 .play-lid {
   transition: translate 200ms;

@@ -202,3 +202,13 @@ test('without a time the chat-only page asks for one', async t => {
   await page.getByRole('button', { name: 'Choose date and time' }).click();
   await page.getByRole('dialog', { name: 'Chat only' }).waitFor();
 });
+
+test('chat alone keeps its play button on a phone', async t => {
+  const { page } = await openApp(t, `/chat?t=${START_MS + 600_000}`);
+  await page.getByText('message at 590s').waitFor();
+  const phone = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  const touch = await phone.newPage();
+  await touch.route(url => url.pathname.startsWith('/api/'), route => route.fulfill({ status: 404, json: {} }));
+  await touch.goto(page.url());
+  await touch.locator('.chat-only-play .player-eye').waitFor();
+});

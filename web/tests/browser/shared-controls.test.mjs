@@ -130,6 +130,21 @@ for (const player of ['youtube', 'kick']) {
     await page.locator('.player-panel[data-layout="pill"]').waitFor();
   });
 
+  for (const [name, viewport] of [['upright', { width: 390, height: 844 }], ['sideways', { width: 844, height: 390 }]]) {
+    test(`${player}: a phone held ${name} only has the large play eye, and a tap reaches it`, async t => {
+      const page = await openPlayer(t, player, '', { viewport, hasTouch: true, isMobile: true });
+      await page.evaluate(() => Object.assign(document.getElementById('player').style, { width: '100vw', height: '100vh' }));
+      assert.equal(await page.locator('.player-eye').isVisible(), false);
+      const pause = page.getByRole('button', { name: 'Pause video' });
+      await pause.waitFor({ state: 'hidden' });
+      await page.touchscreen.tap(viewport.width / 4, 40);
+      await pause.tap();
+      assert.equal((await media(page)).paused, true);
+      await page.getByRole('button', { name: 'Play video' }).first().tap();
+      assert.equal((await media(page)).paused, false);
+    });
+  }
+
   test(`${player}: keyboard shortcuts work outside text fields`, async t => {
     const page = await openPlayer(t, player);
     await page.evaluate(() => document.activeElement?.blur());
@@ -335,4 +350,13 @@ test('kick: quality has a button on the bar and is not in the menu', async t => 
   await page.getByRole('button', { name: '360p' }).click();
   await page.getByLabel('Video quality 360p').waitFor();
   assert.equal(await button.textContent(), '360p');
+});
+
+test('kick: audio only has its own play button on a phone', async t => {
+  const page = await openPlayer(t, 'kick', '', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.evaluate(() => Object.assign(document.getElementById('player').style, { width: '100vw', height: '100vh' }));
+  await page.getByTitle('Player settings').tap();
+  await page.locator('.player-menu').getByText('Audio only').first().tap();
+  await page.locator('.audio-only-play').waitFor();
+  assert.equal(await page.locator('.player-eye').isVisible(), false);
 });
