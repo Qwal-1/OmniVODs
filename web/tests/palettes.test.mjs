@@ -21,6 +21,15 @@ test('every colour theme sets the same colours for light and dark', () => {
   }
 });
 
+test('every colour theme has its own eye colours', () => {
+  const css = read('../src/palettes.css');
+  for (const name of ['--eye-iris', '--eye-lid', '--eye-iris-light', '--eye-lid-light']) {
+    const colours = [...css.matchAll(new RegExp(`^  ${name}: (#[0-9a-f]{6});`, 'gm'))].map(match => match[1]);
+    assert.equal(colours.length, PALETTES.length, name);
+    assert.equal(new Set(colours).size, PALETTES.length, `${name}: ${colours}`);
+  }
+});
+
 test('index.html knows the browser bar colour of every colour theme', () => {
   const html = read('../index.html');
   for (const { id, bar } of PALETTES) {

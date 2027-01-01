@@ -38,6 +38,8 @@ function animate(current: Flight, at = 0) {
   current.animations[0].onfinish = land;
 }
 
+export const logoFlies = () => flight !== null;
+
 /** The logo of the page shows itself again. */
 function land() {
   if (!flight) return;

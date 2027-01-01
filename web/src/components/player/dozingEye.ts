@@ -1,5 +1,6 @@
 /** How the eye over a paused video lands, dozes off, looks at the chat and wakes up. */
 import { stepper, type Step as StepOf } from '../../lib/animateSteps';
+import { holdEyeColour, onEyeColour, releaseEyeColour } from '../eyeColour';
 
 interface Look {
   /** How far the lid is from where it hangs while paused: -60 is open and 66 is shut. */
@@ -19,10 +20,10 @@ interface Look {
 
 type Step = StepOf<Look>;
 
-type Doing = 'end' | 'land' | 'awake' | 'doze' | 'sleep' | 'glance' | 'wake' | 'open' | 'close';
+type Doing = 'end' | 'land' | 'awake' | 'doze' | 'sleep' | 'glance' | 'wake' | 'open' | 'close' | 'hide' | 'show';
 
 const NEXT: Record<Doing, Doing> = {
-  end: 'awake', land: 'awake', awake: 'doze', doze: 'sleep', sleep: 'glance', glance: 'sleep', wake: 'awake', open: 'doze', close: 'awake',
+  end: 'awake', land: 'awake', awake: 'doze', doze: 'sleep', sleep: 'glance', glance: 'sleep', wake: 'awake', open: 'doze', close: 'awake', hide: 'show', show: 'awake',
 };
 
 const SHUT = 66;
@@ -77,6 +78,11 @@ function stepsOf(doing: Doing, chat: { x: number; y: number } | null): Step[] {
       return [{ ms: 200, to: { lid: -60, x: 0, y: 0, lash: 0, low: 45, pool: 0 }, ease: 'out' }, { ms: AWAKE_MS }];
     case 'close':
       return [{ ms: 200, to: { lid: 0 } }];
+    // Around a change of colour, like the logo.
+    case 'hide':
+      return [{ ms: 160, to: { lid: SHUT, squash: 0, low: 45, pool: 0 }, ease: 'in' }, { ms: 40 }];
+    case 'show':
+      return [{ ms: 40 }, { ms: 270, to: { lid: 0, x: 0, y: 0, lash: 0 }, ease: 'out' }];
   }
 }
 
@@ -120,6 +126,7 @@ export function animateDozingEye(root: HTMLElement, ended: boolean): () => void 
   const steps = stepper(look, draw);
   const next = () => start(NEXT[doing]);
   const start = (what: Doing) => {
+    if (what !== 'hide') releaseEyeColour(svg);
     doing = what;
     root.dataset.doing = what;
     steps.run(stepsOf(what, what === 'glance' ? towardsChat(root) : null), next);
@@ -144,7 +151,7 @@ export function animateDozingEye(root: HTMLElement, ended: boolean): () => void 
 
   // Only a mouse that moves counts: the click that paused the video can leave the pointer on the eye.
   const onMove = (e: PointerEvent) => {
-    if (doing === 'land' || doing === 'end' || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
+    if (doing === 'land' || doing === 'end' || doing === 'hide' || doing === 'show' || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
     if (inside(e, button)) {
       if (doing !== 'open') start('open');
       else if (look.lid === -60) steps.run([{ ms: AWAKE_MS }], next);
@@ -159,6 +166,12 @@ export function animateDozingEye(root: HTMLElement, ended: boolean): () => void 
   const onBlur = () => {
     if (doing === 'open') start('close');
   };
+  const offColour = onEyeColour(() => {
+    // Asleep, it is shut already.
+    if (doing === 'sleep') return;
+    holdEyeColour(svg);
+    start('hide');
+  });
   window.addEventListener('pointermove', onMove, { passive: true });
   button.addEventListener('focus', onFocus);
   button.addEventListener('blur', onBlur);
@@ -167,6 +180,7 @@ export function animateDozingEye(root: HTMLElement, ended: boolean): () => void 
   start(ended ? 'end' : 'land');
   return () => {
     steps.stop();
+    offColour();
     window.removeEventListener('pointermove', onMove);
     button.removeEventListener('focus', onFocus);
     button.removeEventListener('blur', onBlur);

@@ -1,6 +1,7 @@
 /** What the eye in the logo does besides looking at the mouse: it blinks, squints, reads along and cries. */
 import { stepper, type Step } from '../lib/animateSteps';
-import { showLogo, type LogoPage } from './logoFlight';
+import { holdEyeColour, onEyeColour, releaseEyeColour } from './eyeColour';
+import { logoFlies, showLogo, type LogoPage } from './logoFlight';
 
 interface Look {
   /** How far the upper lid is from where it hangs half shut: -60 is open and 66 is shut. */
@@ -18,6 +19,10 @@ interface Look {
 const REST: Look = { lid: -60, low: 45, pupil: 1, pool: 0, drop: 0, fall: 0 };
 
 const BLINK: Step<Look>[] = [{ ms: 150, to: { lid: 66 }, ease: 'in' }, { ms: 40 }, { ms: 260, to: { lid: -60 }, ease: 'out' }];
+
+/** Around a change of colour. */
+const HIDE: Step<Look>[] = [{ ms: 160, to: { ...REST, lid: 66 }, ease: 'in' }, { ms: 40 }];
+const SHOW: Step<Look>[] = [{ ms: 40 }, { ms: 270, to: REST, ease: 'out' }];
 
 /** Too bright: it peeks, squints again and gets used to it. */
 const SQUINT: Step<Look>[] = [
@@ -109,8 +114,9 @@ export function animateBrandEye(svg: SVGSVGElement, page?: LogoPage): () => void
     drop.style.opacity = `${Math.min(1, look.drop * 2) * Math.min(1, (1 - look.fall) * 3)}`;
     drop.style.transform = `translateY(${look.fall * 62}px) scale(${0.4 + 0.6 * look.drop})`;
   });
-  let doing: 'nothing' | 'blink' | 'squint' | 'poke' | 'shut' | 'peek' | 'cry' | 'dry' = 'nothing';
+  let doing: 'nothing' | 'blink' | 'squint' | 'poke' | 'shut' | 'peek' | 'hide' | 'show' | 'cry' | 'dry' = 'nothing';
   const start = (what: typeof doing, list: Step<Look>[], done?: () => void) => {
+    if (what !== 'hide') releaseEyeColour(svg);
     doing = what;
     svg.dataset.doing = what;
     steps.run(list, done);
@@ -198,11 +204,17 @@ export function animateBrandEye(svg: SVGSVGElement, page?: LogoPage): () => void
       else if (doing === 'cry') start('dry', [{ ms: 900, to: REST }], rest);
     },
   };
+  const offColour = onEyeColour(() => {
+    if (hadEnough() || logoFlies()) return;
+    holdEyeColour(svg);
+    start('hide', HIDE, () => start('show', SHOW, rest));
+  });
   eyes.add(eye);
   const leave = page && showLogo(page, svg);
   return () => {
     leave?.({ lid: look.lid, low: look.low, ...turned });
     eyes.delete(eye);
+    offColour();
     steps.stop();
     clearTimeout(blinkTimer);
     cancelAnimationFrame(frame);

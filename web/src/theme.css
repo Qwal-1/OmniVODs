@@ -86,8 +86,8 @@ html:not(.dark):not(.tv-mode) {
   --color-go: var(--highlight-light);
   --color-go-hover: var(--highlight-light-hover);
   --color-on-go: var(--on-highlight-light);
-  --color-eye-iris: #0f76c2;
-  --color-eye-lid: #5fb2e2;
+  --color-eye-iris: var(--eye-iris-light);
+  --color-eye-lid: var(--eye-lid-light);
 }
 
 html.dark:not(.tv-mode) {
@@ -123,8 +123,8 @@ html:not(.tv-mode) .dark {
   --color-go: var(--highlight);
   --color-go-hover: var(--highlight-hover);
   --color-on-go: var(--on-highlight);
-  --color-eye-iris: #1d8fe0;
-  --color-eye-lid: #3d7fb8;
+  --color-eye-iris: var(--eye-iris);
+  --color-eye-lid: var(--eye-lid);
 }
 
 .eye-pupil {

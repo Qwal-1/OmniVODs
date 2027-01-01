@@ -9,6 +9,10 @@ html:not(.tv-mode) {
   --on-highlight: #0c1546;
   --highlight-light: #3f4fc0;
   --highlight-light-hover: #5463d2;
+  --eye-iris: #1d8fe0;
+  --eye-lid: #3d7fb8;
+  --eye-iris-light: #0f76c2;
+  --eye-lid-light: #5fb2e2;
   --fade: linear-gradient(172deg, #b9e2f9 0%, #c7d9fb 42%, #cfd2fa 76%, #d6cdf6 100%);
   --fade-top: #bfe1fa;
   --dialog-fade: linear-gradient(172deg, #e0f1fd 0%, #e6ebfd 45%, #e6e3fc 100%);
@@ -38,6 +42,10 @@ html[data-palette='sky']:not(.tv-mode) {
   --on-highlight: #06233f;
   --highlight-light: #0b62ad;
   --highlight-light-hover: #1a72bf;
+  --eye-iris: #27b7f0;
+  --eye-lid: #3f8fc4;
+  --eye-iris-light: #0b93d6;
+  --eye-lid-light: #79c9f0;
   --fade: linear-gradient(172deg, #bfe4f8 0%, #cbe0fa 45%, #d3dcf9 78%, #dcd8f5 100%);
   --fade-top: #c1e3f8;
   --dialog-fade: linear-gradient(172deg, #e3f3fd 0%, #e8f1fd 45%, #ebedfc 100%);
@@ -67,6 +75,10 @@ html[data-palette='peach']:not(.tv-mode) {
   --on-highlight: #3a1504;
   --highlight-light: #a8431f;
   --highlight-light-hover: #ba5029;
+  --eye-iris: #f0844f;
+  --eye-lid: #b0674c;
+  --eye-iris-light: #dd6a35;
+  --eye-lid-light: #f2b193;
   --fade: linear-gradient(172deg, #bfe4f8 0%, #d3e2f8 42%, #ecdfee 74%, #fbdccf 100%);
   --fade-top: #c4e4f8;
   --dialog-fade: linear-gradient(172deg, #e3f2fc 0%, #f0eef9 45%, #fdeee7 100%);
@@ -96,6 +108,10 @@ html[data-palette='lilac']:not(.tv-mode) {
   --on-highlight: #1c0a45;
   --highlight-light: #4f25ae;
   --highlight-light-hover: #6438c6;
+  --eye-iris: #9a6bf0;
+  --eye-lid: #6a51b5;
+  --eye-iris-light: #7d4bdb;
+  --eye-lid-light: #bba4f2;
   --fade: linear-gradient(172deg, #b9e2f9 0%, #c5d0fa 35%, #cdbff6 68%, #caa8ef 100%);
   --fade-top: #bbddf9;
   --dialog-fade: linear-gradient(172deg, #e0f1fd 0%, #e6e6fd 45%, #ebdffa 100%);
@@ -125,6 +141,10 @@ html[data-palette='mint']:not(.tv-mode) {
   --on-highlight: #06291f;
   --highlight-light: #0d6b52;
   --highlight-light-hover: #177a60;
+  --eye-iris: #22b48a;
+  --eye-lid: #2f8573;
+  --eye-iris-light: #12976f;
+  --eye-lid-light: #7fd3b8;
   --fade: linear-gradient(172deg, #b9e2f9 0%, #c3ebee 42%, #c9f0e2 76%, #d8f3d6 100%);
   --fade-top: #bbe4f7;
   --dialog-fade: linear-gradient(172deg, #e0f2fc 0%, #e4f6f6 45%, #e8f8ec 100%);
@@ -154,6 +174,10 @@ html[data-palette='rose']:not(.tv-mode) {
   --on-highlight: #420a20;
   --highlight-light: #b02c5d;
   --highlight-light-hover: #c03c6d;
+  --eye-iris: #ec5c92;
+  --eye-lid: #a84a78;
+  --eye-iris-light: #d43d77;
+  --eye-lid-light: #f2a3c2;
   --fade: linear-gradient(172deg, #c4def8 0%, #dcd8f8 42%, #f0d3ec 76%, #fbd0de 100%);
   --fade-top: #c9ddf8;
   --dialog-fade: linear-gradient(172deg, #e6f0fc 0%, #f1ebfb 45%, #fce8f0 100%);
@@ -183,6 +207,10 @@ html[data-palette='midnight']:not(.tv-mode) {
   --on-highlight: #0c1546;
   --highlight-light: #3f4fc0;
   --highlight-light-hover: #5463d2;
+  --eye-iris: #4f6be8;
+  --eye-lid: #34447f;
+  --eye-iris-light: #3f55c4;
+  --eye-lid-light: #a4b2e0;
   --fade: linear-gradient(172deg, #eef2f8 0%, #e6ebf4 50%, #dfe5f0 100%);
   --fade-top: #edf1f7;
   --dialog-fade: linear-gradient(172deg, #fbfcfe 0%, #f5f8fc 45%, #eff3f9 100%);
@@ -211,6 +239,10 @@ html[data-palette='black']:not(.tv-mode) {
   --on-highlight: #0c1024;
   --highlight-light: #3f4fc0;
   --highlight-light-hover: #5463d2;
+  --eye-iris: #8a93a6;
+  --eye-lid: #4d5361;
+  --eye-iris-light: #6b7385;
+  --eye-lid-light: #b6bcc9;
   --fade: linear-gradient(172deg, #fafafa 0%, #f4f4f6 45%, #ececf0 100%);
   --fade-top: #f9f9fa;
   --dialog-fade: linear-gradient(172deg, #ffffff 0%, #fbfbfc 45%, #f5f5f7 100%);

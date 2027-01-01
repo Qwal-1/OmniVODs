@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { PALETTES } from '../lib/palettes';
+import { changeEyeColour } from './eyeColour';
 import './palette-swatches.css';
 
 /** The colour themes as round buttons. */
@@ -15,7 +16,11 @@ export function PaletteSwatches() {
           aria-pressed={palette === id}
           aria-label={name}
           title={name}
-          onClick={() => setPalette(id)}
+          onClick={() => {
+            if (id === palette) return;
+            changeEyeColour();
+            setPalette(id);
+          }}
           style={{ '--accent': swatch[theme][0], '--surface': swatch[theme][1] } as CSSProperties}
         />
       ))}
