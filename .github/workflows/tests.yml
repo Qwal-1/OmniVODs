@@ -2,8 +2,6 @@ name: Tests
 
 on:
   pull_request:
-  push:
-    branches: [main]
   # The publish workflow calls this and waits for it to pass.
   workflow_call:
 

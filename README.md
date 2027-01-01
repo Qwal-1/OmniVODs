@@ -169,4 +169,4 @@ The [player regression test](web/tests/browser/youtube-focus.test.mjs) uses a cr
 
 Docker builds accept `APP_VERSION` and `APP_REPO_URL` as build arguments for frontend version and repository links. The image runs as UID 1000 and serves the built frontend from `/app/web/dist`.
 
-The [test workflow](.github/workflows/tests.yml) runs the server, web and player tests on pull requests and pushes to `main`. Pushing a `v*` tag starts the [publication workflow](.github/workflows/docker.yml), which runs the same tests first and, only if they pass, publishes the multi-architecture image and creates the GitHub release.
+The [test workflow](.github/workflows/tests.yml) runs the server, web and player tests on pull requests, not on pushes to `main`. Pushing a `v*` tag starts the [publication workflow](.github/workflows/docker.yml), which runs the same tests first and, only if they pass, publishes the multi-architecture image and creates the GitHub release.
