@@ -2,6 +2,8 @@ package sync
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -584,7 +586,7 @@ func TestFindCanonicalOmniBasedByEmbeddedIDAndDuration(t *testing.T) {
 		ExternalID: "HxajXFcwUfY",
 		Title:      "Completely different title",
 		Date:       "2026-02-15",
-	})
+	}, nil)
 	if err != nil || got == nil || got.ID != "yt:9GFbNdnaYe8" {
 		t.Fatalf("expected embedded-ID match yt:9GFbNdnaYe8, got %+v (err=%v)", got, err)
 	}
@@ -607,7 +609,7 @@ func TestFindCanonicalOmniBasedByEmbeddedIDAndDuration(t *testing.T) {
 		Title:       "Chillin'",
 		Date:        "2025-05-10",
 		DurationSec: 17500,
-	})
+	}, nil)
 	if err != nil || gotDur == nil || gotDur.ID != "yt:OmniDurMatch" {
 		t.Fatalf("expected duration match yt:OmniDurMatch, got %+v (err=%v)", gotDur, err)
 	}
@@ -616,7 +618,7 @@ func TestFindCanonicalOmniBasedByEmbeddedIDAndDuration(t *testing.T) {
 func TestDeduplicateAndCleanVODs(t *testing.T) {
 	ctx := context.Background()
 	store := newSyncMemStore()
-	syncer := &Syncer{store: store}
+	syncer := &Syncer{store: store, checkYouTubeAvailable: func(context.Context, string) (bool, error) { return true, nil }}
 
 	// Undated VOD -> should be deleted.
 	_ = store.UpsertVODWithChapters(ctx, db.VOD{
@@ -637,6 +639,13 @@ func TestDeduplicateAndCleanVODs(t *testing.T) {
 	}, []db.Chapter{{VODID: "yt:Part1", StartSec: 0, Topic: "P1"}})
 	_ = store.UpsertVODWithChapters(ctx, db.VOD{
 		ID: "yt:Part2", Source: "youtube", ExternalID: "Part2", Title: "Trial (Part 2)", Date: "2026-08-30", DurationSec: 24146, FromYouTubeRSS: true,
+	}, nil)
+	// The first half of a split recording doesn't always say so.
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:Half1", Source: "youtube", ExternalID: "Half1", Title: "Long day", Date: "2026-09-10", DurationSec: 20000, FromYouTubeRSS: true,
+	}, nil)
+	_ = store.UpsertVODWithChapters(ctx, db.VOD{
+		ID: "yt:Half2", Source: "youtube", ExternalID: "Half2", Title: "Long day (Part 2)", Date: "2026-09-10", DurationSec: 20001, FromYouTubeRSS: true,
 	}, nil)
 
 	undated, dups, err := syncer.DeduplicateAndCleanVODs(ctx)
@@ -660,6 +669,57 @@ func TestDeduplicateAndCleanVODs(t *testing.T) {
 	}
 	if _, ok := store.vods["yt:Part2"]; !ok {
 		t.Errorf("Part 2 should be preserved")
+	}
+	if _, ok := store.vods["yt:Half1"]; !ok {
+		t.Errorf("the first half should be preserved")
+	}
+	if _, ok := store.vods["yt:Half2"]; !ok {
+		t.Errorf("the second half should be preserved")
+	}
+}
+
+// The copy with chapters can be private by now, and then the other one has to stay.
+func TestDeduplicateKeepsThePlayableCopy(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		withChapters, without bool // playable
+		checkErr              error
+		linkedOnly            bool // only LWOD knows the copy with chapters
+		left                  []string
+		chaptersOn            string
+	}{
+		"private copy with chapters":      {false, true, nil, false, []string{"yt:Without"}, "yt:Without"},
+		"private copy that LWOD links":    {false, true, nil, true, []string{"yt:Without"}, "yt:Without"},
+		"private copy without chapters":   {true, false, nil, false, []string{"yt:With"}, "yt:With"},
+		"both private":                    {false, false, nil, false, []string{"yt:With"}, "yt:With"},
+		"YouTube doesn't answer properly": {true, true, errors.New("status 500"), false, []string{"yt:With", "yt:Without"}, "yt:With"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := newSyncMemStore()
+			syncer := &Syncer{store: store, checkYouTubeAvailable: func(_ context.Context, id string) (bool, error) {
+				return map[string]bool{"With": c.withChapters, "Without": c.without}[id], c.checkErr
+			}}
+			_ = store.UpsertVODWithChapters(ctx, db.VOD{
+				ID: "yt:With", Source: "youtube", ExternalID: "With", Title: "New year", Date: "2026-01-01", DurationSec: 20000, FromYouTubeRSS: !c.linkedOnly,
+			}, []db.Chapter{{VODID: "yt:With", Topic: "Intro"}})
+			_ = store.UpsertVODWithChapters(ctx, db.VOD{
+				ID: "yt:Without", Source: "youtube", ExternalID: "Without", Title: "New year", Date: "2026-01-01", DurationSec: 20001, FromYouTubeRSS: true,
+			}, nil)
+			if _, dups, err := syncer.DeduplicateAndCleanVODs(ctx); err != nil || dups != 2-len(c.left) {
+				t.Fatalf("merged %d (err=%v), want %d", dups, err, 2-len(c.left))
+			}
+			if len(store.vods) != len(c.left) {
+				t.Errorf("%d copies left, want %v", len(store.vods), c.left)
+			}
+			for _, id := range c.left {
+				if _, ok := store.vods[id]; !ok {
+					t.Errorf("%s is gone", id)
+				}
+			}
+			if len(store.chapters[c.chaptersOn]) != 1 {
+				t.Errorf("%s has no chapters", c.chaptersOn)
+			}
+		})
 	}
 }
 
@@ -704,11 +764,11 @@ func TestFindCanonicalOmniBasedDistinguishesSameTitlePartsByDuration(t *testing.
 		DurationSec: 8172,
 	}
 
-	got1, err := syncer.findCanonicalOmniBased(ctx, lwodPart1)
+	got1, err := syncer.findCanonicalOmniBased(ctx, lwodPart1, nil)
 	if err != nil || got1 == nil || got1.ID != "yt:TC9aCZr1yXI" {
 		t.Fatalf("part 1 matched %+v (err=%v), want yt:TC9aCZr1yXI", got1, err)
 	}
-	got2, err := syncer.findCanonicalOmniBased(ctx, lwodPart2)
+	got2, err := syncer.findCanonicalOmniBased(ctx, lwodPart2, nil)
 	if err != nil || got2 == nil || got2.ID != "yt:6kfnXnnzF0w" {
 		t.Fatalf("part 2 matched %+v (err=%v), want yt:6kfnXnnzF0w", got2, err)
 	}
@@ -743,6 +803,25 @@ func TestSheetEntryKeepsTheUploadItLinks(t *testing.T) {
 	}
 	if a, b := len(store.chapters["yt:TrialPart02"]), len(store.chapters["yt:TrialPart04"]); a != 1 || b != 0 {
 		t.Errorf("part 2 has %d chapters and part 4 has %d, want 1 and 0", a, b)
+	}
+}
+
+// The linked video isn't in the library, and the only upload of that day has an entry of its own.
+func TestSheetEntryDoesNotTakeAnUploadLinkedByAnotherEntry(t *testing.T) {
+	ctx := context.Background()
+	store := newSyncMemStore()
+	syncer := &Syncer{store: store, checkYouTubeAvailable: func(context.Context, string) (bool, error) { return true, nil }}
+	upload := db.VOD{ID: "yt:TrialPart04", Source: "youtube", ExternalID: "TrialPart04", Title: "THE TRIAL (Part 4)", Date: "2026-08-31", DurationSec: 26347, FromYouTubeRSS: true}
+	if err := store.UpsertVODWithChapters(ctx, upload, nil); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := syncer.upsertSheetVOD(ctx, sheets.ParsedVOD{
+		VOD:            db.VOD{ID: "yt:TrialPart02", Source: "youtube", ExternalID: "TrialPart02", Title: "memein' (Part 2)", Date: "2026-08-31", DurationSec: 24146},
+		Chapters:       []db.Chapter{{VODID: "yt:TrialPart02", Topic: "Opening"}},
+		LinkedVideoIDs: map[string]struct{}{"TrialPart02": {}, "TrialPart04": {}},
+	}, nil)
+	if err != nil || id != "yt:TrialPart02" || len(store.chapters["yt:TrialPart04"]) != 0 {
+		t.Fatalf("saved to %q (err=%v), want its own row", id, err)
 	}
 }
 
@@ -820,6 +899,25 @@ func TestPruneExpiredKickVODs(t *testing.T) {
 	}
 	if _, exists := store.vods["kick:recent-grace"]; !exists {
 		t.Errorf("expected kick:recent-grace to be preserved within grace window")
+	}
+}
+
+func TestBackfillKeepsAllPartsOfASplitKickRecording(t *testing.T) {
+	store := newSyncMemStore()
+	store.kicks = map[string]db.KickVOD{
+		"first":  {UUID: "first", Title: "Long stream", StartMs: 1797366966000, DurationSec: 24212},
+		"second": {UUID: "second", Title: "Long stream", StartMs: 1797391256000, DurationSec: 8759},
+	}
+	syncer := &Syncer{store: store, cfg: config.Config{YouTubeChannelID: "UCtest"}, httpClient: &http.Client{
+		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return httpResp(200, `{"playlistVideoRenderer":{"videoId":"LongStream1","title":{"simpleText":"2026-12-15 destiny Long stream"},"lengthSeconds":"32972"}}`), nil
+		}),
+	}}
+	if err := syncer.runOmniBasedBackfill(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.vods["yt:LongStream1"]; got.KickVODID != "first" || len(got.KickVODIDs) != 2 {
+		t.Errorf("linked to %q with parts %v, want both parts", got.KickVODID, got.KickVODIDs)
 	}
 }
 

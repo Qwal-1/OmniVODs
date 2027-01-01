@@ -177,10 +177,12 @@ func (s *Syncer) runOmniBasedBackfill(ctx context.Context) error {
 			v.DurationSource = db.DurationYouTubeListing
 		}
 		matchedKick := false
-		if match := MatchKickVOD(v, allKick); match != nil {
+		if parts := MatchKickVODParts(v, allKick); len(parts) > 0 {
+			match := parts[0]
 			startMs := match.StartMs
 			v.KickStartMs = &startMs
 			v.KickVODID = match.UUID
+			v.KickVODIDs = kickPartUUIDs(parts)
 			if v.DurationSec == 0 && match.DurationSec > 0 {
 				v.DurationSec = match.DurationSec
 			}
@@ -309,7 +311,7 @@ func extractPartNumber(title string) string {
 
 // DeduplicateAndCleanVODs deletes undated YouTube VODs and merges duplicate same-date
 // YouTube uploads (e.g. streams uploaded twice to @OmniBased with identical duration),
-// always keeping the copy with chapters / Kick link / cleaner metadata.
+// keeping the playable copy, or else the one with chapters / Kick link / cleaner metadata.
 func (s *Syncer) DeduplicateAndCleanVODs(ctx context.Context) (int64, int, error) {
 	removedUndated, err := s.store.DeleteUndatedYouTubeVODs(ctx)
 	if err != nil {
@@ -358,22 +360,47 @@ func (s *Syncer) DeduplicateAndCleanVODs(ctx context.Context) (int64, int, error
 				if diff > 15 {
 					continue
 				}
-				// Never merge distinct multi-part uploads (e.g. "(Part 1)" vs "(Part 2)").
-				partL := extractPartNumber(loser.Title)
-				if partW != "" && partL != "" && partW != partL {
+				// Never merge the parts of a split recording, which can be equally long ("(Part 1)" vs
+				// "(Part 2)"). Not every part has its number, so a number on one title is enough.
+				if partW != extractPartNumber(loser.Title) {
 					continue
 				}
-				if err := s.store.MergeVODInto(ctx, loser.ID, winner.ID); err != nil {
-					slog.Warn("deduplicate merge failed", "from", loser.ID, "to", winner.ID, "err", err)
+				from, to, err := s.playableLast(ctx, loser, winner)
+				if err != nil {
+					slog.Warn("deduplicate availability check failed", "from", loser.ID, "to", winner.ID, "err", err)
 					continue
 				}
-				removed[loser.ID] = true
+				if from.FromYouTubeRSS && !to.FromYouTubeRSS {
+					continue // the store never merges an OmniBased upload into another video
+				}
+				if err := s.store.MergeVODInto(ctx, from.ID, to.ID); err != nil {
+					slog.Warn("deduplicate merge failed", "from", from.ID, "to", to.ID, "err", err)
+					continue
+				}
+				removed[from.ID] = true
 				mergedDups++
+				if from.ID == winner.ID {
+					break
+				}
 			}
 		}
 	}
 
 	return removedUndated, mergedDups, nil
+}
+
+// playableLast swaps the two copies if only the first one still plays on YouTube. Merging moves the
+// chapters along, so the copy that stays gets them either way.
+func (s *Syncer) playableLast(ctx context.Context, from, to db.VOD) (db.VOD, db.VOD, error) {
+	toPlays, err := s.isYouTubeAvailable(ctx, to.ExternalID)
+	if err != nil || toPlays {
+		return from, to, err
+	}
+	fromPlays, err := s.isYouTubeAvailable(ctx, from.ExternalID)
+	if err == nil && fromPlays {
+		return to, from, nil
+	}
+	return from, to, err
 }
 
 func vodKeepScore(v db.VOD) int {

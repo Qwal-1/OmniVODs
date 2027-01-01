@@ -507,7 +507,12 @@ func (s *Syncer) upsertSheetVODWithOptions(ctx context.Context, item sheets.Pars
 		matched = true
 	}
 
-	canonical, err := s.findCanonicalOmniBased(ctx, item.VOD)
+	// An upload linked by another entry has its own chapters. A placeholder is checked below instead.
+	others := item.LinkedVideoIDs
+	if item.Placeholder {
+		others = nil
+	}
+	canonical, err := s.findCanonicalOmniBased(ctx, item.VOD, others)
 	if err != nil {
 		return "", matched, fmt.Errorf("find canonical omnibased vod: %w", err)
 	}
@@ -718,8 +723,8 @@ func (s *Syncer) pruneUnavailableYouTubeVODs(ctx context.Context) {
 
 // findCanonicalOmniBased returns the canonical OmniBased YouTube upload corresponding
 // to a parsed LWOD VOD, matching by exact ID, Kick VOD ID, original YT ID in title,
-// date + title similarity, or date + duration similarity.
-func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) (*db.VOD, error) {
+// date + title similarity, or date + duration similarity. The last two skip uploads in others.
+func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD, others map[string]struct{}) (*db.VOD, error) {
 	// An upload that LWOD links is never another one. LWOD can date it a day off, so look on any date.
 	if v.Source == "youtube" {
 		linked, err := s.store.GetVODDetail(ctx, v.ID, "")
@@ -773,6 +778,9 @@ func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) (*db.VOD,
 		for i := range list {
 			c := &list[i]
 			if !c.FromYouTubeRSS {
+				continue
+			}
+			if _, linked := others[c.ExternalID]; linked {
 				continue
 			}
 			if v.KickVODID != "" && c.KickVODID != "" && v.KickVODID != c.KickVODID {
