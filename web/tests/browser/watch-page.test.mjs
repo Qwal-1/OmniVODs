@@ -221,11 +221,18 @@ test('the bookmark on the chapter lid has the number of chapters, and rolls up w
   await rolled('0');
 });
 
-test('a VOD without chapters has no bookmark', async t => {
+test('without chapters the lid is one line that still opens, and the list says why it is empty', async t => {
   const { page } = await openApp(t, '/watch/youtube/video2');
-  await page.locator('.lid-ribbon').waitFor({ state: 'attached' });
-  // It may show a clock while the app looks for chapters.
-  await page.locator('.ribbon-cloth').waitFor({ state: 'detached' });
+  const lid = page.getByRole('button', { name: 'No chapters yet' });
+  await lid.waitFor();
+  assert.equal(await page.locator('.lid-title').count(), 0);
+  assert.equal(await page.locator('.ribbon-cloth').innerText(), '');
+  const reason = page.getByText('They show up here once LWOD has them for this VOD.');
+  await page.locator('.lid-ribbon').click();
+  await reason.waitFor();
+  assert.equal(await lid.getAttribute('aria-expanded'), 'true');
+  await lid.click();
+  await reason.waitFor({ state: 'detached' });
 });
 
 test('a narrow chat hides the time left before it cuts the category, and no title runs under the bookmark', async t => {

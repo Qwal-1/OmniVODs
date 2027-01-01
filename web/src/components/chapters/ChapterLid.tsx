@@ -95,7 +95,8 @@ export function ChapterLid({
   const played = current && endSec !== null && endSec > current.startSec
     ? Math.min(1, Math.max(0, (currentTimeSec - current.startSec) / (endSec - current.startSec)))
     : 0;
-  const title = current?.topic || current?.subject || 'No chapters yet';
+  const empty = chapters.length === 0;
+  const title = current?.topic || current?.subject || 'Chapter';
   const incompleteNote = isLive
     ? 'LWOD in progress. Chapters refresh every 5 min.'
     : `LWOD chapters currently end at ${formatHMS(incompleteLwod?.coveredUntilSec ?? 0)}`;
@@ -112,18 +113,29 @@ export function ChapterLid({
         }}
       >
         <div className="lid-row">
-          <span className="lid-about">
-            {current?.subject && <ChapterTag subject={current.subject} />}
-            {unlogged ? (
-              <span className="lid-left" title={incompleteNote}>{isLive ? 'In progress' : 'Unlogged'}</span>
-            ) : remainingSec !== null && (
-              <span className="lid-left" title="Time left in this chapter">
-                {remainingSec < 60 ? `${remainingSec} s` : formatDuration(remainingSec)} left
-              </span>
-            )}
-          </span>
+          {empty ? (
+            <button
+              type="button"
+              className="lid-empty"
+              aria-expanded={open}
+              title={open ? 'Back to chat' : 'Show all chapters'}
+            >
+              {syncing ? 'Looking for chapters…' : 'No chapters yet'}
+            </button>
+          ) : (
+            <span className="lid-about">
+              {current?.subject && <ChapterTag subject={current.subject} />}
+              {unlogged ? (
+                <span className="lid-left" title={incompleteNote}>{isLive ? 'In progress' : 'Unlogged'}</span>
+              ) : remainingSec !== null && (
+                <span className="lid-left" title="Time left in this chapter">
+                  {remainingSec < 60 ? `${remainingSec} s` : formatDuration(remainingSec)} left
+                </span>
+              )}
+            </span>
+          )}
           <span className="lid-buttons">
-            {chapters.length > 0 && (
+            {!empty && (
               <>
                 <button
                   type="button"
@@ -148,15 +160,17 @@ export function ChapterLid({
             {buttons}
           </span>
         </div>
-        <button
-          type="button"
-          className="lid-title"
-          aria-expanded={open}
-          aria-label={`Chapters (${chapters.length}), now: ${title}`}
-          title={open ? 'Back to chat' : 'Show all chapters'}
-        >
-          <RollingName id={current?.id} name={title} />
-        </button>
+        {!empty && (
+          <button
+            type="button"
+            className="lid-title"
+            aria-expanded={open}
+            aria-label={`Chapters (${chapters.length}), now: ${title}`}
+            title={open ? 'Back to chat' : 'Show all chapters'}
+          >
+            <RollingName id={current?.id} name={title} />
+          </button>
+        )}
         <ChapterRibbon
           count={chapters.length}
           note={syncing ? 'Checking LWOD archive for chapters…' : incompleteLwod && incompleteNote}

@@ -7,17 +7,13 @@ import './chapter-ribbon.css';
  */
 export function ChapterRibbon({ count, note, busy }: { count: number; note: string | null; busy: boolean }) {
   return (
-    <span className="lid-ribbon" aria-hidden="true" title={note ?? `${count} ${count === 1 ? 'chapter' : 'chapters'}`}>
-      {(count > 0 || note) && (
-        <>
-          <span className="ribbon-cloth">
-            <Icon name="list" className="ribbon-list" />
-            {note && <Icon name="clock" className={`ribbon-clock ${busy ? 'animate-pulse' : ''}`} />}
-            {count > 0 && count}
-          </span>
-          <span className="ribbon-roll" />
-        </>
-      )}
+    <span className="lid-ribbon" aria-hidden="true" title={note ?? `${count || 'No'} ${count === 1 ? 'chapter' : 'chapters'}`}>
+      <span className="ribbon-cloth">
+        <Icon name="list" className="ribbon-list" />
+        {note && <Icon name="clock" className={`ribbon-clock ${busy ? 'animate-pulse' : ''}`} />}
+        {count > 0 && count}
+      </span>
+      <span className="ribbon-roll" />
       <Icon name="previous" className="ribbon-shut" />
     </span>
   );

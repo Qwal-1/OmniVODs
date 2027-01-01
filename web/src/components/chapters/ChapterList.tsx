@@ -52,7 +52,13 @@ export const ChapterList = memo(function ChapterList({ chapters, activeIdx, inco
   }, [following, activeIdx, shown]);
 
   if (chapters.length === 0) {
-    return <p className="chapter-empty">No chapters indexed for this VOD yet.</p>;
+    return (
+      <div className="chapter-none">
+        <Icon name="list" />
+        <strong>No chapters yet</strong>
+        <p>They show up here once LWOD has them for this {isLive ? 'stream' : 'VOD'}.</p>
+      </div>
+    );
   }
 
   return (
