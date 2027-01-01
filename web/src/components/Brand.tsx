@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, type Ref } from 'react';
+import { useEyes } from '../lib/movingEyes';
 import { animateBrandEye } from './brandEye';
 import { ALMOND, LOW_LID, TEARS } from './Eye';
 import type { LogoPage } from './logoFlight';
@@ -36,10 +37,12 @@ export function EyeDrawing({ ref, className, page }: { ref?: Ref<SVGSVGElement>;
 
 function BrandEye({ className, page }: { className: string; page?: LogoPage }) {
   const ref = useRef<SVGSVGElement | null>(null);
+  // Another choice starts with a new eye at rest.
+  const [eyes] = useEyes();
 
-  useLayoutEffect(() => (ref.current ? animateBrandEye(ref.current, page) : undefined), [page]);
+  useLayoutEffect(() => (ref.current ? animateBrandEye(ref.current, page) : undefined), [page, eyes]);
 
-  return <EyeDrawing ref={ref} className={`brand-eye ${className}`} page={page} />;
+  return <EyeDrawing key={eyes} ref={ref} className={`brand-eye ${className}`} page={page} />;
 }
 
 /** The logo: an eye that watches along, and the name. The watch page shows only the eye. */

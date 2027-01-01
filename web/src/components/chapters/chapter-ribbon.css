@@ -1,0 +1,78 @@
+/* From 0 to 1, how much of the bookmark is rolled up. */
+@property --rolled {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.lid-ribbon {
+  --rolled: 0;
+  /* How far the tip hangs below the lid, whose curved edge is a little lower than the lid itself. */
+  --tip: 7px;
+  --roll: color-mix(in srgb, var(--menu-accent) 45%, var(--lid));
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 12px;
+  bottom: calc(var(--tip) * -1);
+  width: 30px;
+  color: var(--menu-ink);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
+  transition: --rolled 360ms cubic-bezier(0.45, 0.05, 0.35, 1), bottom 160ms;
+}
+.chapter-lid[data-open='true'] .lid-ribbon {
+  --rolled: 1;
+}
+.ribbon-cloth {
+  --end: calc((1 - var(--rolled)) * 100%);
+  /* The two points at the end are wound up first. */
+  --notch: calc(7px * max(0, 1 - var(--rolled) * 8));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  height: 100%;
+  padding-bottom: 11px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 16px;
+  background: linear-gradient(var(--lid), var(--roll));
+  clip-path: polygon(0 0, 100% 0, 100% var(--end), 50% calc(var(--end) - var(--notch)), 0 var(--end));
+}
+/* The part that is wound up, seen from the front. It gets thicker on its way up. */
+.ribbon-roll {
+  position: absolute;
+  inset: calc((1 - var(--rolled)) * 100% - 5px) -1.5px auto;
+  height: calc(6px + 5px * var(--rolled));
+  border-radius: 6px;
+  background: linear-gradient(rgb(255 255 255 / 0.35), transparent 45%, rgb(0 0 0 / 0.3)) var(--roll);
+  opacity: min(var(--rolled) * 10, (1 - var(--rolled)) * 8);
+}
+.ribbon-clock {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.8;
+}
+/* While the list is open, an arrow shows that a click shuts it. */
+.ribbon-shut {
+  position: absolute;
+  right: 4px;
+  bottom: calc(var(--tip) + 5px);
+  width: 22px;
+  height: 22px;
+  rotate: 90deg;
+  color: var(--menu-accent);
+  opacity: calc(var(--rolled) * 3 - 2);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .chapter-lid[data-open='false']:hover:not(:has(.lid-buttons:hover)) .lid-ribbon {
+    --tip: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lid-ribbon {
+    transition: none;
+  }
+}

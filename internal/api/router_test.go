@@ -573,9 +573,9 @@ func TestLookPreferences(t *testing.T) {
 	store := newMemStore()
 	server := Server{store: store, authMgr: auth.NewManager(store, config.Config{})}
 	for body, want := range map[string]string{
-		`{"theme":"light","palette":"mint","playerControls":"row"}`: `{"preferences":{"palette":"mint","playerControls":"row","theme":"light"}}`,
-		`{"theme":"system","palette":"mint","playerControls":7}`:    `{"preferences":{"palette":"mint"}}`,
-		`{"palette":"no-such-theme"}`:                               `{"preferences":{"maxLines":50}}`,
+		`{"theme":"light","palette":"mint","playerControls":"row","eyes":"still"}`: `{"preferences":{"eyes":"still","palette":"mint","playerControls":"row","theme":"light"}}`,
+		`{"theme":"system","palette":"mint","playerControls":7,"eyes":"shut"}`:     `{"preferences":{"palette":"mint"}}`,
+		`{"palette":"no-such-theme"}`:                                              `{"preferences":{"maxLines":50}}`,
 	} {
 		req := httptest.NewRequest("PUT", "/api/me/preferences", strings.NewReader(body))
 		w := httptest.NewRecorder()

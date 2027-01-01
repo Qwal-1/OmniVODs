@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { eyesStandStill } from '../../lib/movingEyes';
 import { Eye, type EyeState } from '../Eye';
 
 const BLINK_MS = 320;
@@ -64,7 +65,7 @@ export function BlinkingEye({ state, className }: { state: EyeState; className: 
   useEffect(() => {
     const target = shut ? 1 : 0;
     if (position.current === target) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = eyesStandStill();
     let last: number | undefined;
     let frame = requestAnimationFrame(function step(now) {
       const moved = still ? 1 : (now - (last ?? now)) / BLINK_MS;

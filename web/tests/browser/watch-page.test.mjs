@@ -181,86 +181,46 @@ test('the player fits its frame exactly, so nothing of the video is cut off', as
   }
 });
 
-/** The middle of the pixels that `selector` draws, measured on a picture because boxes include empty space. */
-async function visibleMiddle(page, selector) {
-  const style = await page.addStyleTag({ content: `
-    .chapter-lid { background: #fff !important; box-shadow: 0 0 0 30px #fff; z-index: 99 !important; color: #000 !important; --menu-accent: #000; --lid: #fff !important; }
-    .chapter-lid, .chapter-lid * { transition: none !important; }
-    .chapter-lid * { visibility: hidden; }
-    .lid-count { opacity: 1; }
-    :is(${selector}), :is(${selector}) * { visibility: visible !important; }` });
-  const clip = await page.locator('.lid-title').boundingBox();
-  const picture = (await page.screenshot({ clip })).toString('base64');
-  await style.evaluate(el => el.remove());
-  return page.evaluate(async data => {
-    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-    const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
-    context.drawImage(image, 0, 0);
-    const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
-    const rows = Array.from({ length: image.height }, (_, y) => y)
-      .filter(y => Array.from({ length: image.width }, (_, x) => pixels[(y * image.width + x) * 4]).some(value => value < 128));
-    return (rows[0] + rows.at(-1) + 1) / 2;
-  }, picture);
-}
-
-test('the chapter count has a list icon, level with the number and the eye', async t => {
+test('the bookmark on the chapter lid has the number of chapters, and rolls up while the list is open', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
-  const total = page.locator('.lid-total');
-  await total.waitFor();
-  assert.equal(await total.innerText(), '2');
-  assert.equal(await total.getAttribute('title'), '2 chapters');
-  assert.equal(await total.locator('svg').getAttribute('aria-hidden'), 'true');
+  const cloth = page.locator('.ribbon-cloth');
+  await cloth.waitFor();
+  assert.equal(await cloth.innerText(), '2');
+  assert.equal(await page.locator('.lid-ribbon').getAttribute('title'), '2 chapters');
   await page.getByRole('button', { name: 'Chapters (2), now: Opening the budget' }).waitFor();
-  for (const [width, height] of [[1280, 800], [390, 844], [844, 390]]) {
-    await page.setViewportSize({ width, height });
-    await page.evaluate(() => document.fonts.ready);
-    const number = await visibleMiddle(page, '.lid-total > span');
-    for (const part of ['.lid-total > svg', '.lid-eye']) {
-      const middle = await visibleMiddle(page, part);
-      assert.ok(Math.abs(middle - number) <= 1, `${part} at ${middle}, the number at ${number}, ${width} wide`);
-    }
-  }
+  const rolled = amount => page.waitForFunction(
+    expected => getComputedStyle(document.querySelector('.lid-ribbon')).getPropertyValue('--rolled') === expected, amount);
+  await rolled('0');
+  await cloth.click();
+  await page.getByPlaceholder('Find a chapter').waitFor();
+  await rolled('1');
+  await page.locator('.lid-name').click();
+  await rolled('0');
 });
 
-test('the chapter eye stays shut under the mouse, and a click opens and shuts it', async t => {
-  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
-  await page.locator('.lid-eye').waitFor();
-  const settled = () => page.locator('.lid-eye').evaluate(async eye => {
-    await new Promise(requestAnimationFrame);
-    await Promise.all(eye.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => undefined)));
-    const style = name => getComputedStyle(eye.querySelector(name));
-    const scale = name => new DOMMatrix(style(name).transform);
-    return {
-      height: scale('.lid-parts').f,
-      // Below 0 the upper lid hangs on the lower one.
-      shut: scale('.lid-upper').d < 0,
-      // The clip path starts below the iris or above it.
-      iris: parseFloat(style('.lid-inner').clipPath.match(/inset\((-?[\d.]+)%/)[1]) < 100,
-      lashes: style('.lid-lashes').opacity === '1' ? scale('.lid-lashes path').d : 0,
-    };
-  });
-  const shut = { height: -5.6, shut: true, iris: false, lashes: 1 };
-  const dipped = { height: -3.2, shut: true, iris: false, lashes: 1.5 };
-  const open = { height: 0.5, shut: false, iris: true, lashes: 0 };
-  await page.mouse.move(300, 300);
-  assert.deepEqual(await settled(), shut);
-  await page.locator('.lid-name').hover();
-  assert.deepEqual(await settled(), dipped);
-  // The buttons on the block do something else.
-  await page.getByRole('button', { name: 'Next chapter' }).hover();
-  assert.deepEqual(await settled(), shut);
-  await page.locator('.lid-name').click();
-  assert.deepEqual(await settled(), open);
-  await page.locator('.lid-name').click();
-  assert.deepEqual(await settled(), dipped);
-  await page.mouse.move(300, 300);
-  assert.deepEqual(await settled(), shut);
-});
-
-test('a VOD without chapters shows no count', async t => {
+test('a VOD without chapters has no bookmark', async t => {
   const { page } = await openApp(t, '/watch/youtube/video2');
-  await page.locator('.lid-eye').waitFor();
-  assert.equal(await page.locator('.lid-total').count(), 0);
+  await page.locator('.lid-ribbon').waitFor({ state: 'attached' });
+  // It may show a clock while the app looks for chapters.
+  await page.locator('.ribbon-cloth').waitFor({ state: 'detached' });
+});
+
+test('a narrow chat hides the time left before it cuts the category, and no title runs under the bookmark', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  const shown = () => page.locator('.lid-about').evaluate(about => {
+    const box = about.getBoundingClientRect();
+    return ['.chapter-tag', '.lid-left'].map(name => about.querySelector(name).getBoundingClientRect().top < box.bottom);
+  });
+  await page.locator('.lid-left').waitFor();
+  const chat = page.locator('.watch-side');
+  await chat.evaluate(el => el.style.setProperty('--chat-width', '420px'));
+  assert.deepEqual(await shown(), [true, true]);
+  await chat.evaluate(el => el.style.setProperty('--chat-width', '270px'));
+  assert.deepEqual(await shown(), [true, false]);
+  const tag = page.locator('.lid-about .chapter-tag > span');
+  assert.ok(await tag.evaluate(el => el.scrollWidth <= el.clientWidth), 'the category has to be whole');
+  const name = await page.locator('.lid-name').boundingBox();
+  assert.ok(name.x + name.width <= (await page.locator('.lid-ribbon').boundingBox()).x);
 });
 
 test('the chapter lid is a calm curve at every size and can be straight', async t => {

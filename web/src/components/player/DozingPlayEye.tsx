@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { useEyes } from '../../lib/movingEyes';
 import { ALMOND, LOW_LID, PLAY_SIGN, TEARS } from '../Eye';
 import { animateDozingEye } from './dozingEye';
 import './dozing-eye.css';
@@ -13,13 +14,15 @@ export function DozingPlayEye({ ended }: {
 }) {
   const clipId = `eye-${useId().replace(/:/g, '')}`;
   const ref = useRef<HTMLSpanElement | null>(null);
+  // Another choice starts with a new eye at rest.
+  const [eyes] = useEyes();
 
   const endedRef = useRef(ended);
   endedRef.current = ended;
-  useEffect(() => (ref.current ? animateDozingEye(ref.current, endedRef.current) : undefined), []);
+  useEffect(() => (ref.current ? animateDozingEye(ref.current, endedRef.current) : undefined), [eyes]);
 
   return (
-    <span ref={ref} className="dozing-eye" aria-hidden="true">
+    <span key={eyes} ref={ref} className="dozing-eye" aria-hidden="true">
       <svg viewBox="0 0 140 100" fill="none" className="w-full h-full overflow-visible">
         <clipPath id={clipId}>
           <path d={ALMOND} />

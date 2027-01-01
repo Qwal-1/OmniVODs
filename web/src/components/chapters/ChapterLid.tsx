@@ -3,30 +3,10 @@ import type { Chapter } from '../../api/client';
 import { formatHMS, formatDuration } from '../../lib/format';
 import { LEAVE, SLIDE, standsStill } from '../../lib/motion';
 import { Icon } from '../Icon';
+import { ChapterRibbon } from './ChapterRibbon';
 import { ChapterTag } from './ChapterTag';
 import { chapterStatus, type IncompleteLwodInfo } from './ChapterPanel';
 import './chapter-lid.css';
-
-/** A shut eye that stretches its lashes under the mouse and opens with the list. */
-function LidEye() {
-  return (
-    <svg viewBox="0 0 34 24" fill="none" className="lid-eye" aria-hidden="true">
-      <g className="lid-parts">
-        <g className="lid-inner">
-          <circle className="lid-iris" cx="17" cy="12" r="5.6" />
-          <circle className="lid-pupil" cx="17" cy="12" r="2.2" />
-        </g>
-        <g className="lid-lashes">
-          <path d="M8.5 18 6.5 21" />
-          <path d="M17 20v3.2" />
-          <path d="M25.5 18l2 3" />
-        </g>
-        <path d="M3 12Q17 25 31 12" />
-        <path className="lid-upper" d="M3 12Q17 -4 31 12" />
-      </g>
-    </svg>
-  );
-}
 
 /** The name of the chapter that plays. The next one pushes it out. */
 function RollingName({ id, name }: { id: number | undefined; name: string }) {
@@ -132,14 +112,16 @@ export function ChapterLid({
         }}
       >
         <div className="lid-row">
-          {current?.subject && <ChapterTag subject={current.subject} />}
-          {unlogged ? (
-            <span className="lid-left" title={incompleteNote}>{isLive ? 'In progress' : 'Unlogged'}</span>
-          ) : remainingSec !== null && (
-            <span className="lid-left" title="Time left in this chapter">
-              {remainingSec < 60 ? `${remainingSec} s` : formatDuration(remainingSec)} left
-            </span>
-          )}
+          <span className="lid-about">
+            {current?.subject && <ChapterTag subject={current.subject} />}
+            {unlogged ? (
+              <span className="lid-left" title={incompleteNote}>{isLive ? 'In progress' : 'Unlogged'}</span>
+            ) : remainingSec !== null && (
+              <span className="lid-left" title="Time left in this chapter">
+                {remainingSec < 60 ? `${remainingSec} s` : formatDuration(remainingSec)} left
+              </span>
+            )}
+          </span>
           <span className="lid-buttons">
             {chapters.length > 0 && (
               <>
@@ -174,25 +156,12 @@ export function ChapterLid({
           title={open ? 'Back to chat' : 'Show all chapters'}
         >
           <RollingName id={current?.id} name={title} />
-          <span className="lid-count">
-            {syncing ? (
-              <span title="Checking LWOD archive for chapters…">
-                <Icon name="clock" className="w-[18px] h-[18px] animate-pulse" />
-              </span>
-            ) : incompleteLwod && (
-              <span className="lid-incomplete" title={incompleteNote}>
-                <Icon name="clock" className="w-[18px] h-[18px]" />
-              </span>
-            )}
-            {chapters.length > 0 && (
-              <span className="lid-total" title={`${chapters.length} ${chapters.length === 1 ? 'chapter' : 'chapters'}`}>
-                <Icon name="list" className="w-5 h-5" />
-                <span>{chapters.length}</span>
-              </span>
-            )}
-          </span>
-          <LidEye />
         </button>
+        <ChapterRibbon
+          count={chapters.length}
+          note={syncing ? 'Checking LWOD archive for chapters…' : incompleteLwod && incompleteNote}
+          busy={syncing}
+        />
         <svg viewBox="0 0 100 16" preserveAspectRatio="none" className="lid-edge" aria-hidden="true">
           <path className="lid-fill" d="M0 0Q50 32 100 0" />
           <path className="lid-track" d="M0 0Q50 32 100 0" />

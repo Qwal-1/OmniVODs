@@ -1,6 +1,7 @@
 /** What the big eyes do where a video loads, where nothing was found and where something went wrong. */
 import { stepper, type Step } from '../lib/animateSteps';
 import { standsStill } from '../lib/motion';
+import { eyesStandStill } from '../lib/movingEyes';
 
 interface Look {
   /** Where it looks, away from the middle. */
@@ -76,7 +77,7 @@ const DIZZY: Steps = [
 export function animateMood(svg: SVGSVGElement, mood: Mood): { brighten: () => void; stop: () => void } {
   const find = (name: string) => svg.querySelector<SVGElement>(name)!;
   const [iris, pupil, spiral, lid, low] = ['.mood-iris', '.mood-pupil', '.mood-spiral', '.sleepy-lid', '.mood-low'].map(find);
-  const still = standsStill();
+  const still = standsStill() || eyesStandStill();
   const now: Look = { ...(mood === 'waiting' || !still ? OPEN : SLEEPY), ...(mood === 'dizzy' && !still && { spiral: 1, lid: -68 }) };
   const draw = () => {
     iris.style.translate = `${now.x}px ${now.y}px`;

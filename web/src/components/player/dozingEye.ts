@@ -1,5 +1,6 @@
 /** How the eye over a paused video lands, dozes off, looks at the chat and wakes up. */
 import { stepper, type Step as StepOf } from '../../lib/animateSteps';
+import { eyesStandStill } from '../../lib/movingEyes';
 import { holdEyeColour, onEyeColour, releaseEyeColour } from '../eyeColour';
 
 interface Look {
@@ -132,7 +133,7 @@ export function animateDozingEye(root: HTMLElement, ended: boolean): () => void 
     steps.run(stepsOf(what, what === 'glance' ? towardsChat(root) : null), next);
   };
 
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (eyesStandStill()) {
     // It stays still, and only opens under the mouse.
     const set = (open: boolean) => {
       look.lid = open ? -60 : 0;

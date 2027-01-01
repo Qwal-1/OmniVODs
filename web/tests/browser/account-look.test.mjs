@@ -67,12 +67,13 @@ test('a guest’s look stays in the browser', async t => {
 test('the look saved in the account wins on another device', async t => {
   const { page, account } = await openWithAccount(t, {
     stored: { 'omnivods:theme': 'dark', 'omnivods:palette': 'rose', 'omnivods.playerControls': 'pill' },
-    preferences: { theme: 'light', palette: 'mint', playerControls: 'row' },
+    preferences: { theme: 'light', palette: 'mint', playerControls: 'row', eyes: 'still' },
   });
   await waitForLook(page, 'light mint');
   await until(async () => await inBrowser(page, 'omnivods:palette') === 'mint', 'expected the browser to keep it');
   assert.equal(await inBrowser(page, 'omnivods:theme'), 'light');
   assert.equal(await inBrowser(page, 'omnivods.playerControls'), 'row');
+  assert.equal(await inBrowser(page, 'omnivods:eyes'), 'still');
   await settle(page);
   assert.deepEqual(account.saves, []);
 });

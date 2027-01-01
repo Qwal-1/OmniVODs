@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react';
+import { useEyes } from '../lib/movingEyes';
 import { ALMOND, LOW_LID } from './Eye';
 import { animateMood, type Mood } from './eyeMoods';
 
@@ -6,19 +7,21 @@ import { animateMood, type Mood } from './eyeMoods';
 export function MoodEye({ mood, done = false, className }: { mood: Mood; done?: boolean; className: string }) {
   const clipId = `eye-${useId().replace(/:/g, '')}`;
   const ref = useRef<SVGSVGElement | null>(null);
+  // Another choice starts with a new eye at rest.
+  const [eyes] = useEyes();
   const movesRef = useRef<ReturnType<typeof animateMood> | null>(null);
 
   useLayoutEffect(() => {
     const moves = animateMood(ref.current!, mood);
     movesRef.current = moves;
     return moves.stop;
-  }, [mood]);
+  }, [mood, eyes]);
   useLayoutEffect(() => {
     if (done) movesRef.current?.brighten();
   }, [done]);
 
   return (
-    <svg ref={ref} viewBox="0 0 140 100" fill="none" className={`mood-eye ${className}`} aria-hidden="true">
+    <svg key={eyes} ref={ref} viewBox="0 0 140 100" fill="none" className={`mood-eye ${className}`} aria-hidden="true">
       <clipPath id={clipId}>
         <path d={ALMOND} />
       </clipPath>

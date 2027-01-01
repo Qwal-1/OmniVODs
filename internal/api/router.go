@@ -360,6 +360,7 @@ var preferenceChoices = map[string][]string{
 	"theme":          {"dark", "light"},
 	"palette":        {"blue-violet", "black", "midnight", "sky", "peach", "lilac", "mint", "rose"},
 	"playerControls": {"pill", "row"},
+	"eyes":           {"moving", "still"},
 }
 
 func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from 'react';
+import { eyesStandStill } from '../lib/movingEyes';
 import './eye.css';
+import './still-eyes.css';
 
 export const ALMOND = 'M4 50C22 20 46 8 70 8s48 12 66 42C118 80 94 92 70 92S22 80 4 50Z';
 const SHUT = 'M6 44C24 70 46 80 70 80s46-10 64-36M24 64L14 76M46 76l-6 14M94 76l6 14M116 64l10 12';
@@ -56,8 +58,7 @@ export function PlayEye({ playing, className }: { playing: boolean; className: s
 
   useEffect(() => {
     if (shown === playing) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = setTimeout(() => setShown(playing), still ? 0 : PLAY_BLINK_MS);
+    const timer = setTimeout(() => setShown(playing), eyesStandStill() ? 0 : PLAY_BLINK_MS);
     return () => clearTimeout(timer);
   }, [playing, shown]);
 

@@ -139,6 +139,12 @@ Decision: Chat over the video has a black background at 25% by default, and the 
 Why: The owner wants to see the video through chat and polls, and found the blue tint wrong there (owner, 2026-12-31).
 Consequences: At 25% light names are hard to read over a very bright picture. A new surface inside chat must be cleared under `.tv-chat-overlay` in `web/src/tv.css`.
 
+## D-022: The eyes can be kept still
+Date: 2027-01-01 | Status: Accepted
+Decision: "Moving eyes" in the colour menu stops every eye from blinking, dozing and looking around, along with the blink of cards and clips (`movingEyes.ts`, `still-eyes.css`). They still show a state, such as watched or open. The choice is saved like the rest of the look (D-020). The switch is hidden on a device that asks for less motion, because the eyes are still there anyway.
+Why: A viewer found the eyes distracting (issue #16), and only the device's own setting stopped them, along with every other animation. The owner wants the switch in the colour menu (owner, 2027-01-01).
+Consequences: A new eye animation must check `eyesStandStill` or get a line in `still-eyes.css`. A new value needs `preferenceChoices` in `router.go` too.
+
 ## D-023: The YouTube quality is picked in YouTube's own menu
 Date: 2027-01-01 | Status: Accepted
 Decision: **Video quality** in the YouTube player's settings reloads the embed with YouTube's controls in place of ours. **Back to OmniVODs player** in a bar below the picture reloads it again with ours. Position, sound, speed and our subtitle choice carry over (`YouTubeQuality.tsx`, `switchControls` in `YouTubePlayer.tsx`). On the watch page, viewers can also keep YouTube's player with **Use YouTube's player**, remembered per browser (`youTubeControls.ts`). Its way back is in the top bar, so the video keeps its size and nothing covers YouTube's player. Clips have no such bar, so there YouTube's controls only show while a quality is picked. TV mode always uses ours.
@@ -146,6 +152,12 @@ Why: YouTube ignores `setPlaybackQuality` and a page can't reach into the frame.
 YouTube's controls all the time are an option, not the default, because they cost the heatmap, chapter marks and seek previews (owner, 2027-01-01).
 Rejected: Resizing the hidden frame, because it only nudges the automatic quality.
 Consequences: Each change interrupts playback twice. It depends on YouTube keeping the choice in the frame's storage. YouTube doesn't report whether its CC button is on, so subtitles turned on there don't carry back to our player.
+
+## D-024: A bookmark shows that the chapter bar opens
+Date: 2027-01-01 | Status: Accepted (changes the chapter eye in D-011)
+Decision: A ribbon hangs from the top of the chapter bar with the number of chapters, and a clock while LWOD is incomplete (`ChapterRibbon.tsx`). It fades from the colour of the bar into a muted highlight colour. It rolls up when the list opens, and an arrow takes its place. The bar and the list are smaller than before, and the time left hides where it doesn't fit beside the category.
+Why: A viewer didn't see that the bar opens and found the list too big (issue #16). The owner tried several marks and colours on the running site and picked these (owner, 2027-01-01).
+Rejected: The word "Chapters", which says no more about opening. A tab in the middle or a mark below the bar, because they cover chat. The eye, whose place the ribbon takes.
 
 ## D-025: The thin row is the default style of the player's controls
 Date: 2027-01-01 | Status: Accepted, changes the default from D-011

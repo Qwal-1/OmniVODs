@@ -3,6 +3,7 @@ import { usePlayerLayout } from '../components/player/playerLayout';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useTvMode } from '../context/TvModeContext';
+import { useEyes } from '../lib/movingEyes';
 import { DEFAULT_PALETTE, PALETTES } from '../lib/palettes';
 
 const SAVE_DELAY_MS = 500;
@@ -24,6 +25,11 @@ const CONTROLS: Choice<{ playerControls: 'pill' | 'row' }> = {
   unsavedKey: 'omnivods:controls-unsaved',
   defaults: { playerControls: 'row' },
   allowed: { playerControls: ['pill', 'row'] },
+};
+const EYES: Choice<{ eyes: 'moving' | 'still' }> = {
+  unsavedKey: 'omnivods:eyes-unsaved',
+  defaults: { eyes: 'moving' },
+  allowed: { eyes: ['moving', 'still'] },
 };
 
 function readUnsaved(key: string, userId: string): string[] {
@@ -109,10 +115,11 @@ function useAccountChoice<T extends object>(choice: Choice<T>, value: T, apply: 
   }, [isTvMode, loading, userId, ...fields.map((field) => value[field])]);
 }
 
-/** Saves dark or light, the colour theme and the style of the player's controls to the account as well. */
+/** Saves dark or light, the colour theme, the style of the player's controls and whether the eyes move to the account as well. */
 export function useAccountLook() {
   const { theme, palette, setTheme, setPalette } = useTheme();
   const [playerControls, setPlayerControls] = usePlayerLayout();
+  const [eyes, setEyes] = useEyes();
   useAccountChoice(LOOK, { theme, palette }, (look) => {
     const root = document.documentElement;
     root.classList.add('look-arrives');
@@ -121,4 +128,5 @@ export function useAccountLook() {
     setPalette(look.palette);
   });
   useAccountChoice(CONTROLS, { playerControls }, (next) => setPlayerControls(next.playerControls));
+  useAccountChoice(EYES, { eyes }, (next) => setEyes(next.eyes));
 }

@@ -7,9 +7,6 @@ import { usePlaybackFollow } from '../PlaybackFollow';
 import { ChapterTag } from './ChapterTag';
 import { formatApproxDuration, type IncompleteLwodInfo } from './ChapterPanel';
 
-/** Categories shown before "N more". */
-const TOP_SUBJECTS = 5;
-
 /** All chapters, with a search field and the categories. The list follows playback until the viewer scrolls. */
 export const ChapterList = memo(function ChapterList({ chapters, activeIdx, incompleteLwod, isLive, lwodUrl, onSeek }: {
   chapters: Chapter[];
@@ -22,7 +19,6 @@ export const ChapterList = memo(function ChapterList({ chapters, activeIdx, inco
   const location = useLocation();
   const [filter, setFilter] = useState('');
   const [subject, setSubject] = useState('');
-  const [allSubjects, setAllSubjects] = useState(false);
   const activeItemRef = useRef<HTMLAnchorElement | null>(null);
   const { following, setFollowing, scrollHandlers } = usePlaybackFollow();
 
@@ -58,11 +54,6 @@ export const ChapterList = memo(function ChapterList({ chapters, activeIdx, inco
     return <p className="chapter-empty">No chapters indexed for this VOD yet.</p>;
   }
 
-  const chips = allSubjects || subjects.length <= TOP_SUBJECTS + 1
-    ? subjects
-    : subjects.filter(([name], i) => i < TOP_SUBJECTS || name === subject);
-  const more = subjects.length - chips.length;
-
   return (
     <div className="chapter-list">
       <label className="chapter-find">
@@ -81,13 +72,12 @@ export const ChapterList = memo(function ChapterList({ chapters, activeIdx, inco
           <button type="button" aria-pressed={!subject} onClick={() => setSubject('')}>
             All <span>{chapters.length}</span>
           </button>
-          {chips.map(([name, count]) => (
+          {subjects.map(([name, count]) => (
             <button key={name} type="button" aria-pressed={subject === name} onClick={() => setSubject(subject === name ? '' : name)}>
               <i className={subjectColor(name)} />
               {name} <span>{count}</span>
             </button>
           ))}
-          {more > 0 && <button type="button" onClick={() => setAllSubjects(true)}>{more} more</button>}
         </div>
       )}
 

@@ -96,7 +96,7 @@ html:not(.tv-mode) button:focus-visible .play-lid {
 }
 /* The blink between play and pause, also under the mouse. */
 @media (prefers-reduced-motion: no-preference) {
-  html:not(.tv-mode) button .play-lid[data-lid='shut'] {
+  html:not(.tv-mode, [data-eyes='still']) button .play-lid[data-lid='shut'] {
     translate: 0 75px;
     transition: translate 120ms ease-in;
   }

@@ -91,6 +91,7 @@ export interface UserPreferences {
   theme?: 'dark' | 'light';
   palette?: string;
   playerControls?: 'pill' | 'row';
+  eyes?: 'moving' | 'still';
 }
 
 export interface AuthUser {

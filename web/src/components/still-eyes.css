@@ -1,0 +1,14 @@
+/* "Moving eyes" is switched off (movingEyes.ts). Everything else on the page still moves. */
+[data-eyes='still'] :is(.searching-iris, .searching-lid, .sleepy-lid, .audio-only-eye, .split-blink) {
+  animation: none !important;
+}
+[data-eyes='still'] :is(.play-lid, .split-thumb, .split-youtube-logo, .split-kick-logo, .vod-card .eye-lid) {
+  transition: none !important;
+}
+[data-eyes='still'] :is(.card-wake, .clip-shutter) {
+  display: none;
+}
+/* The eye on a card looks at the side under the mouse. */
+[data-eyes='still'] .vod-card :is(.eye-pupil, .eye-lid) {
+  transform: none !important;
+}

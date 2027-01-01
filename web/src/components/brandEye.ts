@@ -1,5 +1,6 @@
 /** What the eye in the logo does besides looking at the mouse: it blinks, squints, reads along and cries. */
 import { stepper, type Step } from '../lib/animateSteps';
+import { eyesStandStill } from '../lib/movingEyes';
 import { holdEyeColour, onEyeColour, releaseEyeColour } from './eyeColour';
 import { logoFlies, showLogo, type LogoPage } from './logoFlight';
 
@@ -99,7 +100,7 @@ export const turnBrandEye = (point: Point | null, moved = true) => eyes.forEach(
 
 /** Moves the eye until the returned function is called. `svg` is the one of `BrandEye`. On the pages that `page` names it is one and the same eye. */
 export function animateBrandEye(svg: SVGSVGElement, page?: LogoPage): () => void {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+  if (eyesStandStill()) return () => {};
   const find = (name: string) => svg.querySelector<SVGElement>(name);
   const [gaze, pupil, lid, low, pool, drop] =
     [find('.eye-pupil'), find('.brand-pupil'), find('.brand-lid'), find('.brand-low'), find('.brand-pool'), find('.brand-drop')];
