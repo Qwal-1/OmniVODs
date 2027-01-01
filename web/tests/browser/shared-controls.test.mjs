@@ -145,6 +145,43 @@ for (const player of ['youtube', 'kick']) {
     });
   }
 
+  for (const layout of ['row', 'pill']) {
+    for (const [width, height] of [[360, 740], [390, 844], [844, 390]]) {
+      test(`${player}: the ${layout} has a plain play button at the bottom left of a phone, ${width} wide`, async t => {
+        const page = await openPlayer(t, player, '', { viewport: { width, height }, hasTouch: true, isMobile: true });
+        await page.evaluate(style => localStorage.setItem('omnivods.playerControls', style), layout);
+        await page.reload();
+        await page.waitForSelector('body[data-ready="true"]');
+        await page.evaluate(() => Object.assign(document.getElementById('player').style, { width: '100vw', height: '100vh' }));
+        const panel = page.locator(`.player-panel[data-layout="${layout}"]`);
+        const button = name => panel.getByRole('button', { name, exact: true });
+        // Held sideways, the bar comes with a tap on the video.
+        if (width > height) {
+          await panel.and(page.locator('[data-visible="false"]')).waitFor({ state: 'attached' });
+          await page.touchscreen.tap(width / 4, 40);
+        }
+        await button('Pause').tap();
+        assert.equal((await media(page)).paused, true);
+        await button('Play').waitFor();
+        assert.equal(await button('Play').locator('.play-lid').count(), 0, 'it must not be an eye');
+        const box = await button('Play').boundingBox();
+        assert.ok(box.x < 30 && box.width >= 40 && box.height >= 40, JSON.stringify(box));
+        const edges = await panel.locator('.player-controls button:visible').evaluateAll(all => all.map(el => el.getBoundingClientRect()).map(r => [r.left, r.right]));
+        edges.sort((a, b) => a[0] - b[0]);
+        assert.equal(edges[0][0], box.x, 'it has to be the first button');
+        edges.forEach(([, right], i) => assert.ok(right <= (edges[i + 1]?.[0] ?? width) + 0.5, `${JSON.stringify(edges)}`));
+        await button('Play').tap();
+        assert.equal((await media(page)).paused, false);
+      });
+    }
+  }
+
+  test(`${player}: a mouse keeps the eye in the bar and gets no plain play button`, async t => {
+    const page = await openPlayer(t, player);
+    await page.locator('.player-eye').waitFor();
+    assert.equal(await page.locator('.player-play').isVisible(), false);
+  });
+
   test(`${player}: keyboard shortcuts work outside text fields`, async t => {
     const page = await openPlayer(t, player);
     await page.evaluate(() => document.activeElement?.blur());

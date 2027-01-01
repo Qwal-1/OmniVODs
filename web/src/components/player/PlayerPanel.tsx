@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { PlayEye } from '../Eye';
+import { Icon } from '../Icon';
 import { usePlayerLayout } from './playerLayout';
 import './player-panel.css';
 
@@ -37,6 +38,10 @@ export function PlayerPanel({ panelRef, visible, playing, onTogglePlay, onClick,
           aria-label={playing ? 'Pause' : 'Play'}
         >
           <PlayEye playing={playing} className="w-full h-full" />
+        </button>
+        {/* Instead of the eye on touch screens, which have a large one over the video. */}
+        <button type="button" onClick={onTogglePlay} className="player-button player-play" aria-label={playing ? 'Pause' : 'Play'}>
+          <Icon name={playing ? 'pause' : 'play'} />
         </button>
         {children}
       </div>

@@ -75,10 +75,19 @@
 .player-eye:hover {
   scale: 1.06;
 }
-/* A phone has the large play eye over the video, which a tap brings up. Two so close together are too many. */
+/* A phone has the large play eye over the video, which a tap brings up. Two so close together are too many,
+   so its bar has a plain button. */
+.player-panel .player-play {
+  display: none;
+}
 @media (hover: none) and (pointer: coarse) {
   .player-panel .player-eye {
     display: none;
+  }
+  .player-panel .player-play {
+    display: inline-flex;
+    min-width: 40px;
+    height: 40px;
   }
 }
 /* The lid of the play eye hangs a little while paused, and opens under the mouse. */
