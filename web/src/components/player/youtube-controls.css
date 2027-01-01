@@ -1,0 +1,55 @@
+.player-menu-note .youtube-secondary,
+.quality-guide .youtube-secondary {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent);
+  color: inherit;
+}
+.watch-action.our-player,
+.watch-action.our-player:hover {
+  margin-inline: 4px;
+  background: var(--color-go);
+  color: var(--color-on-go);
+}
+@media (max-width: 639px) {
+  .our-player > span {
+    display: none;
+  }
+}
+.quality-guide {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  background: var(--color-raised);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.quality-guide > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.quality-guide button {
+  flex: none;
+  padding: 7px 16px;
+  border-radius: 12px;
+  background: var(--color-go);
+  color: var(--color-on-go);
+  font-weight: 600;
+}
+@media (max-width: 639px) {
+  .quality-guide button {
+    padding-inline: 11px;
+  }
+}
+/* Where there is room below the video, the frame grows by the guide instead of the picture getting smaller. */
+@media (width >= 64rem) {
+  .watch-framed .watch-video:has(.quality-guide) {
+    aspect-ratio: auto;
+    height: min(100cqh, 100cqw * 9 / 16 + 52px);
+  }
+}

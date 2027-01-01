@@ -41,6 +41,11 @@ export interface PlayerProps {
   range?: { start: number; end: number };
   /** Leaves out the seek bar, for a page that draws its own. */
   hideTimeline?: boolean;
+  /**
+   * A place in the page's top bar, and what joins our player's button there while YouTube's controls are shown.
+   * Without it, YouTube's player can't be kept, because there would be no way back.
+   */
+  topBar?: { slot: HTMLElement | null; theaterToggle: ReactNode };
   /** Ignores the keyboard, while another player has it. */
   shortcutsDisabled?: boolean;
   /** The recording can't be played, for example because it was deleted. */

@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactNode, Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { formatDay, formatHMS } from '../../lib/format';
 import { AuthMenu } from '../AuthMenu';
@@ -11,7 +11,7 @@ import { WatchMenu } from './WatchMenu';
 import './watch.css';
 
 export function WatchTopBar({
-  theaterMode, copiedAtSec, handleShareAtTimestamp, preferKick, switchPlayer, onClip, theaterToggle, ...menu
+  theaterMode, copiedAtSec, handleShareAtTimestamp, preferKick, switchPlayer, onClip, theaterToggle, playerSlotRef, ...menu
 }: ComponentProps<typeof WatchMenu> & {
   theaterMode: boolean;
   copiedAtSec: number | null;
@@ -20,6 +20,8 @@ export function WatchTopBar({
   onClip?: () => void;
   /** Only for embeds without controls of ours. */
   theaterToggle?: ReactNode;
+  /** Where the player puts its buttons while an embed shows its own controls. */
+  playerSlotRef?: Ref<HTMLSpanElement>;
 }) {
   const { vod, currentTimeSec } = menu;
   return (
@@ -62,6 +64,7 @@ export function WatchTopBar({
             <span>Switch to {preferKick ? 'YouTube' : 'Kick'}</span>
           </button>
         )}
+        <span ref={playerSlotRef} className="contents" />
         {theaterToggle}
         <ThemeToggle compact />
         <WatchMenu {...menu} preferKick={preferKick} switchPlayer={switchPlayer} />

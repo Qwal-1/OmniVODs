@@ -25,6 +25,8 @@ import type { StoryboardSegment } from './thumbnailSprites';
 import { PlayerSettings, SPEED_OPTIONS, speedSetting, type PlayerSetting } from './PlayerSettings';
 import { TouchControls } from './TouchControls';
 import type { PlayerHandle, PlayerProps } from './types';
+import { QualityGuide, TopBarButtons, youTubeQualityName, youTubeQualitySetting } from './YouTubeQuality';
+import { readYouTubeControls, storeYouTubeControls, type YouTubeControls } from './youTubeControls';
 import { usePlaybackSpeed } from './usePlaybackSpeed';
 import { usePlayerShortcuts } from './usePlayerShortcuts';
 import { usePendingSkip } from './usePendingSkip';
@@ -40,6 +42,7 @@ declare global {
           events?: {
             onReady?: (e: { target: YTPlayerInstance }) => void;
             onStateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
+            onPlaybackQualityChange?: (e: { data: string; target: YTPlayerInstance }) => void;
             onApiChange?: (e: { target: YTPlayerInstance }) => void;
             onError?: (e: { data: number; target: YTPlayerInstance }) => void;
           };
@@ -210,6 +213,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     range,
     hideTimeline = false,
     shortcutsDisabled = false,
+    topBar,
     onUnavailable,
   },
   ref
@@ -351,6 +355,13 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     return end > 0 ? Math.max(1, end - liveHoldRef.current) : 0;
   }, []);
   const [retryNonce, setRetryNonce] = useState(0);
+  const [quality, setQuality] = useState('');
+  const [controls, setControls] = useState<YouTubeControls>(() => (topBar ? readYouTubeControls() : 'ours'));
+  /** YouTube's own controls are shown instead of ours. */
+  const youTubeControls = !isTvMode && controls !== 'ours';
+  const pickingQuality = youTubeControls && controls === 'picking';
+  // YouTube only shows or hides its controls when the player is created, so what it was doing carries over.
+  const carryOverRef = useRef<{ sec: number; play: boolean; muted: boolean; volume: number } | null>(null);
   const [bgTipVisible, setBgTipVisible] = useState(false);
   const playingRef = useRef(false);
   playingRef.current = playing;
@@ -358,6 +369,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const [captionTracks, setCaptionTracks] = useState<YouTubeCaptionTrack[]>([]);
   const [selectedCaptionKey, setSelectedCaptionKey] = useState<string>(''); // '' = Off
   const selectedCaptionRef = useRef<string>('');
+  const selectedCaptionTrackRef = useRef<YouTubeCaptionTrack | null>(null);
   const lastCaptionKeyRef = useRef<string>('');
   const hover = useTimelineHover();
   const { hoverPct } = hover;
@@ -464,11 +476,18 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       prevInitKeyRef.current.externalId === externalId &&
       prevInitKeyRef.current.initialTimeSec === initialTimeSec;
     prevInitKeyRef.current = { externalId, initialTimeSec };
-    const startSec = isRetry
-      ? isLiveRef.current
-        ? 0
-        : Math.max(0, lastValidTimeRef.current)
-      : initialTimeSec;
+    const carried = carryOverRef.current;
+    carryOverRef.current = null;
+    if (carried) setPlaying(false);
+    setQuality('');
+    let captionsRestored = false;
+    const startSec = carried
+      ? carried.sec
+      : isRetry
+        ? isLiveRef.current
+          ? 0
+          : Math.max(0, lastValidTimeRef.current)
+        : initialTimeSec;
     lastValidTimeRef.current = startSec;
     resumeSeekRef.current = null;
     skipTargetRef.current = null;
@@ -503,16 +522,16 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         const isTv = document.documentElement.classList.contains('tv-mode');
         const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
         const playerVars: Record<string, string | number> = {
-          autoplay: isTv || !isCoarsePointer ? 1 : 0,
+          autoplay: (carried ? carried.play : isTv || !isCoarsePointer) ? 1 : 0,
           playsinline: 1,
           enablejsapi: 1,
           rel: 0,
           modestbranding: 1,
           ...(startSec > 0 ? { start: Math.floor(startSec) } : {}),
           origin: window.location.origin,
-          controls: 0,
+          controls: youTubeControls ? 1 : 0,
           disablekb: isTv ? 1 : 0,
-          fs: 0,
+          fs: youTubeControls ? 1 : 0,
           iv_load_policy: 3,
           cc_load_policy: 0,
         };
@@ -552,6 +571,11 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
               setDuration(dur);
               durCbRef.current?.(dur);
             }
+            if (carried) {
+              e.target.setVolume?.(carried.volume);
+              if (carried.muted) e.target.mute?.();
+              else e.target.unMute?.();
+            }
             if (typeof e.target.getVolume === 'function') {
               setVolume(e.target.getVolume());
             }
@@ -569,13 +593,17 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             } else if (typeof e.target.getPlaybackRate === 'function') {
               setRate(e.target.getPlaybackRate() || 1);
             }
-            if (initialTimeSec > 0) {
-              setCurrentTime(initialTimeSec);
-              timeCbRef.current(initialTimeSec, false);
+            const shownSec = carried ? startSec : initialTimeSec;
+            if (shownSec > 0) {
+              setCurrentTime(shownSec);
+              timeCbRef.current(shownSec, false);
             }
             if (!selectedCaptionRef.current) {
               e.target.setOption?.('captions', 'track', {});
-              e.target.unloadModule?.('captions');
+              // With YouTube's controls, its CC button takes over from here.
+              if (!youTubeControls) e.target.unloadModule?.('captions');
+            } else {
+              e.target.loadModule?.('captions');
             }
           },
           onStateChange: (e) => {
@@ -584,7 +612,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             setPlaying(isPlaying);
             setBuffering(e.data === 3);
             if (e.data !== -1 && e.data !== 3) setLoading(false);
-            if (isPlaying && !selectedCaptionRef.current) {
+            if (isPlaying && !selectedCaptionRef.current && !youTubeControls) {
               e.target.setOption?.('captions', 'track', {});
               e.target.unloadModule?.('captions');
             }
@@ -620,6 +648,9 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
               }, 2500);
             }
           },
+          onPlaybackQualityChange: (e) => {
+            if (!cancelled) setQuality(youTubeQualityName(e.data));
+          },
           onApiChange: (e) => {
             if (cancelled) return;
             const list =
@@ -632,7 +663,11 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
               if (ccList.length > 0) setCaptionTracks(ccList);
             }
             if (!selectedCaptionRef.current) {
-              e.target.setOption?.('captions', 'track', {});
+              if (!youTubeControls) e.target.setOption?.('captions', 'track', {});
+            } else if (!captionsRestored && selectedCaptionTrackRef.current) {
+              // A new player starts without the subtitles chosen in the one before.
+              captionsRestored = true;
+              e.target.setOption?.('captions', 'track', selectedCaptionTrackRef.current.raw);
             }
           },
           onError: (e) => {
@@ -720,7 +755,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
-  }, [externalId, initialTimeSec, retryNonce, applyCatchUp, rateRef, setRate]);
+  }, [externalId, initialTimeSec, retryNonce, youTubeControls, applyCatchUp, rateRef, setRate]);
 
   const togglePlay = useCallback(() => {
     const p = playerRef.current;
@@ -761,6 +796,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     const p = playerRef.current;
     if (!track) {
       selectedCaptionRef.current = '';
+      selectedCaptionTrackRef.current = null;
       setSelectedCaptionKey('');
       if (p) {
         p.setOption?.('captions', 'track', {});
@@ -771,6 +807,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     }
 
     selectedCaptionRef.current = track.key;
+    selectedCaptionTrackRef.current = track;
     lastCaptionKeyRef.current = track.key;
     setSelectedCaptionKey(track.key);
     setOpenMenu(null);
@@ -934,6 +971,23 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
     Math.max(0, currentTime - rangeStart),
     shownDuration
   );
+  const switchControls = (next: YouTubeControls) => {
+    setOpenMenu(null);
+    storeYouTubeControls(next);
+    setControls(next);
+    // The way back is in the page's top bar, which full screen covers.
+    if (next === 'youtube' && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    // YouTube's controls are already there after picking a quality, so keeping them loads nothing.
+    if (next !== 'ours' && youTubeControls) return;
+    const p = playerRef.current;
+    carryOverRef.current = {
+      sec: isLive && isAtLive ? 0 : lastValidTimeRef.current,
+      // YouTube's settings only appear once the video has started.
+      play: next === 'picking' || p?.getPlayerState?.() === 1 || p?.getPlayerState?.() === 3,
+      muted: p?.isMuted?.() ?? muted,
+      volume: p?.getVolume?.() ?? volume,
+    };
+  };
   const captionOptions = captionTracks.length > 0 ? captionTracks : FALLBACK_YOUTUBE_TRACKS;
   const settings: PlayerSetting[] = [
     speedSetting(rate, speedOptions, selectSpeed),
@@ -954,6 +1008,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
         })),
       ],
     },
+    youTubeQualitySetting(quality, switchControls, Boolean(topBar)),
     {
       id: 'audio-info',
       icon: 'audio',
@@ -989,16 +1044,16 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       onClick={() => {
         if (openMenu) setOpenMenu(null);
       }}
-      className={`relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black max-lg:portrait:bg-transparent select-none overflow-hidden max-lg:portrait:overflow-visible ${showOverlayBar ? '' : 'player-cursor-hidden'}`}
+      className={`relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:flex max-lg:portrait:flex-col bg-black max-lg:portrait:bg-transparent select-none overflow-hidden max-lg:portrait:overflow-visible ${showOverlayBar || youTubeControls ? '' : 'player-cursor-hidden'} ${pickingQuality ? 'flex flex-col' : ''}`}
     >
-      <div className="relative w-full h-full max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black overflow-hidden">
+      <div className={`relative w-full ${pickingQuality ? 'flex-1 min-h-0 max-lg:portrait:flex-none' : 'h-full'} max-lg:portrait:h-auto max-lg:portrait:aspect-video bg-black overflow-hidden`}>
         <div
           ref={iframeHostRef}
           className={`w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full ${isTvMode ? 'pointer-events-none' : ''}`}
         />
 
         {/* Click / Double-click surface over iframe */}
-        {!isTvMode && (
+        {!isTvMode && !youTubeControls && (
         <div
           onClick={(e) => {
             e.stopPropagation();
@@ -1152,7 +1207,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
           </PlayerNotice>
         )}
 
-        {!isTvMode && embedError === null && (touchOverlayVisible || paused) && (
+        {!isTvMode && !youTubeControls && embedError === null && (touchOverlayVisible || paused) && (
           <TouchControls
             layer="z-15"
             visible={touchOverlayVisible}
@@ -1173,7 +1228,11 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
       </div>
 
       {/* Custom Controls Overlay (sits below video on mobile portrait; omitted on TV) */}
-      {!isTvMode && (
+      {pickingQuality && (
+        <QualityGuide onBack={() => switchControls('ours')} onKeep={topBar && (() => switchControls('youtube'))} />
+      )}
+      {youTubeControls && <TopBarButtons topBar={topBar} onBack={pickingQuality ? undefined : () => switchControls('ours')} />}
+      {!isTvMode && !youTubeControls && (
       <PlayerPanel
         panelRef={controlsRef}
         visible={showOverlayBar}

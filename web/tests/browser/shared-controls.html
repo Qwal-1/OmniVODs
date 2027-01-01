@@ -1,4 +1,5 @@
 <!doctype html>
+<div id="top-bar" style="position:fixed;top:0;right:0"></div>
 <div id="player" style="width:960px;height:540px"></div>
 <script type="module">
   import React from 'react';
@@ -56,15 +57,21 @@
   } else {
     window.YT = {
       Player: class {
-        constructor(mountPoint, { events }) {
+        constructor(mountPoint, { events, playerVars }) {
           this.events = events;
+          (media.created ??= []).push(playerVars);
+          if (media.created.length > 1) Object.assign(media, { time: playerVars.start ?? 0, paused: !playerVars.autoplay, muted: false, volume: 1, rate: 1, track: null });
+          media.fail = () => events.onError({ target: this, data: 5 });
+          media.apiChange = () => events.onApiChange({ target: this });
+          media.setQuality = data => events.onPlaybackQualityChange({ target: this, data });
           const frame = document.createElement('iframe');
           frame.onload = async () => {
             await started;
             events.onReady({ target: this });
-            events.onStateChange({ target: this, data: 1 });
+            events.onStateChange({ target: this, data: this.getPlayerState() });
             media.seeks.length = 0;
             document.body.dataset.ready = 'true';
+            document.body.dataset.players = media.created.length;
           };
           mountPoint.replaceWith(frame);
         }
@@ -86,9 +93,17 @@
         playVideo() { this.setPaused(false); }
         pauseVideo() { this.setPaused(true); }
         seekTo(sec) { seek(sec); }
+        loadModule() { this.events.onApiChange({ target: this }); }
+        unloadModule() {}
+        getOption() { return []; }
+        setOption(module, name, track) { media.track = track.languageCode ?? null; }
         destroy() {}
       }
     };
-    mount(React.createElement(YouTubePlayer, { ...props, externalId: 'test' }));
+    mount(React.createElement(YouTubePlayer, {
+      ...props,
+      externalId: 'test',
+      topBar: end ? undefined : { slot: document.getElementById('top-bar'), theaterToggle: null },
+    }));
   }
 </script>

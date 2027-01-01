@@ -138,3 +138,11 @@ Date: 2026-12-31 | Status: Accepted (changes polls and solid panels in D-019)
 Decision: Chat over the video has a black background at 25% by default, and the viewer can change how dark it is. Nothing inside it adds a background. A poll there has no panel or boxes, only solid bars on dark tracks. Beside the video, chat and polls keep the colours of the design.
 Why: The owner wants to see the video through chat and polls, and found the blue tint wrong there (owner, 2026-12-31).
 Consequences: At 25% light names are hard to read over a very bright picture. A new surface inside chat must be cleared under `.tv-chat-overlay` in `web/src/tv.css`.
+
+## D-023: The YouTube quality is picked in YouTube's own menu
+Date: 2027-01-01 | Status: Accepted
+Decision: **Video quality** in the YouTube player's settings reloads the embed with YouTube's controls in place of ours. **Back to OmniVODs player** in a bar below the picture reloads it again with ours. Position, sound, speed and our subtitle choice carry over (`YouTubeQuality.tsx`, `switchControls` in `YouTubePlayer.tsx`). On the watch page, viewers can also keep YouTube's player with **Use YouTube's player**, remembered per browser (`youTubeControls.ts`). Its way back is in the top bar, so the video keeps its size and nothing covers YouTube's player. Clips have no such bar, so there YouTube's controls only show while a quality is picked. TV mode always uses ours.
+Why: YouTube ignores `setPlaybackQuality` and a page can't reach into the frame. A quality picked in YouTube's menu stayed with the controls hidden, on another video and after a browser restart (measured in Chromium with two public videos, 2027-01-01). The owner picked this from mockups.
+YouTube's controls all the time are an option, not the default, because they cost the heatmap, chapter marks and seek previews (owner, 2027-01-01).
+Rejected: Resizing the hidden frame, because it only nudges the automatic quality.
+Consequences: Each change interrupts playback twice. It depends on YouTube keeping the choice in the frame's storage. YouTube doesn't report whether its CC button is on, so subtitles turned on there don't carry back to our player.

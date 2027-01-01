@@ -135,6 +135,7 @@ export function WatchPage() {
   const progressHoldUntilRef = useRef<number>(0);
   const startSecRef = useRef<number>(querySec);
   startSecRef.current = startSec;
+  const [topBarSlot, setTopBarSlot] = useState<HTMLElement | null>(null);
   const [theaterEnabled, setTheaterEnabled] = useState(() => {
     try {
       return localStorage.getItem('omnivods.theaterMode') === 'true';
@@ -996,7 +997,7 @@ export function WatchPage() {
   // External embeds and the missing-stream fallback have no custom controls.
   const hasPlayerBar = vod.source !== 'twitch' &&
     (Boolean(kickPlaybackUrl) || (!useKickPlayer && vod.source !== 'rumble'));
-  const theaterToggle = !isTvMode && !mobilePortrait && (
+  const renderTheaterToggle = (className: string) => !isTvMode && !mobilePortrait && (
     <button
       type="button"
       aria-label={theaterLabel}
@@ -1011,11 +1012,12 @@ export function WatchPage() {
           // Keep the toggle usable when storage is disabled.
         }
       }}
-      className={hasPlayerBar ? 'theater-toggle player-button' : 'watch-action'}
+      className={className}
     >
       <Icon name={theaterMode ? 'theaterOff' : 'theater'} />
     </button>
   );
+  const theaterToggle = renderTheaterToggle('theater-toggle player-button');
 
   // Live streams have no fixed end yet, and custom URLs aren't in the library that clip links point to.
   const canClip = !isTvMode && !isCustomVod && !vod.isLive && (vod.source === 'youtube' || vod.source === 'kick');
@@ -1045,7 +1047,8 @@ export function WatchPage() {
         preferKick={preferKick}
         switchPlayer={switchPlayer}
         onClip={canClip ? openClipEditor : undefined}
-        theaterToggle={!hasPlayerBar && theaterToggle}
+        theaterToggle={!hasPlayerBar && renderTheaterToggle('watch-action')}
+        playerSlotRef={setTopBarSlot}
       />
 
       {/* Main Theater Split */}
@@ -1088,6 +1091,7 @@ export function WatchPage() {
               />
             ) : !useKickPlayer ? (
               <YouTubePlayer
+                topBar={{ slot: topBarSlot, theaterToggle: renderTheaterToggle('watch-action') }}
                 theaterToggle={theaterToggle}
                 shortcutsDisabled={clipping !== null && !clipping.closing}
                 ref={playerRef}
