@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { X } from 'lucide-react';
+import { useAppear } from '../../hooks/useAppear';
 import { dialogIconButton } from './dialogStyles';
 import './library-dialog.css';
+
+const GROW = { away: { opacity: 0, transform: 'scale(var(--grows-from, 0.96))' }, ms: 240 };
 
 /** A window over the library, in the same colours as the page behind it. */
 export function LibraryDialog({
@@ -47,8 +50,22 @@ export function LibraryDialog({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  // It grows out of what was clicked, and goes back into it.
+  const shadeRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const from = opener instanceof HTMLElement && opener !== document.body ? opener.getBoundingClientRect() : null;
+    const panel = ref.current;
+    if (!panel || !from?.width) return;
+    // Seen from the middle, which stays where it is when the content comes in later.
+    const box = panel.getBoundingClientRect();
+    panel.style.setProperty('--grows-from', '0.3');
+    panel.style.transformOrigin = `calc(50% + ${from.x + from.width / 2 - box.x - box.width / 2}px) calc(50% + ${from.y + from.height / 2 - box.y - box.height / 2}px)`;
+  }, [ref, opener]);
+  useAppear(shadeRef, GROW, '.library-dialog');
+
   return (
     <div
+      ref={shadeRef}
       className="fixed inset-0 z-50 bg-(--backdrop) flex items-center justify-center p-4 max-sm:p-3"
       onClick={onClose}
     >

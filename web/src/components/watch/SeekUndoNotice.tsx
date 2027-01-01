@@ -1,4 +1,6 @@
+import { useRef } from 'react';
 import { FastForward, Rewind, X } from 'lucide-react';
+import { useAppear } from '../../hooks/useAppear';
 import { formatHMS } from '../../lib/format';
 import './seek-undo.css';
 
@@ -22,8 +24,10 @@ export function SeekUndoNotice({
   clearSeekUndo: () => void;
 }) {
   const Direction = seekUndo.toSec >= seekUndo.fromSec ? FastForward : Rewind;
+  const ref = useRef<HTMLDivElement | null>(null);
+  useAppear(ref, { away: { opacity: 0, transform: 'translateX(40px)' }, ms: 220 });
   return (
-    <div role="status" aria-live="polite" className="seek-undo">
+    <div ref={ref} role="status" aria-live="polite" className="seek-undo">
       <span title={`${formatHMS(seekUndo.fromSec)} → ${formatHMS(seekUndo.toSec)}`}>
         <Direction className="w-4 h-4 shrink-0" />
         Jumped <b>{formatJumpDelta(seekUndo.toSec - seekUndo.fromSec)}</b>

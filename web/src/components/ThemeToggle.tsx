@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useDismiss } from '../hooks/useDismiss';
+import { Menu } from './Appear';
 import { squintBrandEye } from './brandEye';
 import { Icon } from './Icon';
 import { PaletteSwatches } from './PaletteSwatches';
@@ -35,7 +36,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         <Icon name="palette" className={iconSize} />
       </button>
       {open && (
-        <div className="watch-menu theme-menu" role="group" aria-label="Theme and colours">
+        <Menu className="watch-menu theme-menu" role="group" aria-label="Theme and colours">
           <div className="theme-modes">
             {(['dark', 'light'] as const).map((mode) => (
               <button key={mode} type="button" aria-pressed={theme === mode} onClick={() => choose(mode)}>
@@ -45,7 +46,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
             ))}
           </div>
           <PaletteSwatches />
-        </div>
+        </Menu>
       )}
     </div>
   );

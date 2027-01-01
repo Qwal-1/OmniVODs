@@ -276,6 +276,7 @@ html:not(.tv-mode) button:focus-visible .play-lid {
 }
 .player-menu {
   position: absolute;
+  transform-origin: 100% 100%;
   z-index: 40;
   right: 0;
   bottom: calc(100% + 10px);

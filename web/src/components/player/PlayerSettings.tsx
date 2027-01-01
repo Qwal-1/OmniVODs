@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Menu } from '../Appear';
 import { Icon, type IconName } from '../Icon';
 import { HeatmapSettings, useHeatmapState } from './ChatActivity';
 import { usePlayerLayout } from './playerLayout';
@@ -130,7 +131,7 @@ export function PlayerSettings({ settings, open, setOpen, menuRef }: {
   };
 
   const menu = open !== null && (
-    <section className="player-menu dgg-scroll" aria-label={current?.label ?? 'Player settings'}>
+    <Menu role="region" className="player-menu dgg-scroll" aria-label={current?.label ?? 'Player settings'}>
       {current ? (
         <>
           {fromBar ? (
@@ -177,7 +178,7 @@ export function PlayerSettings({ settings, open, setOpen, menuRef }: {
           </button>
         </>
       )}
-    </section>
+    </Menu>
   );
 
   return (

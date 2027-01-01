@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { VODDetail } from '../../api/client';
 import { useDismiss } from '../../hooks/useDismiss';
+import { Menu } from '../Appear';
 import { KickMark, YouTubeMark } from '../BrandLogos';
 import { Icon, type IconName } from '../Icon';
 
@@ -83,7 +84,7 @@ export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTi
         <Icon name="more" />
       </button>
       {open && (
-        <div className="watch-menu">
+        <Menu className="watch-menu">
           {links.map((link) => (
             <a key={link.href} href={link.href} target="_blank" rel="noreferrer" title={link.title} onClick={() => setOpen(false)}>
               <Icon name={link.icon} />
@@ -101,7 +102,7 @@ export function WatchMenu({ vod, isCustomVod, useKickPlayer, kickUUID, currentTi
             <Icon name="bug" />
             Report a bug or send feedback
           </a>
-        </div>
+        </Menu>
       )}
     </div>
   );

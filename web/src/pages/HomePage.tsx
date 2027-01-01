@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { api, type BackfillStatus, type SyncTarget, type VODListItem, type WatchStatusFilter } from '../api/client';
@@ -14,6 +14,7 @@ import { libraryTools } from '../components/library/LibraryTools';
 import { emptySearchText, LibraryEmpty } from '../components/library/LibraryEmpty';
 import { LibraryPagination } from '../components/library/LibraryPagination';
 import '../components/library/library-fade.css';
+import { leaveHome, pictureToCard } from '../components/pictureFlight';
 import { TvAppModal } from '../components/library/TvAppModal';
 import { VODCard } from '../components/library/VODCard';
 import { useAuth } from '../context/AuthContext';
@@ -61,6 +62,9 @@ export function HomePage() {
   const tvAppUrl = `${tvRepoUrl}/releases/latest`;
   const [items, setItems] = useState<VODListItem[]>([]);
   const tvAutoFocusedRef = useRef(false);
+  // The picture of a VOD moves between its card and the player.
+  useLayoutEffect(() => leaveHome, []);
+  useLayoutEffect(pictureToCard, [items]);
 
   useEffect(() => {
     if (!isTvMode || items.length === 0 || tvAutoFocusedRef.current) return;

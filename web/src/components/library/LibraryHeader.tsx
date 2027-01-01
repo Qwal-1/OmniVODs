@@ -2,6 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { Link } from 'react-router-dom';
 import { Menu, Search } from 'lucide-react';
 import type { BackfillStatus, SyncTarget } from '../../api/client';
+import { Menu as OpenMenu } from '../Appear';
 import { AuthMenu } from '../AuthMenu';
 import { Brand } from '../Brand';
 import { pokeBrandEye } from '../brandEye';
@@ -91,9 +92,9 @@ export function LibraryHeader({
               <span className="max-sm:sr-only">Menu</span>
             </button>
             {showMobileMenu && (
-              <div
+              <OpenMenu
                 role="menu"
-                className="absolute right-0 mt-1.5 rounded-xl bg-white dark:bg-menu shadow-xl py-1.5 z-50 text-[15px]"
+                className="origin-top-right absolute right-0 mt-1.5 rounded-xl bg-white dark:bg-menu shadow-xl py-1.5 z-50 text-[15px]"
               >
                 {tools.map((tool) => (
                   <LibraryToolItem
@@ -104,7 +105,7 @@ export function LibraryHeader({
                     className="w-full px-4 py-2.5 flex items-center gap-2.5 whitespace-nowrap text-left hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer"
                   />
                 ))}
-              </div>
+              </OpenMenu>
             )}
           </div>
 

@@ -31,6 +31,7 @@
 }
 .watch-menu {
   position: absolute;
+  transform-origin: 100% 0;
   z-index: 50;
   top: calc(100% + 8px);
   right: 0;
@@ -235,4 +236,28 @@
   .watch-action {
     height: 34px;
   }
+}
+
+/* The picture of a VOD on its way between its card and the player. */
+.flying-picture {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  overflow: hidden;
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.flying-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Chat on its way out when theater mode starts. */
+.watch-framed.leaving-chat {
+  position: fixed;
+  z-index: 3;
+  background: none;
+  pointer-events: none;
 }

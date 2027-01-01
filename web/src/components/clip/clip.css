@@ -3,10 +3,25 @@
   width: 100vw;
   height: 100dvh;
   background: var(--dialog-fade);
+  transform-origin: 0 0;
+}
+/* On its way out it is no longer a real dialog, but stays where it was. */
+.clip-dialog[data-leaving] {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  pointer-events: none;
+}
+.clip-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--backdrop);
+  pointer-events: none;
 }
 .clip-dialog::backdrop {
   background: var(--backdrop);
-  backdrop-filter: blur(3px);
 }
 @media (width >= 64rem) {
   .clip-dialog {

@@ -16,6 +16,7 @@ interface ClipPlayerProps {
   initialTimeSec: number;
   range?: ClipRange;
   hideTimeline?: boolean;
+  shortcutsDisabled?: boolean;
   onTimeUpdate: (sec: number, playing: boolean) => void;
   onDuration?: (sec: number) => void;
   onUnavailable?: () => void;

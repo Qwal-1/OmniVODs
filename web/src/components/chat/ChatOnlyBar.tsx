@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type CSSProperties, type RefObject } fro
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, PanelTopClose, PanelTopOpen } from 'lucide-react';
 import { useDismiss } from '../../hooks/useDismiss';
 import { formatClock, formatClockUTC } from '../../lib/format';
+import { Menu } from '../Appear';
 import { PlayEye } from '../Eye';
 import { Icon } from '../Icon';
 import '../player/player-panel.css';
@@ -117,7 +118,7 @@ export function ChatOnlyBar({
               <span className="player-speed">{playbackRate}x</span>
             </button>
             {speedOpen && (
-              <div className="watch-menu chat-only-speeds" role="group" aria-label="Replay speed">
+              <Menu className="watch-menu chat-only-speeds" role="group" aria-label="Replay speed">
                 {SPEED_OPTIONS.map((rate) => (
                   <button
                     key={rate}
@@ -132,7 +133,7 @@ export function ChatOnlyBar({
                     {rate === playbackRate && <Icon name="check" className="ml-auto" />}
                   </button>
                 ))}
-              </div>
+              </Menu>
             )}
           </span>
           <button

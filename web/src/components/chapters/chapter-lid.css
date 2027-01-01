@@ -79,6 +79,15 @@
   /* Even heights for the text, icon and eye, so that all of them are centred on whole pixels. */
   line-height: 20px;
   overflow-wrap: anywhere;
+  position: relative;
+  overflow: clip;
+}
+.lid-name > span {
+  display: block;
+}
+.lid-name > .lid-old-name {
+  position: absolute;
+  inset: 0 0 auto;
 }
 .lid-count {
   display: inline-flex;
@@ -110,17 +119,23 @@
   fill: none;
   stroke-width: 4px;
   vector-effect: non-scaling-stroke;
+  transition: transform 340ms cubic-bezier(0.3, 0.5, 0.2, 1);
+}
+/* Open, it is the straight line between the lid and the list. Nothing is drawn at a height of 0. */
+.chapter-lid[data-open='true'] .lid-edge path {
+  transform: scaleY(0.01);
 }
 .lid-edge .lid-fill {
   pointer-events: auto;
   fill: var(--lid);
-  transition: fill 200ms;
+  transition: fill 200ms, transform 340ms cubic-bezier(0.3, 0.5, 0.2, 1);
 }
 .lid-track {
   stroke: color-mix(in srgb, var(--menu-ink) 28%, var(--lid));
 }
 .lid-played {
   stroke: var(--menu-accent);
+  transition: clip-path 320ms cubic-bezier(0.3, 0.5, 0.2, 1), transform 340ms cubic-bezier(0.3, 0.5, 0.2, 1);
 }
 
 /* The eye on the lid: shut, and open with the list. Under the mouse the shut lid dips and its lashes stretch. */
@@ -197,25 +212,38 @@
   height: 100%;
   padding: calc(var(--lid-depth) * 0.625) 6px 0;
 }
-.lid-list {
+/* The list comes from behind the lid, so nothing of it may show above this. */
+.lid-window {
   position: absolute;
   inset: 0;
-  padding-top: calc(var(--lid-depth) + 8px);
+  overflow: clip;
+  pointer-events: none;
+}
+.lid-list {
+  position: relative;
+  height: 100%;
+  padding-top: 14px;
   color: var(--menu-ink);
   background: var(--lid-surface);
-  animation: lid-down 480ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  pointer-events: auto;
 }
 .lid-list[data-open='false'] {
   pointer-events: none;
-  animation: lid-up 380ms cubic-bezier(0.5, 0, 0.2, 1) forwards;
 }
-@keyframes lid-down {
-  from { clip-path: ellipse(110% 0% at 50% 0); }
-  to { clip-path: ellipse(110% 175% at 50% 0); }
+/* Its lower edge has the curve of the lid while it slides. */
+.lid-list-edge {
+  position: absolute;
+  inset: calc(100% - 1px) 0 auto;
+  width: 100%;
+  height: max(var(--lid-depth), 0.1px);
+  overflow: visible;
+  pointer-events: none;
 }
-@keyframes lid-up {
-  from { clip-path: ellipse(110% 175% at 50% 0); }
-  to { clip-path: ellipse(110% 0% at 50% 0); }
+.lid-list-edge path {
+  fill: var(--lid-surface);
+  stroke: color-mix(in srgb, var(--menu-ink) 28%, var(--lid-surface));
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
 }
 
 .chapter-list {
@@ -460,10 +488,8 @@ a.chapter-row[aria-current] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lid-list,
-  .lid-list[data-open='false'] {
-    animation-duration: 1ms;
-  }
+  .lid-edge path,
+  .lid-edge .lid-fill,
   .lid-eye * {
     transition: none;
   }

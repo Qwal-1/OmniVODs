@@ -21,7 +21,7 @@ const END_PREVIEW_SEC = 3;
 /** Holding an arrow changes the time quickly. The video follows once it stops. */
 const PREVIEW_DELAY_MS = 250;
 
-export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, thumbnails, onClose }: {
+export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, thumbnails, closing = false, onClose, onClosed }: {
   vod: VODDetail;
   preferKick: boolean;
   /** Where the viewer was when they pressed Clip. */
@@ -29,7 +29,10 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
   durationSec: number;
   chatTimeGaps?: ChatTimeGap[];
   thumbnails: ThumbnailSources;
+  /** The window is on its way out. */
+  closing?: boolean;
   onClose: () => void;
+  onClosed: () => void;
 }) {
   const [range, setRange] = useState(() => defaultClipRange(atSec, durationSec));
   const [initialTimeSec] = useState(range.start);
@@ -59,6 +62,11 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
     const { start, end } = rangeRef.current;
     if (isPlaying && loopingRef.current && sec >= end && Date.now() > settleUntilRef.current) seek(start);
   }, [seek]);
+
+  const close = () => {
+    playerRef.current?.pause?.();
+    onClose();
+  };
 
   const playFrom = (sec: number) => {
     seek(sec);
@@ -123,7 +131,10 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
       label="Create a clip"
       barsPx={236}
       closeLabel="Close the clip editor"
-      onClose={onClose}
+      onClose={close}
+      closing={closing}
+      onClosed={onClosed}
+      growsOutOf=".watch-video"
       header={<h2 className="flex-1 text-xl max-lg:text-lg font-bold">Create a clip</h2>}
     >
       <ClipStage
@@ -134,6 +145,7 @@ export function ClipEditor({ vod, preferKick, atSec, durationSec, chatTimeGaps, 
             preferKick={preferKick}
             initialTimeSec={initialTimeSec}
             hideTimeline
+            shortcutsDisabled={closing}
             onTimeUpdate={handleTimeUpdate}
           />
           {shots > 0 && <ClipShutter key={shots} />}

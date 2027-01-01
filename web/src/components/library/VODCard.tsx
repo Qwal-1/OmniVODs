@@ -31,7 +31,7 @@ export function VODCard({
 }) {
   const watched = isVodWatched(vod);
   return (
-    <div className="vod-card group flex flex-col">
+    <div data-vod={vod.id} className="vod-card group flex flex-col">
       <div className="isolate relative">
         <VODCardThumbnail vod={vod} index={idx} watched={watched} />
         {wakes && <div className="card-wake" aria-hidden="true"><CardLids /></div>}

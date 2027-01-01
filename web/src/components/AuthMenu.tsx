@@ -18,6 +18,7 @@ import { useTvMode } from '../context/TvModeContext';
 import { importAdminStatsModal } from '../lib/preload';
 import './watch/watch.css';
 import './account-menu.css';
+import { Menu } from './Appear';
 import { DggLogo, DiscordLogo, GoogleLogo, KickMark, YouTubeMark } from './BrandLogos';
 import { resetDggAssetsCache } from './chat/dggAssets';
 import { dialogIntro, dialogTitle } from './library/dialogStyles';
@@ -236,7 +237,7 @@ export function AuthMenu({
           </button>
 
           {menuOpen && (
-            <div className="watch-menu account-menu">
+            <Menu className="watch-menu account-menu">
               <div className="account-menu-user">
                 <strong className="truncate">{user.displayName}</strong>
                 <span>{PROVIDER_META[user.provider]?.badge ?? user.provider}{user.isAdmin && ', admin'}</span>
@@ -287,7 +288,7 @@ export function AuthMenu({
                 <LogOut />
                 Sign out
               </button>
-            </div>
+            </Menu>
           )}
         </div>
       ) : (

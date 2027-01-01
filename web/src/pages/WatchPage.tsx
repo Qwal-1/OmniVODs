@@ -1,6 +1,6 @@
 import { cryBrandEye } from '../components/brandEye';
 import { ActivityProvider } from '../components/player/ChatActivity';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { api, ApiError, type Chapter, type KickStoryboardSpec, type StoryboardSpec, type VODDetail } from '../api/client';
@@ -16,6 +16,8 @@ import type { PlayerHandle, PlayerQualityState } from '../components/player/type
 import { YouTubePlayer } from '../components/player/YouTubePlayer';
 import { TvWatchOverlay } from '../components/tv/TvWatchOverlay';
 import { readTvChatLayout, writeTvChatLayout, type TvChatLayoutSettings } from '../components/tv/tvChatLayout';
+import { leaveWatch, pictureToVideo } from '../components/pictureFlight';
+import { useTheaterGlide } from '../components/watch/useTheaterGlide';
 import { WatchSkeleton } from '../components/watch/WatchSkeleton';
 import { WatchTopBar } from '../components/watch/WatchTopBar';
 import { SeekUndoNotice } from '../components/watch/SeekUndoNotice';
@@ -124,7 +126,7 @@ export function WatchPage() {
   const [rightTab, setRightTab] = useState<'chat' | 'chapters'>('chat');
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   // Where the viewer was when they opened the clip editor, and whether to play on afterwards.
-  const [clipping, setClipping] = useState<{ atSec: number; resume: boolean } | null>(null);
+  const [clipping, setClipping] = useState<{ id: number; atSec: number; resume: boolean; closing?: boolean } | null>(null);
   const [copiedAtSec, setCopiedAtSec] = useState<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const seekUndoCooldownUntilRef = useRef<number>(0);
@@ -150,6 +152,7 @@ export function WatchPage() {
     return () => portraitQuery.removeEventListener('change', syncLayout);
   }, [portraitQuery]);
   const theaterMode = !isTvMode && !mobilePortrait && theaterEnabled;
+  const rememberTheater = useTheaterGlide(theaterMode);
   const theaterLabel = theaterMode ? 'Exit theater mode' : 'Theater mode';
   const [chatSide, setChatSide] = useState<'left' | 'right'>(
     () => (preferences.chatSide === 'left' ? 'left' : 'right')
@@ -794,6 +797,14 @@ export function WatchPage() {
 
   const posterUrl = vod?.linkedKick?.thumbnailUrl || vod?.thumbnailUrl;
   const { useKickPlayer, kickUUID, kickParts, kickPlaybackUrl } = resolvePlaybackSource(vod, preferKick);
+
+  // The picture of the card that was clicked grows into the player, and goes back into its card.
+  const onKickRef = useRef(useKickPlayer);
+  onKickRef.current = useKickPlayer;
+  useLayoutEffect(() => {
+    pictureToVideo();
+    return () => leaveWatch(vodRef.current?.id, onKickRef.current);
+  }, []);
   const chatTimeGaps = useMemo(() => findChatTimeGaps(kickParts), [kickParts]);
   const needsSeekbarThumbnails = Boolean(
     kickUUID && !kickUUID.startsWith('hls-') && (useKickPlayer || ytStoryboardFailed)
@@ -992,6 +1003,7 @@ export function WatchPage() {
       title={theaterLabel}
       onClick={() => {
         setChatSettingsOpen(false);
+        rememberTheater();
         setTheaterEnabled(!theaterEnabled);
         try {
           localStorage.setItem('omnivods.theaterMode', String(!theaterEnabled));
@@ -1011,7 +1023,7 @@ export function WatchPage() {
     // A full-screen player would cover the editor.
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     setChatSettingsOpen(false);
-    setClipping({ atSec: latestSecRef.current, resume: isPlaying });
+    setClipping({ id: Date.now(), atSec: latestSecRef.current, resume: isPlaying });
     playerRef.current?.pause?.();
   };
 
@@ -1076,7 +1088,7 @@ export function WatchPage() {
             ) : !useKickPlayer ? (
               <YouTubePlayer
                 theaterToggle={theaterToggle}
-                shortcutsDisabled={clipping !== null}
+                shortcutsDisabled={clipping !== null && !clipping.closing}
                 ref={playerRef}
                 externalId={vod.externalId}
                 initialTimeSec={startSec}
@@ -1098,7 +1110,7 @@ export function WatchPage() {
               <Suspense fallback={<KickPlayerFallback posterUrl={posterUrl} />}>
                 <KickHlsPlayer
                   theaterToggle={theaterToggle}
-                  shortcutsDisabled={clipping !== null}
+                  shortcutsDisabled={clipping !== null && !clipping.closing}
                   ref={playerRef}
                   externalId={kickUUID}
                   playbackUrl={kickPlaybackUrl}
@@ -1142,6 +1154,7 @@ export function WatchPage() {
         {clipping && (
           <Suspense fallback={null}>
             <ClipEditor
+              key={clipping.id}
               vod={vod}
               preferKick={useKickPlayer}
               atSec={clipping.atSec}
@@ -1153,10 +1166,13 @@ export function WatchPage() {
                 thumbnailTemplate: kickThumbTemplate,
                 thumbnailDurationSec: kickThumbDurationSec,
               }}
+              closing={clipping.closing}
               onClose={() => {
-                setClipping(null);
+                // The page can be used again while the window shrinks back into the video.
+                setClipping({ ...clipping, closing: true });
                 if (clipping.resume) playerRef.current?.play?.();
               }}
+              onClosed={() => setClipping((now) => (now?.id === clipping.id ? null : now))}
             />
           </Suspense>
         )}

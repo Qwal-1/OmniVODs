@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Chapter } from '../../api/client';
 import { formatHMS, formatDuration } from '../../lib/format';
+import { LEAVE, SLIDE, standsStill } from '../../lib/motion';
 import { Icon } from '../Icon';
 import { ChapterTag } from './ChapterTag';
 import { chapterStatus, type IncompleteLwodInfo } from './ChapterPanel';
@@ -25,6 +26,61 @@ function LidEye() {
       </g>
     </svg>
   );
+}
+
+/** The name of the chapter that plays. The next one pushes it out. */
+function RollingName({ id, name }: { id: number | undefined; name: string }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const lastRef = useRef({ id, name });
+  useLayoutEffect(() => {
+    const last = lastRef.current;
+    lastRef.current = { id, name };
+    const el = ref.current;
+    if (!el?.parentElement || last.id === id || last.id === undefined || id === undefined || standsStill()) return;
+    const old = document.createElement('span');
+    old.className = 'lid-old-name';
+    old.textContent = last.name;
+    old.ariaHidden = 'true';
+    el.parentElement.append(old);
+    const options = { duration: 320, easing: SLIDE, fill: 'forwards' } as const;
+    const out = old.animate([{}, { transform: 'translateY(-100%)' }], options);
+    const into = el.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { ...options, fill: 'none' });
+    out.onfinish = () => old.remove();
+    return () => {
+      old.remove();
+      into.cancel();
+    };
+  }, [id, name]);
+  return <span className="lid-name"><span ref={ref}>{name}</span></span>;
+}
+
+/** Slides the list down from behind the lid and back. Turning around halfway starts from there. */
+function useSlidingList(open: boolean, onShut: () => void) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const slideRef = useRef<Animation | null>(null);
+  const shutRef = useRef(onShut);
+  shutRef.current = onShut;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (standsStill()) {
+      slideRef.current?.cancel();
+      slideRef.current = null;
+      if (!open) shutRef.current();
+      return;
+    }
+    const away = 'translateY(calc(-100% - var(--lid-depth) - 4px))';
+    const from = slideRef.current || !open ? getComputedStyle(el).transform : away;
+    slideRef.current?.cancel();
+    const slide = el.animate([{ transform: from }, { transform: open ? 'none' : away }],
+      { duration: open ? 340 : 280, easing: open ? SLIDE : LEAVE, fill: open ? 'none' : 'forwards' });
+    slideRef.current = slide;
+    slide.onfinish = () => {
+      slideRef.current = null;
+      if (!open) shutRef.current();
+    };
+  }, [open]);
+  return ref;
 }
 
 /**
@@ -52,6 +108,7 @@ export function ChapterLid({
   // The list stays until the lid is up again.
   const [listMounted, setListMounted] = useState(open);
   if (open && !listMounted) setListMounted(true);
+  const listRef = useSlidingList(open, () => setListMounted(false));
 
   const { current, prev, next, unlogged, endSec, remainingSec } =
     chapterStatus(chapters, activeIdx, currentTimeSec, durationSec, incompleteLwod);
@@ -116,7 +173,7 @@ export function ChapterLid({
           aria-label={`Chapters (${chapters.length}), now: ${title}`}
           title={open ? 'Back to chat' : 'Show all chapters'}
         >
-          <span className="lid-name">{title}</span>
+          <RollingName id={current?.id} name={title} />
           <span className="lid-count">
             {syncing ? (
               <span title="Checking LWOD archive for chapters…">
@@ -139,20 +196,19 @@ export function ChapterLid({
         <svg viewBox="0 0 100 16" preserveAspectRatio="none" className="lid-edge" aria-hidden="true">
           <path className="lid-fill" d="M0 0Q50 32 100 0" />
           <path className="lid-track" d="M0 0Q50 32 100 0" />
-          <path className="lid-played" d="M0 0Q50 32 100 0" style={{ clipPath: `inset(-999px ${((1 - played) * 100).toFixed(2)}% -999px 0)` }} />
+          <path className="lid-played" d="M0 0Q50 32 100 0" style={{ clipPath: `inset(-99999px ${((1 - played) * 100).toFixed(2)}% -99999px 0)` }} />
         </svg>
       </div>
       <div className="lid-body">
         <div className="lid-chat" inert={open}>{children}</div>
         {listMounted && (
-          <div
-            className="lid-list"
-            data-open={open}
-            onAnimationEnd={(e) => {
-              if (e.target === e.currentTarget && !open) setListMounted(false);
-            }}
-          >
-            {list}
+          <div className="lid-window">
+            <div ref={listRef} className="lid-list" data-open={open}>
+              {list}
+              <svg viewBox="0 0 100 16" preserveAspectRatio="none" className="lid-list-edge" aria-hidden="true">
+                <path d="M0 0Q50 32 100 0" />
+              </svg>
+            </div>
           </div>
         )}
       </div>
