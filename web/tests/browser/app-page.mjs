@@ -104,16 +104,17 @@ function installFakeYouTube() {
 /**
  * `account` signs a user in. `watchedSec` is the position the server has saved for every VOD.
  * `listed` replaces the VODs on the homepage.
+ * `device` adds to the browser's settings, such as a touch screen.
  * `dggLive` fills the live DGG feed, and `liveChat` lists the messages its chat stream sends.
  */
-export async function openApp(t, path, { account = null, watchedSec = 0, dggLive = {}, liveChat = [], listed = vods } = {}) {
+export async function openApp(t, path, { account = null, watchedSec = 0, dggLive = {}, liveChat = [], listed = vods, device = {} } = {}) {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
   t.after(() => server.close());
   await server.listen();
   const browser = await chromium.launch();
   t.after(() => browser.close());
   // The app's service worker would answer requests before the mocks below see them.
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', ...device });
   const page = await context.newPage();
   await page.addInitScript(installFakeYouTube);
 

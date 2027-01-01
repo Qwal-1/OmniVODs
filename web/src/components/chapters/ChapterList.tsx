@@ -1,9 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { Chapter } from '../../api/client';
-import { formatHMS, subjectColor } from '../../lib/format';
+import { formatHMS } from '../../lib/format';
 import { Icon } from '../Icon';
 import { usePlaybackFollow } from '../PlaybackFollow';
+import { ChapterChips } from './ChapterChips';
 import { ChapterTag } from './ChapterTag';
 import { formatApproxDuration, type IncompleteLwodInfo } from './ChapterPanel';
 
@@ -68,17 +69,7 @@ export const ChapterList = memo(function ChapterList({ chapters, activeIdx, inco
       </label>
 
       {subjects.length > 1 && (
-        <div className="chapter-chips">
-          <button type="button" aria-pressed={!subject} onClick={() => setSubject('')}>
-            All <span>{chapters.length}</span>
-          </button>
-          {subjects.map(([name, count]) => (
-            <button key={name} type="button" aria-pressed={subject === name} onClick={() => setSubject(subject === name ? '' : name)}>
-              <i className={subjectColor(name)} />
-              {name} <span>{count}</span>
-            </button>
-          ))}
-        </div>
+        <ChapterChips subjects={subjects} total={chapters.length} subject={subject} onChoose={setSubject} />
       )}
 
       <div {...scrollHandlers} className="chapter-rows dgg-scroll">

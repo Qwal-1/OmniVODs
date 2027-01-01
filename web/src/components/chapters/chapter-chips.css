@@ -1,0 +1,119 @@
+/* A VOD with very many categories scrolls them. The space above is for the outline of a focused button. */
+.chapter-categories {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: 30%;
+  margin-top: -4px;
+}
+.chapter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 0;
+  padding: 4px 14px 8px;
+  overflow-y: auto;
+}
+.chapter-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  font-size: 12px;
+  background: var(--lid-field);
+  cursor: pointer;
+}
+.chapter-chips button:hover {
+  background: color-mix(in srgb, var(--menu-accent) 28%, var(--lid-field));
+}
+.chapter-chips span {
+  opacity: 0.85;
+}
+.chapter-chips i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.chapter-chips [aria-pressed='true'],
+.chapter-chips [aria-pressed='true']:hover {
+  background: var(--menu-accent);
+  color: var(--menu-on-accent);
+}
+.chapter-chips [aria-pressed='true'] i {
+  color: inherit;
+}
+.chips-arrow {
+  display: none;
+}
+
+/* Room for a finger. */
+@media (pointer: coarse) {
+  .chapter-chips button {
+    height: 28px;
+    border-radius: 14px;
+    font-size: 13px;
+  }
+}
+/* A phone has no room for more than one line. An edge fades where more is hidden, with an arrow on it. */
+@media (max-width: 1023px) {
+  .chapter-chips {
+    --left: 0px;
+    --right: 0px;
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pinch-zoom;
+    scrollbar-width: none;
+    /* A button that gets the focus stays clear of the arrows. */
+    scroll-padding-inline: 52px;
+    mask-image: linear-gradient(
+      90deg,
+      transparent calc(var(--left) * 0.5),
+      #000 calc(var(--left) * 1.5),
+      #000 calc(100% - var(--right) * 1.5),
+      transparent calc(100% - var(--right) * 0.5)
+    );
+  }
+  [data-more-left] > .chapter-chips {
+    --left: 44px;
+  }
+  [data-more-right] > .chapter-chips {
+    --right: 44px;
+  }
+  /* The whole edge can be tapped, and the round part shows where. */
+  [data-more-left] > .chips-left,
+  [data-more-right] > .chips-right {
+    position: absolute;
+    inset-block: 0 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    border-radius: 14px;
+    color: var(--menu-ink);
+    cursor: pointer;
+  }
+  .chips-left {
+    left: 0;
+  }
+  .chips-right {
+    right: 0;
+  }
+  .chips-arrow svg {
+    width: 26px;
+    height: 26px;
+    padding: 3px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--menu-accent) 45%, var(--lid-surface));
+  }
+}
+@media (max-width: 1023px) and (orientation: landscape) {
+  .chapter-chips {
+    padding-bottom: 6px;
+  }
+}

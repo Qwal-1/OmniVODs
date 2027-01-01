@@ -216,49 +216,6 @@
   color: inherit;
   opacity: 0.7;
 }
-.chapter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  flex: none;
-  /* A VOD with very many categories scrolls them. The space above is for the outline of a focused button. */
-  max-height: 30%;
-  margin-top: -4px;
-  padding: 4px 14px 8px;
-  overflow-y: auto;
-}
-.chapter-chips button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 11px;
-  font-size: 12px;
-  background: var(--lid-field);
-  cursor: pointer;
-}
-.chapter-chips button:hover {
-  background: color-mix(in srgb, var(--menu-accent) 28%, var(--lid-field));
-}
-.chapter-chips span {
-  opacity: 0.85;
-}
-.chapter-chips i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.chapter-chips [aria-pressed='true'],
-.chapter-chips [aria-pressed='true']:hover {
-  background: var(--menu-accent);
-  color: var(--menu-on-accent);
-}
-.chapter-chips [aria-pressed='true'] i {
-  color: inherit;
-}
 .chapter-rows {
   flex: 1;
   min-height: 0;
@@ -404,11 +361,6 @@ a.chapter-row[aria-current] {
   .chapter-find input {
     font-size: 16px;
   }
-  .chapter-chips button {
-    height: 28px;
-    border-radius: 14px;
-    font-size: 13px;
-  }
   .chapter-row {
     padding-block: 8px;
   }
@@ -431,13 +383,6 @@ a.chapter-row[aria-current] {
   .chapter-find {
     height: 34px;
     margin-bottom: 6px;
-  }
-  /* Too low for more than one line. */
-  .chapter-chips {
-    flex-wrap: nowrap;
-    overflow: auto hidden;
-    scrollbar-width: none;
-    padding-bottom: 6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
