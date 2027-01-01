@@ -11,6 +11,8 @@ import {
   collapseChatItems,
   type RenderedChatItem,
 } from './ChatMessageRenderer';
+import { chatSizeProps, clampChatSize, DEFAULT_CHAT_SIZE, MAX_CHAT_SIZE, MIN_CHAT_SIZE } from '../../lib/chatSize';
+import { ChatSliderSetting } from './ChatSliderSetting';
 import { ChatPollWidget } from './ChatPollWidget';
 import { ChatLoadingEye, ChatNotice, ChatProblemNotice, ChatTooOld, type ChatProblem } from './ChatNotice';
 import { UserCard } from './UserCard';
@@ -34,7 +36,6 @@ const CHAT_TIMEOUT_MS = 30_000;
 const PAUSED_EXTRA_MESSAGES = 500;
 const MIN_MAX_LINES = 20;
 const MAX_MAX_LINES = 500;
-const LINE_PRESETS = [50, 100, 180, 300, 500];
 const USER_POPUP_LIMIT = 8;
 
 // Polecat's DGG chat log archive begins on 2025-12-05 (and retains ~367 days of logs).
@@ -148,6 +149,8 @@ interface ChatReplayProps {
   externalSettingsBtnRef?: RefObject<HTMLButtonElement | null>;
   hideInternalSettingsButton?: boolean;
   hideSyncControls?: boolean;
+  /** Chat only has its own font and emote size. */
+  ownSizes?: boolean;
   chatSide?: 'left' | 'right';
   onToggleChatSide?: () => void;
   onSeekToTime?: (vodSec: number) => void;
@@ -175,6 +178,7 @@ export function ChatReplay({
   externalSettingsBtnRef,
   hideInternalSettingsButton = false,
   hideSyncControls = false,
+  ownSizes = false,
   chatSide = 'right',
   onToggleChatSide,
   onSeekToTime,
@@ -243,6 +247,12 @@ export function ChatReplay({
       ? Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, ml))
       : defaultMaxLines;
   });
+  const fontSizeKey = ownSizes ? 'chatOnlyFontSize' : 'chatFontSize';
+  const emoteSizeKey = ownSizes ? 'chatOnlyEmoteSize' : 'chatEmoteSize';
+  const savedFontSize = preferences[fontSizeKey];
+  const savedEmoteSize = preferences[emoteSizeKey];
+  const [chatFontSize, setChatFontSize] = useState(() => clampChatSize(savedFontSize));
+  const [chatEmoteSize, setChatEmoteSize] = useState(() => clampChatSize(savedEmoteSize));
   const hydratedOwnerRef = useRef<string | null>(user?.id ?? 'guest');
   const [prefEditCount, setPrefEditCount] = useState(0);
   const prefsSaveTimerRef = useRef<number | null>(null);
@@ -258,6 +268,8 @@ export function ChatReplay({
     ignoredKeywords: ignoredKeywordsInput,
     harshIgnore,
     maxLines,
+    [fontSizeKey]: chatFontSize,
+    [emoteSizeKey]: chatEmoteSize,
   });
   chatPrefsSnapshotRef.current = {
     showTimestamps,
@@ -269,6 +281,8 @@ export function ChatReplay({
     ignoredKeywords: ignoredKeywordsInput,
     harshIgnore,
     maxLines,
+    [fontSizeKey]: chatFontSize,
+    [emoteSizeKey]: chatEmoteSize,
   };
 
   // Re-hydrate chat preferences whenever auth owner or server defaults change (login, logout, account switch, /api/me load)
@@ -294,7 +308,9 @@ export function ChatReplay({
         ? Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, ml))
         : defaultMaxLines
     );
-  }, [user?.id, preferences, defaults, defaultMaxLines]);
+    setChatFontSize(clampChatSize(savedFontSize));
+    setChatEmoteSize(clampChatSize(savedEmoteSize));
+  }, [user?.id, preferences, defaults, defaultMaxLines, savedFontSize, savedEmoteSize]);
 
   // Keep display toggles synced when updated externally (e.g. from TV Chat Settings drawer)
   useEffect(() => {
@@ -306,6 +322,8 @@ export function ChatReplay({
     if (preferences.maxLines !== undefined && Number.isFinite(preferences.maxLines)) {
       setMaxLines(Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, preferences.maxLines)));
     }
+    if (savedFontSize !== undefined) setChatFontSize(clampChatSize(savedFontSize));
+    if (savedEmoteSize !== undefined) setChatEmoteSize(clampChatSize(savedEmoteSize));
   }, [
     preferences.showTimestamps,
     preferences.hideDggBadges,
@@ -313,6 +331,8 @@ export function ChatReplay({
     preferences.hideNsfw,
     preferences.hideNsfl,
     preferences.maxLines,
+    savedFontSize,
+    savedEmoteSize,
   ]);
 
   useEffect(() => {
@@ -1187,7 +1207,7 @@ export function ChatReplay({
   const showTopBar = showStartLine || !hideInternalSettingsButton;
 
   return (
-    <div className="chat-surface relative flex flex-col h-full bg-white dark:bg-pane text-[13px] leading-[1.38] max-lg:landscape:text-[12px] max-lg:landscape:leading-[1.3]">
+    <div className="chat-surface relative flex flex-col h-full bg-white dark:bg-pane text-[13px] leading-[1.38] max-lg:landscape:leading-[1.3]">
       {/* Slim Chat Status / Settings Bar (hidden when empty & cog lives in tab bar) */}
       {showTopBar && (
         <div
@@ -1332,44 +1352,51 @@ export function ChatReplay({
               </button>
             </label>
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-700 dark:text-zinc-200">Visible chat lines</span>
-                <span className="font-mono text-[11px] text-sky-600 dark:text-sky-300">{maxLines}</span>
-              </div>
-              <input
-                type="range"
-                min={MIN_MAX_LINES}
-                max={MAX_MAX_LINES}
-                step={10}
-                value={maxLines}
-                onChange={(e) => {
-                  setMaxLines(Number(e.target.value));
-                  setPrefEditCount((c) => c + 1);
-                }}
-                className="w-full accent-sky-500 cursor-pointer"
-              />
-              <div className="flex items-center justify-between gap-1">
-                {LINE_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    aria-pressed={maxLines === preset}
-                    onClick={() => {
-                      setMaxLines(preset);
-                      setPrefEditCount((c) => c + 1);
-                    }}
-                    className={`flex-1 py-0.5 rounded text-[11px] font-mono cursor-pointer transition-colors ${
-                      maxLines === preset
-                        ? 'bg-go text-on-go'
-                        : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300'
-                    }`}
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {!isTvMode && (
+              <>
+                <ChatSliderSetting
+                  label="Font size"
+                  showsChat
+                  value={chatFontSize}
+                  unit="%"
+                  min={MIN_CHAT_SIZE}
+                  max={MAX_CHAT_SIZE}
+                  step={5}
+                  defaultValue={DEFAULT_CHAT_SIZE}
+                  onChange={(next) => {
+                    setChatFontSize(next);
+                    setPrefEditCount((c) => c + 1);
+                  }}
+                />
+                <ChatSliderSetting
+                  label="Emote size"
+                  showsChat
+                  value={chatEmoteSize}
+                  unit="%"
+                  min={MIN_CHAT_SIZE}
+                  max={MAX_CHAT_SIZE}
+                  step={5}
+                  defaultValue={DEFAULT_CHAT_SIZE}
+                  onChange={(next) => {
+                    setChatEmoteSize(next);
+                    setPrefEditCount((c) => c + 1);
+                  }}
+                />
+              </>
+            )}
+
+            <ChatSliderSetting
+              label="Visible chat lines"
+              value={maxLines}
+              min={MIN_MAX_LINES}
+              max={MAX_MAX_LINES}
+              step={10}
+              defaultValue={defaultMaxLines}
+              onChange={(next) => {
+                setMaxLines(next);
+                setPrefEditCount((c) => c + 1);
+              }}
+            />
           </div>
 
           {/* Filters & Ignore List */}
@@ -1769,7 +1796,7 @@ export function ChatReplay({
           if (window.getSelection()?.toString()) return;
           setHighlightedUsers([]);
         }}
-        className="relative flex-1 flex flex-col overflow-y-auto dgg-scroll px-2.5 py-2 break-words"
+        className="chat-scroller relative flex-1 flex flex-col overflow-y-auto overflow-x-hidden dgg-scroll px-2.5 py-2 break-words"
       >
         {effectiveStartMs === undefined ? (
           olderThanChatRetention ? <ChatTooOld /> : (
@@ -1824,7 +1851,11 @@ export function ChatReplay({
             </div>
           )
         ) : (
-          <div ref={contentRef} className="mt-auto space-y-1">
+          <div
+            ref={contentRef}
+            className="chat-lines mt-auto space-y-1"
+            {...(isTvMode ? undefined : chatSizeProps(chatFontSize, chatEmoteSize))}
+          >
             {(() => {
               const rendered: ReactNode[] = [];
               const shownGaps = new Set<number>();

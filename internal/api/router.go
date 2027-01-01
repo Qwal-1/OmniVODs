@@ -405,6 +405,12 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 			clean["maxLines"] = n
 		}
 	}
+	// Percent of the sizes on destiny.gg. web/src/lib/chatSize.ts has the same limits.
+	for _, key := range []string{"chatFontSize", "chatEmoteSize", "chatOnlyFontSize", "chatOnlyEmoteSize"} {
+		if f, ok := raw[key].(float64); ok {
+			clean[key] = int(min(max(f, 50), 300))
+		}
+	}
 	for key, allowed := range preferenceChoices {
 		if str, ok := raw[key].(string); ok && slices.Contains(allowed, str) {
 			clean[key] = str

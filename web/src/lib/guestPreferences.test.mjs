@@ -85,3 +85,14 @@ test('heatmap guest settings keep zero counts, false toggles and ignore temporar
     heatmapDotCount: 15,
   });
 });
+
+test('keeps the chat sizes within their limits and drops anything else', () => {
+  for (const key of ['chatFontSize', 'chatEmoteSize', 'chatOnlyFontSize', 'chatOnlyEmoteSize']) {
+    const storage = createMemoryStorage();
+    assert.equal(writeGuestPreferences({ [key]: 125 }, storage)[key], 125);
+    assert.equal(writeGuestPreferences({ [key]: 900 }, storage)[key], 300);
+    assert.equal(writeGuestPreferences({ [key]: 1 }, storage)[key], 50);
+    storage.setItem(GUEST_PREFS_STORAGE_KEY, `{"${key}":"big"}`);
+    assert.equal(readGuestPreferences(storage)[key], undefined);
+  }
+});

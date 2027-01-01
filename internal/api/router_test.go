@@ -575,6 +575,10 @@ func TestLookPreferences(t *testing.T) {
 	for body, want := range map[string]string{
 		`{"theme":"light","palette":"mint","playerControls":"row","eyes":"still"}`: `{"preferences":{"eyes":"still","palette":"mint","playerControls":"row","theme":"light"}}`,
 		`{"theme":"system","palette":"mint","playerControls":7,"eyes":"shut"}`:     `{"preferences":{"palette":"mint"}}`,
+		`{"chatFontSize":125,"chatEmoteSize":150}`:                                 `{"preferences":{"chatEmoteSize":150,"chatFontSize":125}}`,
+		`{"chatFontSize":900,"chatEmoteSize":1}`:                                   `{"preferences":{"chatEmoteSize":50,"chatFontSize":300}}`,
+		`{"chatOnlyFontSize":1,"chatOnlyEmoteSize":110}`:                           `{"preferences":{"chatOnlyEmoteSize":110,"chatOnlyFontSize":50}}`,
+		`{"chatFontSize":"big","chatEmoteSize":true}`:                              `{"preferences":{"maxLines":50}}`,
 		`{"palette":"no-such-theme"}`:                                              `{"preferences":{"maxLines":50}}`,
 	} {
 		req := httptest.NewRequest("PUT", "/api/me/preferences", strings.NewReader(body))

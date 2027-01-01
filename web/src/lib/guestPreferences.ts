@@ -1,4 +1,5 @@
 import type { UserPreferences } from '../api/client';
+import { clampChatSize } from './chatSize.ts';
 
 // Versioned guest-only storage key. Intentionally ignores legacy unscoped keys
 // (omnivods:chat-*, omnivods:chapter-bar-pos) written by older versions so
@@ -38,6 +39,10 @@ function sanitizePreferences(raw: unknown): UserPreferences {
   if (typeof rec.ignoredKeywords === 'string') out.ignoredKeywords = rec.ignoredKeywords;
   if (typeof rec.harshIgnore === 'boolean') out.harshIgnore = rec.harshIgnore;
   if (typeof rec.maxLines === 'number' && Number.isFinite(rec.maxLines)) out.maxLines = rec.maxLines;
+  for (const key of ['chatFontSize', 'chatEmoteSize', 'chatOnlyFontSize', 'chatOnlyEmoteSize'] as const) {
+    const size = rec[key];
+    if (typeof size === 'number' && Number.isFinite(size)) out[key] = clampChatSize(size);
+  }
   if (rec.chapterBarPos === 'video' || rec.chapterBarPos === 'sidebar') {
     out.chapterBarPos = rec.chapterBarPos;
   }

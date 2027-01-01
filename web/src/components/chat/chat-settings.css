@@ -114,3 +114,14 @@ html:not(.tv-mode) :is(.chat-settings, .activity-settings) [role='switch'][aria-
     translate: 21px;
   }
 }
+
+/* While a size is dragged, only its slider stays over the chat. */
+.chat-settings:has([data-dragging]) {
+  visibility: hidden;
+}
+.chat-settings [data-dragging] {
+  visibility: visible;
+  border-radius: 2px;
+  background: var(--menu-surface);
+  box-shadow: 0 0 0 8px var(--menu-surface);
+}

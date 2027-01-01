@@ -88,7 +88,7 @@ html .chat-green {
 html .chat-time {
   color: color-mix(in srgb, var(--menu-ink) 72%, transparent);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 0.8em;
   font-variant-numeric: tabular-nums;
 }
 html button.chat-time:hover,
@@ -100,7 +100,7 @@ html .chat-combo {
 }
 html .chat-combo-word {
   color: color-mix(in srgb, var(--menu-ink) 72%, transparent);
-  font-size: 12px;
+  font-size: 0.923em;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -114,4 +114,49 @@ html .chat-aside {
 }
 html .chat-aside svg {
   color: var(--menu-accent);
+}
+
+/* As large as on destiny.gg, whose "Auto Scale" goes by the width of its chat: 13px in a side panel, 14px (15px on a
+   sharp screen) from 700px and 16px from 1300px. That is for Roboto. Gabarito's letters are 8% lower at the same size,
+   so each size is 1px more here. The queries count from inside the padding, so they are 20px below DGG's. */
+html:not(.tv-mode) .chat-scroller {
+  container: chat / inline-size;
+}
+html:not(.tv-mode) .chat-lines {
+  font-size: 14px;
+}
+/* DGG's badges are 16px to 19px high. */
+html:not(.tv-mode) .chat-lines .dgg-flair {
+  height: 16px;
+}
+@container chat (min-width: 680px) {
+  html:not(.tv-mode) .chat-lines {
+    font-size: 15px;
+  }
+  @media (min-resolution: 2dppx) {
+    html:not(.tv-mode) .chat-lines {
+      font-size: 16px;
+    }
+  }
+}
+@container chat (min-width: 1280px) {
+  html:not(.tv-mode) .chat-lines.chat-lines {
+    font-size: 17px;
+  }
+}
+
+/* Emotes that are large or not as large as the text. DGG's stylesheet takes each emote out of the line's height and
+   moves it down by a quarter of its own height, which only looks right at DGG's sizes. Here they are centred on the
+   line, and large ones make room for themselves (chatSize.ts). Combos centre theirs. */
+.chat-lines[data-emotes] .emote {
+  zoom: var(--emote-zoom);
+}
+.chat-lines[data-emotes='smaller'] .msg-user .emote.emote.emote {
+  top: 0;
+  translate: 0 calc(50% - 8px / var(--emote-zoom));
+}
+.chat-lines[data-emotes='larger'] .msg-user .emote.emote.emote {
+  top: 0;
+  margin-block: calc(-1 * var(--emote-overhang) / var(--emote-zoom));
+  vertical-align: middle;
 }

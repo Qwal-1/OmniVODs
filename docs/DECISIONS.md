@@ -169,3 +169,9 @@ Date: 2027-01-01 | Status: Accepted (adds to the bookmark in D-024)
 Decision: The ribbon on the chapter bar shows a list icon above the number of chapters (`ChapterRibbon.tsx`). The rest of D-024 stays.
 Why: The owner tried the vertical word "Chapters" in place of the number, wanted the number to stay, and picked the icon (owner, 2027-01-01).
 Rejected: The vertical word "Chapters" on the ribbon.
+
+## D-027: Chat starts at the sizes of destiny.gg, with separate sizes for text and emotes
+Date: 2027-01-01 | Status: Accepted
+Decision: **Font size** and **Emote size** in the chat settings each go from 50% to 300%. 100% looks as large as destiny.gg's default. DGG has Roboto at 13px in a side panel and 14px to 16px in a wide chat. Gabarito's letters are 8% lower at the same size, so ours are 1px more. Emotes have their own size from DGG. Badges and timestamps go with the text. The font size zooms the whole list of messages (`.chat-lines`), and emotes get a zoom relative to it (`chatSize.ts`). Away from the defaults, `chat-text.css` replaces DGG's offsets so that emotes stay level with the text and large ones get taller lines. Chat only has its own two sizes. All are saved with the other chat settings. Android TV keeps its own text sizes.
+Why: The owner asked for a font size whose default matches destiny.gg, then for a separate emote size and for sizes of its own in Chat only (owner, 2027-01-01). DGG's emote stylesheet has fixed pixel sizes for each emote, which only `zoom` scales together.
+Rejected: Sizes in pixels, because DGG's default depends on the width of its chat. The same pixel size as DGG, because Gabarito looks smaller than Roboto.

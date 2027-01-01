@@ -411,6 +411,7 @@ export function ChatOnlyPage() {
                   onSettingsOpenChange={setSettingsOpen}
                   externalSettingsBtnRef={settingsBtnRef}
                   hideSyncControls
+                  ownSizes
                   onSaveSync={handleNoopSync}
                 />
               ) : (

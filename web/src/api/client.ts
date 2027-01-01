@@ -85,6 +85,11 @@ export interface UserPreferences {
   ignoredKeywords?: string;
   harshIgnore?: boolean;
   maxLines?: number;
+  /** Percent of the sizes on destiny.gg. */
+  chatFontSize?: number;
+  chatEmoteSize?: number;
+  chatOnlyFontSize?: number;
+  chatOnlyEmoteSize?: number;
   chapterBarPos?: 'video' | 'sidebar';
   chatSide?: 'left' | 'right';
   chatWidth?: number;
