@@ -85,6 +85,28 @@ test('the whole lid opens the chapters, except its other buttons', async t => {
   await list.waitFor();
 });
 
+for (const [name, delayMs, offBySec] of [
+  ['while YouTube still reports the old position', 1500, 0],
+  ['when YouTube lands just before it', 0, -0.2],
+]) {
+  test(`the next chapter stays the current one ${name}`, async t => {
+    const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+    await waitForPosition(page, 600, '10:00');
+    await page.evaluate(([delay, offBy]) => {
+      window.fakePlayer.playVideo();
+      window.fakePlayer.seekTo = function (sec) { setTimeout(() => { this.position = sec + offBy; }, delay); };
+      const lid = document.querySelector('.lid-title');
+      window.chaptersShown = [];
+      new MutationObserver(() => window.chaptersShown.push(lid.getAttribute('aria-label')))
+        .observe(lid, { attributeFilter: ['aria-label'] });
+    }, [delayMs, offBySec]);
+    await page.getByRole('button', { name: 'Next chapter' }).click();
+    await page.waitForFunction(() => window.fakePlayer.position > 3000);
+    await page.waitForTimeout(600);
+    assert.deepEqual(await page.evaluate(() => window.chaptersShown), ['Chapters (2), now: Audience questions']);
+  });
+}
+
 test('the colour themes have their own button in the top bar', async t => {
   const { page } = await openApp(t, '/watch/youtube/video5');
   await page.setViewportSize({ width: 360, height: 740 });

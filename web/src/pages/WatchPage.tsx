@@ -942,9 +942,10 @@ export function WatchPage() {
     [isCustomVod, vod?.chapters]
   );
   const wholeTimeSec = Math.floor(currentTimeSec);
+  // The exact time, because a player can land just before the chapter it jumped to.
   const activeChapterIdx = useMemo(
-    () => findActiveChapterIndex(vodChapters, wholeTimeSec),
-    [vodChapters, wholeTimeSec]
+    () => findActiveChapterIndex(vodChapters, currentTimeSec),
+    [vodChapters, currentTimeSec]
   );
   const effectiveDurationSec = playerDurationSec || (vod ? runtimeSec(vod) : 0) || kickThumbDurationSec || 0;
   // The logo tears up while the last seconds play.

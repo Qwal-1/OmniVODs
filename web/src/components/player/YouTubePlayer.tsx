@@ -101,6 +101,8 @@ const YT_LIVE_HOLD_SEC = 10;
 const YT_LIVE_SETTLE_MS = 4000;
 const RESUME_SEEK_TIMEOUT_MS = 10_000;
 const SKIP_SETTLE_TIMEOUT_MS = 2000;
+// A jump to a chapter is often far outside the buffer, so YouTube needs longer to get there.
+const JUMP_SETTLE_TIMEOUT_MS = 5000;
 // The loading screen goes even if nothing plays by then, because YouTube may be waiting for a click or showing a message.
 const LOADING_LIMIT_MS = 12_000;
 const LOADING_LIMIT_READY_MS = 2500;
@@ -428,7 +430,9 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   useImperativeHandle(ref, () => ({
     seekTo(seconds: number) {
       resumeSeekRef.current = null;
-      skipTargetRef.current = null;
+      // YouTube reports the old position until the jump lands, which would bring the last chapter back.
+      skipTargetRef.current = playerRef.current ? { sec: seconds, until: Date.now() + JUMP_SETTLE_TIMEOUT_MS } : null;
+      lastValidTimeRef.current = seconds;
       measureLiveAtRef.current = 0;
       playerRef.current?.seekTo(seconds, true);
       setCurrentTime(seconds);
