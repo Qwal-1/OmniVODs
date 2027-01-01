@@ -333,7 +333,11 @@ func (m *syncMemStore) ListVODs(ctx context.Context, params db.ListVODsParams) (
 	return out, len(out), nil
 }
 func (m *syncMemStore) GetVODDetail(ctx context.Context, id string, userID string) (*db.VODDetail, error) {
-	return nil, db.ErrNotFound
+	v, ok := m.vods[id]
+	if !ok {
+		return nil, db.ErrNotFound
+	}
+	return &db.VODDetail{VOD: v, Chapters: m.chapters[id]}, nil
 }
 func (m *syncMemStore) GetVODChapters(ctx context.Context, vodID string) ([]db.Chapter, error) {
 	return nil, nil
@@ -707,6 +711,38 @@ func TestFindCanonicalOmniBasedDistinguishesSameTitlePartsByDuration(t *testing.
 	got2, err := syncer.findCanonicalOmniBased(ctx, lwodPart2)
 	if err != nil || got2 == nil || got2.ID != "yt:6kfnXnnzF0w" {
 		t.Fatalf("part 2 matched %+v (err=%v), want yt:6kfnXnnzF0w", got2, err)
+	}
+}
+
+// LWOD dated part 2 a day later than its upload, and part 4 of that day is almost as long.
+func TestSheetEntryKeepsTheUploadItLinks(t *testing.T) {
+	ctx := context.Background()
+	store := newSyncMemStore()
+	syncer := &Syncer{store: store}
+	for _, v := range []db.VOD{
+		{ID: "yt:TrialPart02", Source: "youtube", ExternalID: "TrialPart02", Title: "2026-08-30 destiny THE TRIAL (Part 2)", Date: "2026-08-30", DurationSec: 24146, FromYouTubeRSS: true},
+		{ID: "yt:TrialPart04", Source: "youtube", ExternalID: "TrialPart04", Title: "2026-08-31 destiny THE TRIAL (Part 4)", Date: "2026-08-31", DurationSec: 26347, FromYouTubeRSS: true},
+	} {
+		if err := store.UpsertVODWithChapters(ctx, v, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	id, _, err := syncer.upsertSheetVOD(ctx, sheets.ParsedVOD{
+		VOD: db.VOD{
+			ID: "yt:TrialPart02", Source: "youtube", ExternalID: "TrialPart02",
+			Title: "2026-08-31 destiny memein' and streamin' (Part 2)", Date: "2026-08-31", DurationSec: 24146,
+		},
+		Chapters: []db.Chapter{{VODID: "yt:TrialPart02", Topic: "Opening"}},
+	}, nil)
+	if err != nil || id != "yt:TrialPart02" {
+		t.Fatalf("saved to %q (err=%v), want the linked upload", id, err)
+	}
+	if got := store.vods["yt:TrialPart02"]; got.Title != "2026-08-30 destiny THE TRIAL (Part 2)" {
+		t.Errorf("part 2 is gone or renamed: %+v", got)
+	}
+	if a, b := len(store.chapters["yt:TrialPart02"]), len(store.chapters["yt:TrialPart04"]); a != 1 || b != 0 {
+		t.Errorf("part 2 has %d chapters and part 4 has %d, want 1 and 0", a, b)
 	}
 }
 

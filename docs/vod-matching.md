@@ -57,9 +57,9 @@ For a recent RSS upload, sync checks for a stored player runtime, tries the watc
 
 **When a sheet arrives**, sync matches the sheet row against Kick first. It then looks for a canonical OmniBased upload in this order. Only rows marked `from_youtube_rss` qualify, including OmniBased rows discovered by backfill.
 
-1. Pick the first canonical upload already linked to the same Kick UUID. This lookup precedes the exact YouTube-ID check.
-2. Among uploads on the sheet date, try the exact YouTube library ID.
-3. Try a canonical title containing the original 11-character YouTube ID. Skip candidates when both Kick UUIDs are known and disagree.
+1. If the sheet links a canonical upload, take that one, whatever its date. LWOD sometimes dates a recording a day off.
+2. Pick the first canonical upload already linked to the same Kick UUID.
+3. Among uploads on the sheet date, try a canonical title containing the original 11-character YouTube ID. Skip candidates when both Kick UUIDs are known and disagree.
 4. Score candidates on that date, again skipping conflicting known Kick UUIDs. Duration counts here only if **both recordings are at least 300 seconds**. With title similarity ≥ 0.65 and usable durations, reject a duration ratio below 0.65, else score 0.45 S + 0.55 D. With title similarity ≥ 0.70 and no usable duration pair, score 0.80 S. Otherwise a usable duration ratio ≥ 0.90 qualifies on duration alone with score 0.75 D. Keep the highest eligible score; ties keep the first. Same-date database queries order canonical rows first, then earliest creation time.
 
 On success, sync redirects chapter IDs and sheet metadata to the upload. It prefers a real canonical title, then a matched Kick title where applicable. A superseded original YouTube row can be merged. A sheet pointing to a non-YouTube mirror or a placeholder YouTube URL (such as `https://youtu.be/TBD3` with logged chapters before the real video ID is pasted) is parsed as `lwod_mirror` when it has at least one chapter and can contribute chapters to a canonical upload; empty placeholder templates and unmatched mirrors are skipped. An unmatched original YouTube entry can still stand alone.

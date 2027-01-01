@@ -717,9 +717,19 @@ func (s *Syncer) pruneUnavailableYouTubeVODs(ctx context.Context) {
 }
 
 // findCanonicalOmniBased returns the canonical OmniBased YouTube upload corresponding
-// to a parsed LWOD VOD, matching by Kick VOD ID, exact ID, original YT ID in title,
+// to a parsed LWOD VOD, matching by exact ID, Kick VOD ID, original YT ID in title,
 // date + title similarity, or date + duration similarity.
 func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) (*db.VOD, error) {
+	// An upload that LWOD links is never another one. LWOD can date it a day off, so look on any date.
+	if v.Source == "youtube" {
+		linked, err := s.store.GetVODDetail(ctx, v.ID, "")
+		if err != nil && !errors.Is(err, db.ErrNotFound) {
+			return nil, err
+		}
+		if err == nil && linked.FromYouTubeRSS {
+			return &linked.VOD, nil
+		}
+	}
 	if v.KickVODID != "" {
 		list, err := s.store.FindYouTubeVODsByKickID(ctx, v.KickVODID)
 		if err != nil {
@@ -736,13 +746,7 @@ func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) (*db.VOD,
 		if err != nil {
 			return nil, err
 		}
-		// 1. Exact ID match (LWOD already points to the OmniBased video ID).
-		for i := range list {
-			if list[i].FromYouTubeRSS && list[i].ID == v.ID {
-				return &list[i], nil
-			}
-		}
-		// 2. Original YouTube livestream ID embedded in OmniBased's title (e.g. "... HxajXFcwUfY").
+		// 1. Original YouTube livestream ID embedded in OmniBased's title (e.g. "... HxajXFcwUfY").
 		if len(v.ExternalID) == 11 {
 			for i := range list {
 				c := &list[i]
@@ -757,7 +761,7 @@ func (s *Syncer) findCanonicalOmniBased(ctx context.Context, v db.VOD) (*db.VOD,
 				}
 			}
 		}
-		// 3. Same date + title/duration scoring.
+		// 2. Same date + title/duration scoring.
 		// When both have durations, weight title + duration equally so multi-part streams on the same day
 		// with identical LWOD titles ("... (part 1)" vs "... (part 2)") match their own part by duration.
 		vNorm := ""
