@@ -247,22 +247,32 @@ test('without chapters the lid is one line that still opens, and the list says w
   await reason.waitFor({ state: 'detached' });
 });
 
-test('a narrow chat hides the time left before it cuts the category, and no title runs under the bookmark', async t => {
-  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
-  const shown = () => page.locator('.lid-about').evaluate(about => {
-    const box = about.getBoundingClientRect();
-    return ['.chapter-tag', '.lid-left'].map(name => about.querySelector(name).getBoundingClientRect().top < box.bottom);
-  });
+test('the time left always shows, and gives up its last word before the category gets shorter', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600', { device: { viewport: { width: 1920, height: 1080 } } });
   await page.locator('.lid-left').waitFor();
   const chat = page.locator('.watch-side');
-  await chat.evaluate(el => el.style.setProperty('--chat-width', '420px'));
-  assert.deepEqual(await shown(), [true, true]);
-  await chat.evaluate(el => el.style.setProperty('--chat-width', '270px'));
-  assert.deepEqual(await shown(), [true, false]);
-  const tag = page.locator('.lid-about .chapter-tag > span');
-  assert.ok(await tag.evaluate(el => el.scrollWidth <= el.clientWidth), 'the category has to be whole');
-  const name = await page.locator('.lid-name').boundingBox();
-  assert.ok(name.x + name.width <= (await page.locator('.lid-ribbon').boundingBox()).x);
+  assert.equal(await chat.evaluate(el => el.clientWidth), 300, 'the default width at 1080p');
+  await page.evaluate(() => {
+    document.querySelector('.lid-about .chapter-tag > span').textContent = 'Clicking Links';
+    document.querySelector('.lid-left > span').lastChild.textContent = '1h 45m';
+  });
+  const measure = () => page.evaluate(() => {
+    const [tag, left, time, buttons, name, ribbon] = ['.lid-about .chapter-tag', '.lid-left', '.lid-left > span', '.lid-buttons', '.lid-name', '.lid-ribbon']
+      .map(s => document.querySelector(s).getBoundingClientRect());
+    const word = document.createRange();
+    word.selectNode(document.querySelector('.lid-left').lastChild);
+    const text = document.querySelector('.lid-about .chapter-tag > span');
+    return {
+      time: time.left >= tag.right && time.width > 30 && time.right <= Math.min(left.right, buttons.left) + 0.5 && time.bottom <= left.bottom + 0.5,
+      word: word.getBoundingClientRect().top < left.bottom,
+      category: text.scrollWidth <= text.clientWidth,
+      name: name.right <= ribbon.left,
+    };
+  });
+  for (const [width, word, category] of [[180, false, true], [210, true, true], [240, false, false], [300, false, false], [330, false, true], [370, true, true], [430, true, true], [560, true, true]]) {
+    await chat.evaluate((el, px) => el.style.setProperty('--chat-width', `${px}px`), width);
+    assert.deepEqual(await measure(), { time: true, word, category, name: true }, `chat of ${width}px`);
+  }
 });
 
 test('the current chapter can be unpinned from chat, and always shows above the list', async t => {
@@ -308,7 +318,10 @@ test('on a phone held sideways the chapter name is one line, and the chat settin
   assert.ok(await page.locator('.chapter-lid').evaluate(el => el.offsetHeight) <= 52);
   const [name, buttons, ribbon] = await Promise.all(['.lid-name', '.lid-buttons', '.lid-ribbon'].map(s => page.locator(s).boundingBox()));
   assert.ok(name.x + name.width <= ribbon.x && buttons.x + buttons.width <= ribbon.x);
-  assert.ok(await page.locator('.lid-left').evaluate(el => el.getBoundingClientRect().bottom <= el.parentElement.getBoundingClientRect().bottom + 1), 'the time left has room');
+  await page.locator('.lid-about .chapter-tag > span').evaluate(el => { el.textContent = 'Clicking Links'; });
+  await page.locator('.lid-left > span').evaluate(el => { el.lastChild.textContent = '1h 45m'; });
+  const [left, tag] = await Promise.all(['.lid-left', '.lid-about .chapter-tag'].map(s => page.locator(s).boundingBox()));
+  assert.ok(tag.width > 30 && left.x >= tag.x + tag.width && left.x + left.width <= buttons.x, 'the category gets shorter, not the time left');
   await page.getByRole('button', { name: 'Chat settings' }).click();
   await page.getByRole('switch', { name: 'Chat on the left' }).click();
   await page.waitForFunction(() => document.querySelector('.watch-side').getBoundingClientRect().x === 0);
@@ -376,7 +389,7 @@ test('on an upright phone the heatmap grows along with the large buttons', async
 });
 
 test('a button on the chapter lid moves chat to the other side, and the menu does not repeat it', async t => {
-  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600', { device: { viewport: { width: 1600, height: 700 } } });
   await waitForPosition(page, 600, '10:00');
   const chatLeft = () => page.locator('aside').evaluate(el => el.getBoundingClientRect().left);
   assert.ok(await chatLeft() > 100);
@@ -387,6 +400,23 @@ test('a button on the chapter lid moves chat to the other side, and the menu doe
   await page.locator('.watch-menu').waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Move chat to left side' }).click();
   assert.ok(await chatLeft() < 100);
+});
+
+test('the button that moves chat is in the chat settings instead where the chapter lid is narrow', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600', { device: { viewport: { width: 1920, height: 1080 } } });
+  const button = page.getByRole('button', { name: 'Move chat to left side' });
+  const choice = page.getByRole('switch', { name: 'Chat on the left' });
+  await page.getByRole('button', { name: 'Chat settings' }).click();
+  await choice.waitFor();
+  assert.equal(await button.count(), 0);
+  const width = px => page.locator('.watch-side').evaluate((el, value) => el.style.setProperty('--chat-width', value), `${px}px`);
+  await width(402);
+  await button.waitFor();
+  assert.equal(await choice.isVisible(), false, 'never both');
+  await width(401);
+  await button.waitFor({ state: 'detached' });
+  await choice.click();
+  await page.waitForFunction(() => document.querySelector('.watch-side').getBoundingClientRect().x < 20);
 });
 
 test('clicking a chapter seeks there, and a guest resumes there after a reload', async t => {

@@ -1,4 +1,4 @@
-import type { ComponentProps, CSSProperties, Dispatch, RefObject, SetStateAction } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { Chapter, VODDetail } from '../../api/client';
 import { ChapterLid } from '../chapters/ChapterLid';
 import { ChapterList } from '../chapters/ChapterList';
@@ -6,6 +6,27 @@ import { ActiveChapterBar, type detectIncompleteLwod } from '../chapters/Chapter
 import { ChatReplay, type ChatTimeGap } from '../chat/ChatReplay';
 import { Icon } from '../Icon';
 import { TV_CHAT_FONT_OPTIONS, computeTvOverlayBoxStyle, type TvChatLayoutSettings } from '../tv/tvChatLayout';
+
+/** Below this width of the chat, the button that moves chat to the other side goes into the chat settings. */
+const ROOM_FOR_SIDE_BUTTON = 402;
+
+/** Whether the chapter bar is too narrow for all of its buttons. */
+function useCramped(ref: RefObject<HTMLElement | null>) {
+  const [cramped, setCramped] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      // Theater mode hides the chat.
+      if (el.clientWidth) setCramped(el.clientWidth < ROOM_FOR_SIDE_BUTTON);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return cramped;
+}
 
 export function WatchSidebar({
   vod,
@@ -66,6 +87,8 @@ export function WatchSidebar({
   handleChapterSeek: (sec: number) => void;
   handleSaveSync: ComponentProps<typeof ChatReplay>['onSaveSync'];
 }) {
+  const asideRef = useRef<HTMLElement | null>(null);
+  const cramped = useCramped(asideRef);
   const hasLid = !isCustomVod && !isTvMode;
   const listOpen = rightTab === 'chapters';
   const chat = (
@@ -87,12 +110,14 @@ export function WatchSidebar({
       hideInternalSettingsButton={!isCustomVod}
       chatSide={chatSide}
       onToggleChatSide={toggleChatSide}
+      chatSideInSettings={hasLid && cramped}
       onSeekToTime={handleSeek}
       onSaveSync={handleSaveSync}
     />
   );
   return (
     <aside
+      ref={asideRef}
       data-side={chatSide}
       style={
         isTvMode
@@ -153,15 +178,17 @@ export function WatchSidebar({
           onSeek={handleChapterSeek}
           buttons={
             <>
-              <button
-                type="button"
-                onClick={toggleChatSide}
-                className="max-lg:!hidden"
-                title={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
-                aria-label={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
-              >
-                <Icon name="otherSide" className={chatSide === 'left' ? 'rotate-180' : ''} />
-              </button>
+              {!cramped && (
+                <button
+                  type="button"
+                  onClick={toggleChatSide}
+                  className="max-lg:!hidden"
+                  title={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
+                  aria-label={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
+                >
+                  <Icon name="otherSide" className={chatSide === 'left' ? 'rotate-180' : ''} />
+                </button>
+              )}
               <button
                 ref={chatSettingsBtnRef}
                 type="button"

@@ -155,6 +155,12 @@ const SHAPES = {
       <path d="M12 7.5V12l3 2" />
     </>
   ),
+  hourglass: (
+    <>
+      <path d="M6 3h12M6 21h12" />
+      <path d="M7.5 3v3.5L12 12l4.5-5.5V3M7.5 21v-3.5L12 12l4.5 5.5V21" />
+    </>
+  ),
   find: (
     <>
       <circle cx="10.8" cy="10.8" r="6.3" />

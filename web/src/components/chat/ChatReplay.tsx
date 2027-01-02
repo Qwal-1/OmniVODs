@@ -153,6 +153,8 @@ interface ChatReplayProps {
   ownSizes?: boolean;
   chatSide?: 'left' | 'right';
   onToggleChatSide?: () => void;
+  /** The chapter bar has no room for its own button. */
+  chatSideInSettings?: boolean;
   onSeekToTime?: (vodSec: number) => void;
   onSaveSync: (payload: {
     manualOffsetSec?: number;
@@ -181,6 +183,7 @@ export function ChatReplay({
   ownSizes = false,
   chatSide = 'right',
   onToggleChatSide,
+  chatSideInSettings = false,
   onSeekToTime,
   onSaveSync,
 }: ChatReplayProps) {
@@ -1354,9 +1357,9 @@ export function ChatReplay({
               </button>
             </label>
 
-            {/* Where the chapter bar has no room for its button. */}
+            {/* On phones held sideways the chapter bar never has room for its button. */}
             {hideInternalSettingsButton && onToggleChatSide && (
-              <label className="hidden max-lg:landscape:flex items-center justify-between gap-2 cursor-pointer select-none">
+              <label className={`${chatSideInSettings ? 'flex max-lg:portrait:hidden' : 'hidden max-lg:landscape:flex'} items-center justify-between gap-2 cursor-pointer select-none`}>
                 <span className="text-zinc-700 dark:text-zinc-200">Chat on the left</span>
                 <button
                   type="button"

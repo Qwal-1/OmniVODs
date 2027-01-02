@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Chapter } from '../../api/client';
-import { formatHMS, formatDuration } from '../../lib/format';
+import { formatHMS, formatDurationShort } from '../../lib/format';
 import { LEAVE, SLIDE, standsStill } from '../../lib/motion';
 import { Icon } from '../Icon';
 import { ChapterRibbon } from './ChapterRibbon';
@@ -134,10 +134,14 @@ export function ChapterLid({
                 <span className="lid-about">
                   {current?.subject && <ChapterTag subject={current.subject} />}
                   {unlogged ? (
-                    <span className="lid-left" title={incompleteNote}>{isLive ? 'In progress' : 'Unlogged'}</span>
+                    <span className="lid-left" title={incompleteNote}><span>{isLive ? 'In progress' : 'Unlogged'}</span></span>
                   ) : remainingSec !== null && (
                     <span className="lid-left" title="Time left in this chapter">
-                      {remainingSec < 60 ? `${remainingSec} s` : formatDuration(remainingSec)} left
+                      <span>
+                        <Icon name="hourglass" />
+                        {remainingSec < 60 ? `${remainingSec}s` : formatDurationShort(remainingSec)}
+                      </span>
+                      {' left'}
                     </span>
                   )}
                 </span>

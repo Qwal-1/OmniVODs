@@ -27,6 +27,7 @@
   transition: background 200ms, padding 260ms cubic-bezier(0.3, 0.5, 0.2, 1);
 }
 .lid-fold {
+  container-type: inline-size;
   display: grid;
   grid-template-rows: 1fr;
   transition: grid-template-rows 260ms cubic-bezier(0.3, 0.5, 0.2, 1);
@@ -67,26 +68,33 @@
   gap: 10px;
   min-height: 28px;
 }
-/* The time drops to a second line, out of sight, where it doesn't fit beside the whole category. */
 .lid-about {
   flex: 1;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 20px 10px;
+  gap: 10px;
   min-width: 0;
+}
+/* It gives way long before the category does. Then the word "left" drops to a second line, out of sight. */
+.lid-left {
+  flex: 0 100000 auto;
+  min-width: min-content;
   height: 20px;
   overflow: hidden;
-}
-.lid-about::before {
-  content: '';
-  height: 20px;
-  margin-right: -10px;
-}
-.lid-left {
   font-size: 13px;
+  line-height: 20px;
   opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+.lid-left > span {
   white-space: nowrap;
+}
+.lid-left svg {
+  display: inline;
+  width: 13px;
+  height: 13px;
+  margin: 0 4px 0 -1px;
+  vertical-align: -1.5px;
 }
 .lid-buttons {
   display: flex;
@@ -102,17 +110,6 @@
 .lid-pin[data-pinned='false'] svg {
   rotate: 45deg;
 }
-/* In a very narrow chat, the category needs the room. */
-@media (min-width: 1024px) {
-  .lid-fold {
-    container-type: inline-size;
-  }
-  @container (width < 260px) {
-    .lid-buttons .lid-pin[data-pinned='true'] {
-      display: none;
-    }
-  }
-}
 .lid-buttons button {
   display: inline-flex;
   align-items: center;
@@ -120,6 +117,33 @@
   padding: 0 6px;
   border-radius: 10px;
   cursor: pointer;
+}
+/* In a narrow chat everything moves closer together. */
+@media (min-width: 1024px) {
+  @container (width < 345px) {
+    .lid-row,
+    .lid-about {
+      gap: 6px;
+    }
+    .lid-buttons {
+      margin-right: 32px;
+    }
+    .lid-buttons button {
+      padding: 0 3px;
+    }
+  }
+  @container (width < 260px) {
+    .lid-buttons .lid-pin[data-pinned='true'] {
+      display: none;
+    }
+  }
+  /* The narrowest chats only have room for the time. */
+  @container (width < 205px) {
+    .lid-about .chapter-tag,
+    .lid-left svg {
+      display: none;
+    }
+  }
 }
 .lid-buttons button svg {
   width: 19px;
@@ -439,9 +463,20 @@ a.chapter-row[aria-current] {
   .lid-row {
     gap: 6px;
   }
+  .lid-about {
+    gap: 6px;
+  }
   .lid-buttons button {
     height: 28px;
     padding: 0 4px;
+  }
+  @container (width < 250px) {
+    .lid-buttons {
+      margin-right: 32px;
+    }
+    .lid-buttons button {
+      padding: 0 2px;
+    }
   }
   .lid-title {
     padding-block: 0;

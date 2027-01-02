@@ -43,6 +43,11 @@ export function subjectColor(subject: string): string {
   return 'bg-sky-500/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/30';
 }
 
+/** Like formatDuration, but as short as possible: `1h 5m`. */
+export function formatDurationShort(totalSeconds: number): string {
+  return formatDuration(totalSeconds).replace(' h', 'h').replace(' min', 'm');
+}
+
 /** The dot of a category on the dark card over the seek bar. The same groups as in subjectColor. */
 export function subjectDot(subject: string): string {
   const s = subject.toLowerCase();
