@@ -46,6 +46,12 @@ const SHAPES = {
       <path d="M16 9.2a4.2 4.2 0 0 1 0 5.6M18.8 6.6a8 8 0 0 1 0 10.8" />
     </>
   ),
+  volumeLow: (
+    <>
+      <path d="M4 9.8v4.4h3.4L12 18V6L7.4 9.8z" {...solid} />
+      <path d="M16 9.2a4.2 4.2 0 0 1 0 5.6" />
+    </>
+  ),
   muted: (
     <>
       <path d="M4 9.8v4.4h3.4L12 18V6L7.4 9.8z" {...solid} />

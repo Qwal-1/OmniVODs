@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { Icon, type IconName } from '../Icon';
 import { ACCENT, type PlayerAccent } from './playerAccent';
 import { formatSkipDelta, SEEK_STEP_SEC } from './usePendingSkip';
 
@@ -15,6 +15,12 @@ interface PlayerTransportProps {
   onVolumeChange: (volume: number) => void;
   /** The time or live status after the volume. */
   children: ReactNode;
+}
+
+/** Two sound waves from half volume up, one below it, a cross when silent. */
+function volumeIcon(level: number): IconName {
+  if (level === 0) return 'muted';
+  return level < 0.5 ? 'volumeLow' : 'volume';
 }
 
 /** The left half of the buttons: skip and volume. */
@@ -50,7 +56,7 @@ export function PlayerTransport({
 
       <div className="player-volume">
         <button type="button" onClick={onToggleMute} className="player-button" title="Mute (M)">
-          <Icon name={muted || volume === 0 ? 'muted' : 'volume'} />
+          <Icon name={volumeIcon(muted ? 0 : volume / maxVolume)} />
         </button>
         <input
           type="range"

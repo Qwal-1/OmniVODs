@@ -239,6 +239,29 @@ for (const player of ['youtube', 'kick']) {
     assert.equal(await slider.inputValue(), '0');
   });
 
+  test(`${player}: the volume icon has fewer sound waves when it is quieter`, async t => {
+    const page = await openPlayer(t, player);
+    const slider = page.locator('input[type="range"]').last();
+    const mute = page.getByTitle('Mute (M)');
+    // Each sound wave is one arc. The cross of the muted icon has none.
+    const waves = async () => (await mute.locator('path').last().getAttribute('d')).match(/a/g)?.length ?? 0;
+    const press = async (key, times = 1) => {
+      for (let i = 0; i < times; i++) await slider.press(key);
+    };
+    await press('End');
+    assert.equal(await waves(), 2);
+    await press('ArrowLeft', 10);
+    assert.deepEqual([(await media(page)).volume, await waves()], [0.5, 2]);
+    await press('ArrowLeft');
+    assert.deepEqual([(await media(page)).volume, await waves()], [0.45, 1]);
+    await mute.click();
+    assert.equal(await waves(), 0);
+    await mute.click();
+    assert.equal(await waves(), 1);
+    await press('Home');
+    assert.equal(await waves(), 0);
+  });
+
   test(`${player}: live streams can catch up and jump to live`, async t => {
     const page = await openPlayer(t, player, '&live');
     await page.getByTitle('Jump to live').waitFor();
