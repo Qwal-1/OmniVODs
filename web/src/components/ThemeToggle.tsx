@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Eye, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { useCorners } from '../lib/corners';
 import { asksForLessMotion, useEyes } from '../lib/movingEyes';
 import { spreadLook } from '../lib/spreadLook';
 import { useDismiss } from '../hooks/useDismiss';
@@ -8,12 +9,14 @@ import { Menu } from './Appear';
 import { squintBrandEye } from './brandEye';
 import { Icon } from './Icon';
 import { PaletteSwatches } from './PaletteSwatches';
+import './square-corners.css';
 import './watch/watch.css';
 
-/** Dark or light, the colour theme and whether the eyes move. The panel stays open, so people can compare. */
+/** Dark or light, the colour theme, whether the eyes move and whether corners are round. The panel stays open, so people can compare. */
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const { theme, setTheme } = useTheme();
   const [eyes, setEyes] = useEyes();
+  const [corners, setCorners] = useCorners();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -58,13 +61,23 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
               type="button"
               role="switch"
               aria-checked={eyes === 'moving'}
-              className="eyes-switch"
+              className="look-switch"
               onClick={() => setEyes(eyes === 'moving' ? 'still' : 'moving')}
             >
               <Eye />
               Moving eyes
             </button>
           )}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={corners === 'square'}
+            className="look-switch"
+            onClick={() => setCorners(corners === 'square' ? 'round' : 'square')}
+          >
+            <Icon name="noRoundCorners" />
+            I hate rounded corners
+          </button>
         </Menu>
       )}
     </div>

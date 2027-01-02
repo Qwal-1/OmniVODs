@@ -8,7 +8,7 @@ import {
 import { localStore } from '../lib/localStore';
 
 /** Saved by useAccountLook, also for accounts that never got the settings of a guest. */
-const LOOK_KEYS = ['theme', 'palette', 'playerControls', 'eyes'];
+const LOOK_KEYS = ['theme', 'palette', 'playerControls', 'eyes', 'corners'];
 
 const FALLBACK_UI_DEFAULTS: UIDefaults = {
   chatDelaySec: 2,

@@ -140,6 +140,12 @@ const SHAPES = {
       <path d="M7.4 12.6h.01M9.3 8.3h.01M14 7.5h.01M17 11h.01" strokeWidth="2.7" />
     </>
   ),
+  noRoundCorners: (
+    <g strokeWidth="2">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M8 17v-5.5A3.5 3.5 0 0 1 11.5 8H17M4.9 4.9l14.2 14.2" />
+    </g>
+  ),
   bug: <path d="M8 9.5a4 4 0 0 1 8 0V15a4 4 0 0 1-8 0zM8 12H4M20 12h-4M8.5 8 5.5 5.5M15.5 8l3-2.5M8.5 16l-3 2.5M15.5 16l3 2.5" />,
   list: (
     <>

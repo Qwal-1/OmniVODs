@@ -3,6 +3,7 @@ import { usePlayerLayout } from '../components/player/playerLayout';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useTvMode } from '../context/TvModeContext';
+import { useCorners } from '../lib/corners';
 import { useEyes } from '../lib/movingEyes';
 import { DEFAULT_PALETTE, PALETTES } from '../lib/palettes';
 
@@ -30,6 +31,11 @@ const EYES: Choice<{ eyes: 'moving' | 'still' }> = {
   unsavedKey: 'omnivods:eyes-unsaved',
   defaults: { eyes: 'moving' },
   allowed: { eyes: ['moving', 'still'] },
+};
+const CORNERS: Choice<{ corners: 'round' | 'square' }> = {
+  unsavedKey: 'omnivods:corners-unsaved',
+  defaults: { corners: 'round' },
+  allowed: { corners: ['round', 'square'] },
 };
 
 function readUnsaved(key: string, userId: string): string[] {
@@ -115,11 +121,12 @@ function useAccountChoice<T extends object>(choice: Choice<T>, value: T, apply: 
   }, [isTvMode, loading, userId, ...fields.map((field) => value[field])]);
 }
 
-/** Saves dark or light, the colour theme, the style of the player's controls and whether the eyes move to the account as well. */
+/** Saves dark or light, the colour theme, the style of the player's controls, whether the eyes move and whether corners are round to the account as well. */
 export function useAccountLook() {
   const { theme, palette, setTheme, setPalette } = useTheme();
   const [playerControls, setPlayerControls] = usePlayerLayout();
   const [eyes, setEyes] = useEyes();
+  const [corners, setCorners] = useCorners();
   useAccountChoice(LOOK, { theme, palette }, (look) => {
     const root = document.documentElement;
     root.classList.add('look-arrives');
@@ -129,4 +136,5 @@ export function useAccountLook() {
   });
   useAccountChoice(CONTROLS, { playerControls }, (next) => setPlayerControls(next.playerControls));
   useAccountChoice(EYES, { eyes }, (next) => setEyes(next.eyes));
+  useAccountChoice(CORNERS, { corners }, (next) => setCorners(next.corners));
 }

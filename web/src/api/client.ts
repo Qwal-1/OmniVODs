@@ -100,6 +100,7 @@ export interface UserPreferences {
   palette?: string;
   playerControls?: 'pill' | 'row';
   eyes?: 'moving' | 'still';
+  corners?: 'round' | 'square';
 }
 
 export interface AuthUser {

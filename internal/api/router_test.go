@@ -580,6 +580,8 @@ func TestLookPreferences(t *testing.T) {
 		`{"chatFontSize":900,"chatEmoteSize":1}`:                                   `{"preferences":{"chatEmoteSize":50,"chatFontSize":300}}`,
 		`{"chatOnlyFontSize":1,"chatOnlyEmoteSize":110}`:                           `{"preferences":{"chatOnlyEmoteSize":110,"chatOnlyFontSize":50}}`,
 		`{"chatFontSize":"big","chatEmoteSize":true}`:                              `{"preferences":{"maxLines":50}}`,
+		`{"corners":"square"}`:                                                     `{"preferences":{"corners":"square"}}`,
+		`{"corners":"oval"}`:                                                       `{"preferences":{"maxLines":50}}`,
 		`{"palette":"no-such-theme"}`:                                              `{"preferences":{"maxLines":50}}`,
 	} {
 		req := httptest.NewRequest("PUT", "/api/me/preferences", strings.NewReader(body))

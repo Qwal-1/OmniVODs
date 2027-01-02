@@ -1,0 +1,17 @@
+/* "I hate rounded corners" is switched on (corners.ts). This file is all there is to it: nothing else adapts to it, and
+   what doesn't look right stays that way (D-029). Android TV has one look. */
+[data-corners='square']:not(.tv-mode) {
+  & *:not(.animate-spin, .palette-swatches button, .player-knob, .player-changed, .watch-live-dot, .chapter-chips i, .seek-subject i),
+  & *:not(.live-badge)::before,
+  & *:not(.activity-dot)::after,
+  & *::-webkit-scrollbar-track,
+  & *::-webkit-scrollbar-thumb {
+    border-radius: 0 !important;
+  }
+  & .look-switch::after {
+    background: linear-gradient(var(--menu-ink) 0 0) 4px 50% / 14px 14px no-repeat, color-mix(in srgb, var(--menu-ink) 30%, transparent);
+  }
+  & .look-switch[aria-checked='true']::after {
+    background: linear-gradient(var(--menu-on-accent) 0 0) 20px 50% / 14px 14px no-repeat, var(--menu-accent);
+  }
+}

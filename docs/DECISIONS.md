@@ -181,3 +181,9 @@ Date: 2027-01-02 | Status: Accepted (adds to the chapter bar in D-024)
 Decision: The current chapter is pinned above chat by default. The pin on the bar unpins it, which leaves only the bookmark over chat. The chapter list always shows the current chapter at the top, with the pin in the same spot, and the pin only changes the chat view. Each browser keeps its own choice (`chapterPin.ts`). On a phone held sideways the chapter name gets one line, and the button that moves chat to the other side is in the chat settings instead.
 Why: A viewer found the bar too big on a phone held sideways (issue #16). The owner tried several versions on the running site and picked the pin as the familiar way to do this (owner, 2027-01-02).
 Rejected: A bar of one line, which has no room for a useful name. An arrow that hides the bar. A pin over chat while the chapter is unpinned, because it covers messages, and inside the bookmark it is hard to hit.
+
+## D-029: One small stylesheet makes every corner square
+Date: 2027-01-02 | Status: Accepted
+Decision: "I hate rounded corners" in the colour menu sets `data-corners` on `<html>`, and `square-corners.css` then overrides the radius of everything except a few circles. It is off by default and saved like the rest of the look (D-020). Android TV ignores it.
+Why: The owner wanted the option as a joke that costs next to nothing (owner, 2027-01-02). The radius is set in over 200 places, many with sizes of their own.
+Consequences: Nothing else adapts to the option. New features ignore it, and what doesn't look right with it stays that way.
