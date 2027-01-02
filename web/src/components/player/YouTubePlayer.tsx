@@ -377,7 +377,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
   const { hoverPct } = hover;
   const {
     pointerHandlers, controlsRef, lastPointerTypeRef, showControls, showTouchOverlay,
-    hideControls, hideOnTouchPlay, touchOverlayVisible, showOverlayBar,
+    hideControls, hideOnTouchPlay, justPausedRef, touchOverlayVisible, showOverlayBar,
   } = usePlayerControls(playing, openMenu !== null || hoverPct !== null);
 
   useEffect(() => {
@@ -1217,6 +1217,7 @@ export const YouTubePlayer = memo(forwardRef<PlayerHandle, YouTubePlayerProps>(f
             visible={touchOverlayVisible}
             playing={playing}
             ended={!isLive && duration > 0 && currentTime >= duration - 1}
+            justPausedRef={justPausedRef}
             pendingSkipSec={pendingSkipSec}
             lastPointerTypeRef={lastPointerTypeRef}
             onTogglePlay={() => {

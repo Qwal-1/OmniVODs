@@ -40,6 +40,29 @@ test('the eye over a paused video stays awake when the eyes are still', async t 
   assert.equal(await page.locator('.dozing-eye').getAttribute('data-doing'), null);
 });
 
+test('the eye only shows the pause sign when a playing video was paused', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1');
+  await page.waitForFunction(() => window.fakePlayer);
+  const sign = page.locator('.dozing-eye [data-sign]');
+  const setState = state => page.evaluate(to => window.fakePlayer.setState(to), state);
+  // Ready, but not started.
+  await setState(5);
+  await sign.waitFor({ state: 'attached' });
+  assert.equal(await sign.getAttribute('data-sign'), 'play');
+  await setState(1);
+  await sign.waitFor({ state: 'detached' });
+  await setState(2);
+  await sign.waitFor({ state: 'attached' });
+  assert.equal(await sign.getAttribute('data-sign'), 'pause');
+  await page.locator('.dozing-eye [data-sign="play"]').waitFor();
+  // Jumping while paused loads for a moment, which takes the eye away.
+  await setState(3);
+  await sign.waitFor({ state: 'detached' });
+  await setState(2);
+  await sign.waitFor({ state: 'attached' });
+  assert.equal(await sign.getAttribute('data-sign'), 'play');
+});
+
 test('a device that asks for less motion has no switch for the eyes', async t => {
   const { page } = await openApp(t, '/');
   await page.emulateMedia({ reducedMotion: 'reduce' });

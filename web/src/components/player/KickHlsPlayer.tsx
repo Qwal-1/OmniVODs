@@ -230,7 +230,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
 
   const {
     pointerHandlers, controlsRef, lastPointerTypeRef, showControls, showTouchOverlay,
-    hideControls, hideOnTouchPlay, touchOverlayVisible, showOverlayBar,
+    hideControls, hideOnTouchPlay, justPausedRef, touchOverlayVisible, showOverlayBar,
   } = usePlayerControls(playing, openMenu !== null || hoverPct !== null);
 
   const enterPip = useCallback(() => {
@@ -1125,6 +1125,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
             visible={touchOverlayVisible}
             playing={playing}
             ended={!isLive && duration > 0 && currentTime >= duration - 1}
+            justPausedRef={justPausedRef}
             pendingSkipSec={pendingSkipSec}
             lastPointerTypeRef={lastPointerTypeRef}
             onTogglePlay={togglePlay}

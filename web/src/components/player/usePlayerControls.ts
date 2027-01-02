@@ -9,6 +9,11 @@ export function usePlayerControls(playing: boolean, interacting: boolean) {
   const lastPointerTypeRef = useRef('mouse');
   const controlsRef = useRef<HTMLDivElement>(null);
   const overControlsRef = useRef(false);
+  /** True from when the video plays until an eye has shown that it is paused. */
+  const justPausedRef = useRef(false);
+  useEffect(() => {
+    if (playing) justPausedRef.current = true;
+  }, [playing]);
 
   const cancelTimer = useCallback(() => {
     if (timer.current !== null) window.clearTimeout(timer.current);
@@ -63,6 +68,7 @@ export function usePlayerControls(playing: boolean, interacting: boolean) {
 
   return {
     pointerHandlers, controlsRef, lastPointerTypeRef, showControls, showTouchOverlay, hideControls, hideOnTouchPlay,
+    justPausedRef,
     touchOverlayVisible: mode === 'touch',
     showOverlayBar: !playing || interacting || mode !== null,
   };

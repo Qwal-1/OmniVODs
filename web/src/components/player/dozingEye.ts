@@ -21,14 +21,18 @@ interface Look {
 
 type Step = StepOf<Look>;
 
-type Doing = 'end' | 'land' | 'awake' | 'doze' | 'sleep' | 'glance' | 'wake' | 'open' | 'close' | 'hide' | 'show';
+type Doing = 'end' | 'land' | 'pause' | 'play' | 'awake' | 'doze' | 'sleep' | 'glance' | 'wake' | 'open' | 'close' | 'hide' | 'show';
 
 const NEXT: Record<Doing, Doing> = {
-  end: 'awake', land: 'awake', awake: 'doze', doze: 'sleep', sleep: 'glance', glance: 'sleep', wake: 'awake', open: 'doze', close: 'awake', hide: 'show', show: 'awake',
+  end: 'awake', land: 'awake', pause: 'play', play: 'awake', awake: 'doze', doze: 'sleep', sleep: 'glance', glance: 'sleep', wake: 'awake', open: 'doze', close: 'awake', hide: 'show', show: 'awake',
 };
 
 const SHUT = 66;
 const AWAKE_MS = 4000;
+/** How long the landed eye keeps the pause sign. The landing shows it for 650 ms before that. */
+const PAUSE_SIGN_MS = 300;
+/** The same with still eyes, which don't land. */
+const STILL_PAUSE_SIGN_MS = 1000;
 
 function stepsOf(doing: Doing, chat: { x: number; y: number } | null): Step[] {
   switch (doing) {
@@ -45,6 +49,12 @@ function stepsOf(doing: Doing, chat: { x: number; y: number } | null): Step[] {
         { ms: 150, to: { lid: 4, squash: 0.15 } },
         { ms: 140, to: { lid: 0, squash: 0 } },
       ];
+    // The pause sign stays for a moment, and then the eye shuts on it.
+    case 'pause':
+      return [{ ms: PAUSE_SIGN_MS }, { ms: 120, to: { lid: SHUT }, ease: 'in' }];
+    // The sign changed behind the lid.
+    case 'play':
+      return [{ ms: 40 }, { ms: 200, to: { lid: 0 }, ease: 'out' }];
     case 'awake':
       return [{ ms: AWAKE_MS }];
     // The lid sinks, and twice the eye nods off and catches itself. It sleeps about 20 seconds after the pause.
@@ -103,8 +113,15 @@ const inside = (e: PointerEvent, el: Element) => {
   return e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom;
 };
 
-/** Moves the eye until the returned function is called. `root` is the element of `DozingPlayEye`. `ended` is for a video that is over. */
-export function animateDozingEye(root: HTMLElement, ended: boolean): () => void {
+interface Start {
+  /** The video is over. */
+  ended: boolean;
+  /** Changes the pause sign to the play sign. Null if the eye has the play sign already. */
+  showPlay: (() => void) | null;
+}
+
+/** Moves the eye until the returned function is called. `root` is the element of `DozingPlayEye`. */
+export function animateDozingEye(root: HTMLElement, { ended, showPlay }: Start): () => void {
   const button = root.closest('button');
   const video = button?.parentElement;
   const find = (name: string) => root.querySelector<SVGElement>(name);
@@ -125,16 +142,27 @@ export function animateDozingEye(root: HTMLElement, ended: boolean): () => void 
 
   let doing: Doing = 'land';
   const steps = stepper(look, draw);
-  const next = () => start(NEXT[doing]);
+  const next = () => {
+    if (doing === 'land' && showPlay) start('pause');
+    // Someone may have reached the button with the keyboard during the blink.
+    else if (doing === 'play' && button.matches(':focus-visible')) start('open');
+    else start(NEXT[doing]);
+  };
   const start = (what: Doing) => {
     if (what !== 'hide') releaseEyeColour(svg);
+    // The lid is down for both.
+    if (what === 'play' || what === 'show') {
+      showPlay?.();
+      showPlay = null;
+    }
     doing = what;
     root.dataset.doing = what;
     steps.run(stepsOf(what, what === 'glance' ? towardsChat(root) : null), next);
   };
 
   if (eyesStandStill()) {
-    // It stays still, and only opens under the mouse.
+    // It stays still, and only opens under the mouse. The sign changes without a blink.
+    const timer = showPlay ? setTimeout(showPlay, STILL_PAUSE_SIGN_MS) : undefined;
     const set = (open: boolean) => {
       look.lid = open ? -60 : 0;
       draw();
@@ -145,6 +173,7 @@ export function animateDozingEye(root: HTMLElement, ended: boolean): () => void 
     button.addEventListener('pointerenter', onEnter);
     button.addEventListener('pointerleave', onLeave);
     return () => {
+      clearTimeout(timer);
       button.removeEventListener('pointerenter', onEnter);
       button.removeEventListener('pointerleave', onLeave);
     };
@@ -152,7 +181,7 @@ export function animateDozingEye(root: HTMLElement, ended: boolean): () => void 
 
   // Only a mouse that moves counts: the click that paused the video can leave the pointer on the eye.
   const onMove = (e: PointerEvent) => {
-    if (doing === 'land' || doing === 'end' || doing === 'hide' || doing === 'show' || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
+    if (showPlay || doing === 'play' || doing === 'land' || doing === 'end' || doing === 'hide' || doing === 'show' || e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
     if (inside(e, button)) {
       if (doing !== 'open') start('open');
       else if (look.lid === -60) steps.run([{ ms: AWAKE_MS }], next);
@@ -162,7 +191,8 @@ export function animateDozingEye(root: HTMLElement, ended: boolean): () => void 
     else if (doing !== 'wake' && doing !== 'close') start('wake');
   };
   const onFocus = () => {
-    if (button.matches(':focus-visible')) start('open');
+    // The pause sign has to change first, and the eye opens after that.
+    if (!showPlay && doing !== 'play' && button.matches(':focus-visible')) start('open');
   };
   const onBlur = () => {
     if (doing === 'open') start('close');

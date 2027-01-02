@@ -286,6 +286,36 @@ for (const player of ['youtube', 'kick']) {
     assert.deepEqual(await page.evaluate(() => window.looks), ['open pause', 'shut pause', 'hanging play', 'shut play', 'open pause']);
   });
 
+  test(`${player}: the eye over a paused video shows the pause sign first, and blinks into the play sign`, async t => {
+    const page = await openPlayer(t, player);
+    const eye = page.locator('.dozing-eye');
+    const sign = () => eye.locator('[data-sign]').getAttribute('data-sign');
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1000);
+    // Notes how far the lid is down each time the sign changes.
+    await page.evaluate(() => {
+      window.signs = [];
+      new MutationObserver(() => {
+        const now = document.querySelector('.dozing-eye [data-sign]')?.dataset.sign;
+        if (!now || now === window.signs.at(-1)?.[0]) return;
+        window.signs.push([now, parseFloat(document.querySelector('.dozing-lid').style.translate.split(' ')[1])]);
+      }).observe(document.getElementById('player'), { subtree: true, childList: true, attributes: true, attributeFilter: ['data-sign'] });
+    });
+    await page.mouse.click(780, 270);
+    await eye.waitFor();
+    await page.clock.runFor(800);
+    assert.equal(await sign(), 'pause');
+    // A hand that is still on the mouse must not skip the sign.
+    await page.mouse.move(782, 272);
+    assert.equal(await eye.getAttribute('data-doing'), 'pause');
+    await page.clock.runFor(700);
+    assert.equal(await sign(), 'play');
+    assert.equal(await eye.getAttribute('data-doing'), 'awake');
+    const signs = await page.evaluate(() => window.signs);
+    assert.deepEqual(signs.map(([name]) => name), ['pause', 'play']);
+    assert.equal(signs[1][1], 66, 'the lid has to cover the change');
+  });
+
   test(`${player}: the eye over a paused video dozes off, looks at the chat and wakes up`, async t => {
     const page = await openPlayer(t, player);
     // A stand-in for the chat, left of the player.
@@ -339,9 +369,11 @@ for (const player of ['youtube', 'kick']) {
     await page.mouse.click(200, 100);
     await page.locator('.dozing-eye').waitFor();
     const before = await lid();
+    assert.equal(await page.locator('.dozing-eye [data-sign]').getAttribute('data-sign'), 'pause');
     await page.clock.runFor(120_000);
     assert.equal(await lid(), before);
     assert.equal(await page.locator('.dozing-eye').getAttribute('data-doing'), null);
+    assert.equal(await page.locator('.dozing-eye [data-sign]').getAttribute('data-sign'), 'play');
   });
 
   test(`${player}: the loading screen goes when the video starts`, async t => {

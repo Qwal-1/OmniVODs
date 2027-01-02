@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { useEffect, type RefObject } from 'react';
 import { PlayEye } from '../Eye';
 import { Icon } from '../Icon';
 import { DozingPlayEye } from './DozingPlayEye';
@@ -12,6 +12,7 @@ interface TouchControlsProps {
   playing: boolean;
   /** The video has played to its end. */
   ended: boolean;
+  justPausedRef: RefObject<boolean>;
   pendingSkipSec: number;
   lastPointerTypeRef: RefObject<string>;
   onTogglePlay: () => void;
@@ -22,8 +23,13 @@ interface TouchControlsProps {
 
 /** The large skip and play buttons over the video on touch screens, and the play eye over a paused video elsewhere. */
 export function TouchControls({
-  layer, visible, playing, ended, pendingSkipSec, lastPointerTypeRef, onTogglePlay, onSkip, onShow, onHide,
+  layer, visible, playing, ended, justPausedRef, pendingSkipSec, lastPointerTypeRef, onTogglePlay, onSkip, onShow, onHide,
 }: TouchControlsProps) {
+  // The large touch button blinks from pause to play by itself.
+  useEffect(() => {
+    if (visible && !playing) justPausedRef.current = false;
+  }, [visible, playing, justPausedRef]);
+
   return (
     <div
       data-tv-hide
@@ -108,7 +114,7 @@ export function TouchControls({
           aria-label="Play video"
           className="hidden lg:block pointer-events-auto w-28 h-20 transition-transform hover:scale-105 cursor-pointer drop-shadow-lg"
         >
-          <DozingPlayEye ended={ended} />
+          <DozingPlayEye ended={ended} justPausedRef={justPausedRef} />
         </button>
       )}
     </div>
