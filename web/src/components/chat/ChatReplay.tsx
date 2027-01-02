@@ -4,6 +4,7 @@ import { api, ApiError, type ChatMessage, type DggPoll } from '../../api/client'
 import { useAuth } from '../../context/AuthContext';
 import { useTvMode } from '../../context/TvModeContext';
 import { useFollowNewest } from '../../hooks/useFollowNewest';
+import { parseChatHighlights, parseChatList } from '../../lib/chatHighlights';
 import { formatClock, formatClockUTC } from '../../lib/format';
 import {
   ChatComboRow,
@@ -12,6 +13,7 @@ import {
   type RenderedChatItem,
 } from './ChatMessageRenderer';
 import { chatSizeProps, clampChatSize, DEFAULT_CHAT_SIZE, MAX_CHAT_SIZE, MIN_CHAT_SIZE } from '../../lib/chatSize';
+import { ChatListSetting } from './ChatListSetting';
 import { ChatSliderSetting } from './ChatSliderSetting';
 import { ChatPollWidget } from './ChatPollWidget';
 import { ChatLoadingEye, ChatNotice, ChatProblemNotice, ChatTooOld, type ChatProblem } from './ChatNotice';
@@ -239,6 +241,8 @@ export function ChatReplay({
   const [hideNsfl, setHideNsfl] = useState<boolean>(
     () => preferences.hideNsfl ?? defaults.chatHideNsfl
   );
+  const [hideSpoilers, setHideSpoilers] = useState<boolean>(() => preferences.hideSpoilers ?? false);
+  const [highlightsInput, setHighlightsInput] = useState<string>(() => preferences.chatHighlights ?? '');
   const [ignoredUsersInput, setIgnoredUsersInput] = useState<string>(() => preferences.ignoredUsers ?? '');
   const [ignoredKeywordsInput, setIgnoredKeywordsInput] = useState<string>(
     () => preferences.ignoredKeywords ?? ''
@@ -267,6 +271,8 @@ export function ChatReplay({
     highlightDestiny,
     hideNsfw,
     hideNsfl,
+    hideSpoilers,
+    chatHighlights: highlightsInput,
     ignoredUsers: ignoredUsersInput,
     ignoredKeywords: ignoredKeywordsInput,
     harshIgnore,
@@ -280,6 +286,8 @@ export function ChatReplay({
     highlightDestiny,
     hideNsfw,
     hideNsfl,
+    hideSpoilers,
+    chatHighlights: highlightsInput,
     ignoredUsers: ignoredUsersInput,
     ignoredKeywords: ignoredKeywordsInput,
     harshIgnore,
@@ -302,6 +310,8 @@ export function ChatReplay({
     setHighlightDestiny(preferences.highlightDestiny ?? defaults.chatHighlightDestiny);
     setHideNsfw(preferences.hideNsfw ?? defaults.chatHideNsfw);
     setHideNsfl(preferences.hideNsfl ?? defaults.chatHideNsfl);
+    setHideSpoilers(preferences.hideSpoilers ?? false);
+    setHighlightsInput(preferences.chatHighlights ?? '');
     setIgnoredUsersInput(preferences.ignoredUsers ?? '');
     setIgnoredKeywordsInput(preferences.ignoredKeywords ?? '');
     setHarshIgnore(preferences.harshIgnore ?? false);
@@ -322,6 +332,7 @@ export function ChatReplay({
     if (preferences.highlightDestiny !== undefined) setHighlightDestiny(preferences.highlightDestiny);
     if (preferences.hideNsfw !== undefined) setHideNsfw(preferences.hideNsfw);
     if (preferences.hideNsfl !== undefined) setHideNsfl(preferences.hideNsfl);
+    if (preferences.hideSpoilers !== undefined) setHideSpoilers(preferences.hideSpoilers);
     if (preferences.maxLines !== undefined && Number.isFinite(preferences.maxLines)) {
       setMaxLines(Math.min(MAX_MAX_LINES, Math.max(MIN_MAX_LINES, preferences.maxLines)));
     }
@@ -333,6 +344,7 @@ export function ChatReplay({
     preferences.highlightDestiny,
     preferences.hideNsfw,
     preferences.hideNsfl,
+    preferences.hideSpoilers,
     preferences.maxLines,
     savedFontSize,
     savedEmoteSize,
@@ -343,19 +355,12 @@ export function ChatReplay({
   }, [defaultChatDelaySec]);
 
   const { ignoredUsersList, ignoredUsersSet } = useMemo(() => {
-    const list = ignoredUsersInput
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
+    const list = parseChatList(ignoredUsersInput);
     return { ignoredUsersList: list, ignoredUsersSet: new Set(list) };
   }, [ignoredUsersInput]);
 
-  const ignoredKeywordsList = useMemo(() => {
-    return ignoredKeywordsInput
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-  }, [ignoredKeywordsInput]);
+  const ignoredKeywordsList = useMemo(() => parseChatList(ignoredKeywordsInput), [ignoredKeywordsInput]);
+  const highlights = useMemo(() => parseChatHighlights(highlightsInput), [highlightsInput]);
 
   // Highlighted usernames (ordered list of display names, matched case-insensitively)
   const [highlightedUsers, setHighlightedUsers] = useState<string[]>([]);
@@ -1018,6 +1023,7 @@ export function ChatReplay({
       maxLines: paused ? Infinity : effectiveMaxLines,
       hideNsfw,
       hideNsfl,
+      hideSpoilers,
       ignoredUsersSet,
       ignoredUsersList,
       ignoredKeywordsList,
@@ -1030,6 +1036,7 @@ export function ChatReplay({
     effectiveMaxLines,
     hideNsfw,
     hideNsfl,
+    hideSpoilers,
     ignoredUsersSet,
     ignoredUsersList,
     ignoredKeywordsList,
@@ -1357,6 +1364,17 @@ export function ChatReplay({
               </button>
             </label>
 
+            <ChatListSetting
+              id="chat-highlights"
+              label="Highlight users or words"
+              value={highlightsInput}
+              placeholder="user1, word1, phrase 2, ..."
+              onChange={(next) => {
+                setHighlightsInput(next);
+                setPrefEditCount((c) => c + 1);
+              }}
+            />
+
             {/* On phones held sideways the chapter bar never has room for its button. */}
             {hideInternalSettingsButton && onToggleChatSide && (
               <label className={`${chatSideInSettings ? 'flex max-lg:portrait:hidden' : 'hidden max-lg:landscape:flex'} items-center justify-between gap-2 cursor-pointer select-none`}>
@@ -1428,7 +1446,10 @@ export function ChatReplay({
 
           {/* Filters & Ignore List */}
           <div className="border-t border-zinc-200 dark:border-zinc-800 pt-3 space-y-2.5">
-            <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+            <label
+              title="Hides messages with links tagged NSFW"
+              className="flex items-center justify-between gap-2 cursor-pointer select-none"
+            >
               <span className="text-zinc-700 dark:text-zinc-200">Hide NSFW messages</span>
               <button
                 type="button"
@@ -1450,7 +1471,10 @@ export function ChatReplay({
               </button>
             </label>
 
-            <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+            <label
+              title="Hides messages with links tagged NSFL"
+              className="flex items-center justify-between gap-2 cursor-pointer select-none"
+            >
               <span className="text-zinc-700 dark:text-zinc-200">Hide NSFL messages</span>
               <button
                 type="button"
@@ -1472,29 +1496,42 @@ export function ChatReplay({
               </button>
             </label>
 
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label htmlFor="chat-ignore-users" className="text-zinc-700 dark:text-zinc-200">
-                  Ignore users
-                </label>
-                {ignoredUsersList.length > 0 && (
-                  <span className="chat-settings-note text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
-                    {ignoredUsersList.length} ignored
-                  </span>
-                )}
-              </div>
-              <input
-                id="chat-ignore-users"
-                type="text"
-                value={ignoredUsersInput}
-                onChange={(e) => {
-                  setIgnoredUsersInput(e.target.value);
+            <label
+              title="Hides messages with links tagged spoiler, and ||spoiler|| text"
+              className="flex items-center justify-between gap-2 cursor-pointer select-none"
+            >
+              <span className="text-zinc-700 dark:text-zinc-200">Hide spoilers</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hideSpoilers}
+                onClick={() => {
+                  setHideSpoilers((v) => !v);
                   setPrefEditCount((c) => c + 1);
                 }}
-                placeholder="user1, user2, ..."
-                className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
-              />
-            </div>
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                  hideSpoilers ? 'bg-amber-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    hideSpoilers ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </label>
+
+            <ChatListSetting
+              id="chat-ignore-users"
+              label="Ignore users"
+              value={ignoredUsersInput}
+              note={ignoredUsersList.length > 0 ? `${ignoredUsersList.length} ignored` : undefined}
+              placeholder="user1, user2, ..."
+              onChange={(next) => {
+                setIgnoredUsersInput(next);
+                setPrefEditCount((c) => c + 1);
+              }}
+            />
 
             <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
               <div className="min-w-0">
@@ -1523,29 +1560,17 @@ export function ChatReplay({
               </button>
             </label>
 
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label htmlFor="chat-ignore-keywords" className="text-zinc-700 dark:text-zinc-200">
-                  Ignore keywords
-                </label>
-                {ignoredKeywordsList.length > 0 && (
-                  <span className="chat-settings-note text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
-                    {ignoredKeywordsList.length} ignored
-                  </span>
-                )}
-              </div>
-              <input
-                id="chat-ignore-keywords"
-                type="text"
-                value={ignoredKeywordsInput}
-                onChange={(e) => {
-                  setIgnoredKeywordsInput(e.target.value);
-                  setPrefEditCount((c) => c + 1);
-                }}
-                placeholder="word1, phrase 2, ..."
-                className="w-full bg-zinc-50 dark:bg-field border border-zinc-300 dark:border-zinc-700/80 rounded px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-sky-500"
-              />
-            </div>
+            <ChatListSetting
+              id="chat-ignore-keywords"
+              label="Ignore keywords"
+              value={ignoredKeywordsInput}
+              note={ignoredKeywordsList.length > 0 ? `${ignoredKeywordsList.length} ignored` : undefined}
+              placeholder="word1, phrase 2, ..."
+              onChange={(next) => {
+                setIgnoredKeywordsInput(next);
+                setPrefEditCount((c) => c + 1);
+              }}
+            />
           </div>
 
           {/* Delay / Offset Sync Controls */}
@@ -1932,6 +1957,7 @@ export function ChatReplay({
                       comboCount={item.comboCount ?? 2}
                       hasEmote={Boolean(assets?.emotes.has(item.comboEmote))}
                       hasHighlight={hasHighlight}
+                      marked={highlights.hasText(item.comboEmote)}
                     />
                   ) : (
                     <ChatMessageRow
@@ -1942,6 +1968,7 @@ export function ChatReplay({
                       showTimestamps={showTimestamps}
                       hideDggBadges={hideDggBadges}
                       highlightDestiny={highlightDestiny}
+                      highlights={highlights}
                       hasHighlight={hasHighlight}
                       highlightedLower={highlightedLower}
                       onSeekTimestamp={handleSeekTimestamp}
@@ -2019,6 +2046,7 @@ export function ChatReplay({
           onClose={() => setUserPopup(null)}
           knownNicks={knownNicks}
           highlightedLower={highlightedLower}
+          highlights={highlights}
           onMentionClick={handleMentionClick}
           onUserContextMenu={handleUserContextMenu}
         />

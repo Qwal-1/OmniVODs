@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Wifi, WifiOff } from 'lucide-react';
 import type { ChatMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { parseChatHighlights } from '../../lib/chatHighlights';
 import { ChatComboRow, ChatMessageRow, collapseChatItems } from './ChatMessageRenderer';
 import { loadDggAssets, type DggAssetMaps } from './dggAssets';
 
@@ -31,8 +32,10 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
 
   const showTimestamps = preferences.showTimestamps ?? defaults.chatShowTimestamps;
   const highlightDestiny = preferences.highlightDestiny ?? defaults.chatHighlightDestiny;
+  const highlights = useMemo(() => parseChatHighlights(preferences.chatHighlights ?? ''), [preferences.chatHighlights]);
   const hideNsfw = preferences.hideNsfw ?? defaults.chatHideNsfw;
   const hideNsfl = preferences.hideNsfl ?? defaults.chatHideNsfl;
+  const hideSpoilers = preferences.hideSpoilers ?? false;
 
   useEffect(() => {
     let active = true;
@@ -167,8 +170,9 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
         maxLines: MAX_LIVE_MESSAGES,
         hideNsfw,
         hideNsfl,
+        hideSpoilers,
       }),
-    [messages, assets, hideNsfw, hideNsfl]
+    [messages, assets, hideNsfw, hideNsfl, hideSpoilers]
   );
 
   useEffect(() => {
@@ -207,6 +211,7 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
                   comboEmote={item.comboEmote}
                   comboCount={item.comboCount ?? 2}
                   hasEmote={Boolean(assets?.emotes.has(item.comboEmote))}
+                  marked={highlights.hasText(item.comboEmote)}
                 />
               ) : (
                 <ChatMessageRow
@@ -217,6 +222,7 @@ export function LiveDggChat({ overlayMode = false }: { overlayMode?: boolean }) 
                   showTimestamps={showTimestamps}
                   hideDggBadges={preferences.hideDggBadges}
                   highlightDestiny={highlightDestiny}
+                  highlights={highlights}
                   interactive={false}
                 />
               )

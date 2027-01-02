@@ -81,6 +81,9 @@ export interface UserPreferences {
   highlightDestiny?: boolean;
   hideNsfw?: boolean;
   hideNsfl?: boolean;
+  hideSpoilers?: boolean;
+  /** Usernames, words and phrases, separated by commas. */
+  chatHighlights?: string;
   ignoredUsers?: string;
   ignoredKeywords?: string;
   harshIgnore?: boolean;

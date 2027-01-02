@@ -1,5 +1,6 @@
 import { Fragment, memo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import type { ChatMessage } from '../../api/client';
+import { NO_CHAT_HIGHLIGHTS, type ChatHighlights } from '../../lib/chatHighlights';
 import { formatClock } from '../../lib/format';
 import { nickColorOnLight } from '../../lib/nickColor';
 import { ChatLink, type LinkFlag } from './ChatLink';
@@ -18,6 +19,8 @@ export interface RenderedChatItem {
 const MENTION_TOKEN_RE = /^([@(]*)([A-Za-z0-9_]{2,24})([,.:;!?)]*)$/;
 const NSFW_RE = /\bnsfw\b/i;
 const NSFL_RE = /\bnsfl\b/i;
+const SPOILER_WORD_RE = /\bspoilers?\b/i;
+const SPOILER_TEXT_RE = /\|\|.+?\|\|/;
 
 export function messageMentionsHighlighted(
   text: string,
@@ -40,6 +43,7 @@ export interface CollapseChatOptions {
   maxLines: number;
   hideNsfw?: boolean;
   hideNsfl?: boolean;
+  hideSpoilers?: boolean;
   ignoredUsersSet?: Set<string>;
   ignoredUsersList?: string[];
   ignoredKeywordsList?: string[];
@@ -57,6 +61,7 @@ export function collapseChatItems(
     maxLines,
     hideNsfw = false,
     hideNsfl = false,
+    hideSpoilers = false,
     ignoredUsersSet,
     ignoredUsersList,
     ignoredKeywordsList,
@@ -68,8 +73,9 @@ export function collapseChatItems(
   const hasIgnoredKeywords = Boolean(ignoredKeywordsList && ignoredKeywordsList.length > 0);
 
   for (const msg of messages) {
-    if (hideNsfl && NSFL_RE.test(msg.text)) continue;
-    if (hideNsfw && NSFW_RE.test(msg.text)) continue;
+    if (hideNsfl && NSFL_RE.test(msg.text) && hasLink(msg.text)) continue;
+    if (hideNsfw && NSFW_RE.test(msg.text) && hasLink(msg.text)) continue;
+    if (hideSpoilers && (SPOILER_TEXT_RE.test(msg.text) || (SPOILER_WORD_RE.test(msg.text) && hasLink(msg.text)))) continue;
     if (hasIgnoredUsers) {
       if (ignoredUsersSet!.has(msg.nick.toLowerCase())) continue;
       if (
@@ -198,6 +204,11 @@ function splitUrlToken(tok: string): { prefix: string; url: string; suffix: stri
   return { prefix, url, suffix };
 }
 
+/** Whether the message shows a link. Only then do the words NSFW, NSFL and spoiler tag something. */
+function hasLink(text: string): boolean {
+  return text.split(/[\s|]+/).some((tok) => splitUrlToken(tok) !== null || DGG_SHORTHAND_RE.test(tok));
+}
+
 interface SpoilerSegmentProps {
   children: React.ReactNode;
   interactive: boolean;
@@ -231,12 +242,27 @@ function SpoilerSegment({ children, interactive }: SpoilerSegmentProps) {
   );
 }
 
+/** A piece of a message, with the viewer's own highlights marked in it. */
+function markText(piece: string, start: number, marks: [number, number][]) {
+  const parts = [];
+  let done = 0;
+  for (const [from, to] of marks) {
+    const a = Math.max(from - start, done);
+    const b = Math.min(to - start, piece.length);
+    if (a >= b) continue;
+    parts.push(piece.slice(done, a), <span key={a} className="chat-mark-name">{piece.slice(a, b)}</span>);
+    done = b;
+  }
+  return done === 0 ? piece : [...parts, piece.slice(done)];
+}
+
 interface MessageTextProps {
   text: string;
   authorNick: string;
   assets: DggAssetMaps | null;
   knownNicks?: Map<string, string>;
   highlightedLower?: string[];
+  highlights?: ChatHighlights;
   interactive: boolean;
   onMentionClick?: (authorNick: string, mentionedNick: string) => void;
   onUserContextMenu?: (nick: string, e: ReactMouseEvent) => void;
@@ -249,13 +275,18 @@ function renderMessageTokens(
   assets: DggAssetMaps | null,
   knownNicks: Map<string, string> | undefined,
   highlightedLower: string[] | undefined,
+  highlights: ChatHighlights,
   interactive: boolean,
   onMentionClick?: (authorNick: string, mentionedNick: string) => void,
   onUserContextMenu?: (nick: string, e: ReactMouseEvent) => void
 ) {
   const tokens = text.split(/(\s+)/);
+  const marks = highlights.find(text);
+  let nextStart = 0;
   return tokens.map((tok, i) => {
-    if (!tok || /^\s+$/.test(tok)) return <Fragment key={i}>{tok}</Fragment>;
+    const start = nextStart;
+    nextStart += tok.length;
+    if (!tok || /^\s+$/.test(tok)) return <Fragment key={i}>{markText(tok, start, marks)}</Fragment>;
 
     const emote = assets?.emotes.get(tok);
     if (emote) {
@@ -302,6 +333,7 @@ function renderMessageTokens(
       const hasAt = prefix.includes('@');
       const canonical = knownNicks?.get(lower);
 
+      const content = markText(name, start + prefix.length, marks);
       const hlIdx = highlightedLower ? highlightedLower.indexOf(lower) : -1;
       if (hasAt || hlIdx >= 0 || (name.length >= 3 && canonical !== undefined)) {
         const targetNick = canonical ?? name;
@@ -324,10 +356,10 @@ function renderMessageTokens(
                 className={`chat-user inline p-0 m-0 bg-transparent border-0 font-inherit cursor-pointer ${mentionClass}`}
                 title={`Highlight conversation between ${authorNick} and ${targetNick} (right-click for recent messages)`}
               >
-                {name}
+                {hlIdx >= 0 ? name : content}
               </button>
             ) : (
-              <span data-mark={mark} className={`chat-user ${mentionClass}`}>{name}</span>
+              <span data-mark={mark} className={`chat-user ${mentionClass}`}>{hlIdx >= 0 ? name : content}</span>
             )}
             {suffix}
           </Fragment>
@@ -335,7 +367,7 @@ function renderMessageTokens(
       }
     }
 
-    return <Fragment key={i}>{tok}</Fragment>;
+    return <Fragment key={i}>{markText(tok, start, marks)}</Fragment>;
   });
 }
 
@@ -345,6 +377,7 @@ export const MessageText = memo(function MessageText({
   assets,
   knownNicks,
   highlightedLower,
+  highlights = NO_CHAT_HIGHLIGHTS,
   interactive,
   onMentionClick,
   onUserContextMenu,
@@ -353,7 +386,7 @@ export const MessageText = memo(function MessageText({
     ? 'nsfl'
     : NSFW_RE.test(text)
       ? 'nsfw'
-      : /\bspoilers?\b/i.test(text)
+      : SPOILER_WORD_RE.test(text)
         ? 'spoiler'
         : null;
 
@@ -367,6 +400,7 @@ export const MessageText = memo(function MessageText({
           assets,
           knownNicks,
           highlightedLower,
+          highlights,
           interactive,
           onMentionClick,
           onUserContextMenu
@@ -390,6 +424,7 @@ export const MessageText = memo(function MessageText({
                 assets,
                 knownNicks,
                 highlightedLower,
+                highlights,
                 interactive,
                 onMentionClick,
                 onUserContextMenu
@@ -406,6 +441,7 @@ export const MessageText = memo(function MessageText({
               assets,
               knownNicks,
               highlightedLower,
+              highlights,
               interactive,
               onMentionClick,
               onUserContextMenu
@@ -422,11 +458,14 @@ export const ChatComboRow = memo(function ChatComboRow({
   comboCount,
   hasEmote,
   hasHighlight = false,
+  marked = false,
 }: {
   comboEmote: string;
   comboCount: number;
   hasEmote: boolean;
   hasHighlight?: boolean;
+  /** Whether the emote is one of the viewer's own highlights. */
+  marked?: boolean;
 }) {
   const comboGroup =
     comboCount >= 50
@@ -444,7 +483,7 @@ export const ChatComboRow = memo(function ChatComboRow({
   return (
     <div
       className={`msg-chat msg-emote flex items-center gap-1.5 py-1 text-zinc-700 dark:text-zinc-300 transition-opacity ${
-        hasHighlight ? 'opacity-35' : ''
+        hasHighlight ? 'opacity-35' : marked ? 'chat-mark' : ''
       }`}
       data-combo={comboCount}
       data-combo-group={comboGroup}
@@ -482,6 +521,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   showTimestamps,
   hideDggBadges,
   highlightDestiny,
+  highlights = NO_CHAT_HIGHLIGHTS,
   hasHighlight = false,
   highlightedLower = EMPTY_HIGHLIGHTED,
   interactive = true,
@@ -496,6 +536,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   showTimestamps: boolean;
   hideDggBadges?: boolean;
   highlightDestiny: boolean;
+  highlights?: ChatHighlights;
   hasHighlight?: boolean;
   highlightedLower?: string[];
   interactive?: boolean;
@@ -510,7 +551,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const isMeAction = /^\/me(?:\s+|$)/i.test(msg.text);
   const displayText = isMeAction ? msg.text.replace(/^\/me\s*/i, '') : msg.text;
   const isGreentext = !isMeAction && isGreentextMessage(displayText);
-  const isDestinyMsg = highlightDestiny && msg.nick.toLowerCase() === 'destiny';
+  const isMarked =
+    (highlightDestiny && msg.nick.toLowerCase() === 'destiny') ||
+    highlights.hasUser(msg.nick) ||
+    highlights.hasText(displayText);
 
   const highlightIdx = hasHighlight
     ? highlightedLower.indexOf(msg.nick.toLowerCase())
@@ -525,7 +569,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     ? 'chat-mark'
     : hasHighlight && !mentionsHighlighted
       ? 'opacity-35 hover:opacity-85 px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]'
-      : isDestinyMsg
+      : isMarked
         ? 'chat-mark'
         : interactive
           ? 'px-1 -mx-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.03]'
@@ -600,6 +644,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           assets={assets}
           knownNicks={knownNicks}
           highlightedLower={highlightedLower}
+          highlights={highlights}
           interactive={interactive}
           onMentionClick={onMentionClick}
           onUserContextMenu={onUserContextMenu}

@@ -1,4 +1,4 @@
-/* Messages that stand out: those of a user the viewer clicked, and Destiny's.
+/* Messages that stand out: those of a user the viewer clicked, Destiny's, and those on the viewer's own list.
    The first user has the theme's highlight, the second a colour that contrasts with it. */
 html :is(.chat-mark, .chat-mark-name) {
   --mark: var(--highlight-light);

@@ -24,7 +24,7 @@ export function UserCard({
   onHighlight: () => void;
   onSeek: (timestampMs: number) => void;
   onClose: () => void;
-} & Pick<TextProps, 'knownNicks' | 'highlightedLower' | 'onMentionClick' | 'onUserContextMenu'>) {
+} & Pick<TextProps, 'knownNicks' | 'highlightedLower' | 'highlights' | 'onMentionClick' | 'onUserContextMenu'>) {
   const latest = messages[messages.length - 1];
   const { icons, nickColor } = assets && latest
     ? resolveUserFlairs(latest.flairs, assets.flairs, hideDggBadges)

@@ -152,6 +152,7 @@ export function TvWatchOverlay({
   const highlightDestiny = preferences.highlightDestiny ?? defaults.chatHighlightDestiny;
   const hideNsfw = preferences.hideNsfw ?? defaults.chatHideNsfw;
   const hideNsfl = preferences.hideNsfl ?? defaults.chatHideNsfl;
+  const hideSpoilers = preferences.hideSpoilers ?? false;
 
   const updatePref = useCallback(
     (patch: Partial<UserPreferences>) => {
@@ -626,6 +627,14 @@ export function TvWatchOverlay({
         onSelect: () => updatePref({ hideNsfl: !hideNsfl }),
       },
       {
+        id: 'spoilers',
+        label: 'Hide Spoilers',
+        value: hideSpoilers ? 'On' : 'Off',
+        onLeft: () => updatePref({ hideSpoilers: !hideSpoilers }),
+        onRight: () => updatePref({ hideSpoilers: !hideSpoilers }),
+        onSelect: () => updatePref({ hideSpoilers: !hideSpoilers }),
+      },
+      {
         id: 'reset',
         label: 'Reset Chat Settings',
         hint: 'Restore default layout, size, opacity & filters',
@@ -641,6 +650,7 @@ export function TvWatchOverlay({
             highlightDestiny: defaults.chatHighlightDestiny,
             hideNsfw: defaults.chatHideNsfw,
             hideNsfl: defaults.chatHideNsfl,
+            hideSpoilers: false,
           });
           setChatResetFlash(true);
           window.setTimeout(() => setChatResetFlash(false), 1500);
@@ -654,6 +664,7 @@ export function TvWatchOverlay({
       highlightDestiny,
       hideNsfw,
       hideNsfl,
+      hideSpoilers,
       tvChatLayout.fontSize,
       tvChatLayout.overlayOpacityPct,
       chatResetFlash,

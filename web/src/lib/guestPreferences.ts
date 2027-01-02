@@ -35,6 +35,8 @@ function sanitizePreferences(raw: unknown): UserPreferences {
   if (typeof rec.highlightDestiny === 'boolean') out.highlightDestiny = rec.highlightDestiny;
   if (typeof rec.hideNsfw === 'boolean') out.hideNsfw = rec.hideNsfw;
   if (typeof rec.hideNsfl === 'boolean') out.hideNsfl = rec.hideNsfl;
+  if (typeof rec.hideSpoilers === 'boolean') out.hideSpoilers = rec.hideSpoilers;
+  if (typeof rec.chatHighlights === 'string') out.chatHighlights = rec.chatHighlights;
   if (typeof rec.ignoredUsers === 'string') out.ignoredUsers = rec.ignoredUsers;
   if (typeof rec.ignoredKeywords === 'string') out.ignoredKeywords = rec.ignoredKeywords;
   if (typeof rec.harshIgnore === 'boolean') out.harshIgnore = rec.harshIgnore;
