@@ -40,7 +40,8 @@
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 70px);
   overflow-y: auto;
-  padding: 6px;
+  /* The border keeps the scrollbar clear of the rounded corners. */
+  border: 6px solid transparent;
   border-radius: 18px;
   background: var(--menu-surface);
   color: var(--menu-ink);
@@ -60,6 +61,10 @@
 .watch-menu > :is(a, button):hover {
   background: color-mix(in srgb, var(--menu-accent) 18%, transparent);
 }
+/* Inside the button, because the menu cuts off what is outside it. */
+.watch-menu > :is(a, button):focus-visible {
+  outline-offset: -2px;
+}
 .watch-menu svg {
   width: 21px;
   height: 21px;
@@ -67,7 +72,7 @@
 }
 .theme-menu {
   gap: 14px;
-  padding: 12px 14px 14px;
+  padding: 6px 8px 8px;
 }
 .theme-menu > .palette-swatches {
   display: grid;

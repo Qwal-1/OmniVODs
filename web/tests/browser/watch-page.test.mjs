@@ -70,6 +70,18 @@ test('the last chapter scrolls clear of the button to the current one', async t 
   }
 });
 
+test('the scrollbar of the chapter list stays inside its rounded corners', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  await page.getByRole('button', { name: 'Chapters (2)' }).click();
+  const { radius, reach } = await page.locator('.chapter-rows').evaluate(el => {
+    const style = getComputedStyle(el);
+    const radius = parseFloat(style.borderRadius);
+    // The scrollbar is inside the border, so this is from its corner to the middle of the rounded corner.
+    return { radius, reach: Math.hypot(radius - parseFloat(style.borderRightWidth), radius - parseFloat(style.borderTopWidth)) };
+  });
+  assert.ok(reach <= radius, `${reach} of ${radius}`);
+});
+
 test('the whole lid opens the chapters, except its other buttons', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
   await waitForPosition(page, 600, '10:00');

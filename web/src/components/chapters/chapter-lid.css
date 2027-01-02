@@ -235,8 +235,11 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   margin: 0 6px 6px;
+  /* Keeps the scrollbar clear of the rounded corners. */
+  border: solid transparent;
+  border-width: 8px 4px 8px 0;
   /* The space at the end lets the last chapter scroll clear of the "Current chapter" button. */
-  padding: 4px 4px 48px;
+  padding: 0 2px 40px 2px;
   border-radius: 14px;
   background: #fff;
 }

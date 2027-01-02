@@ -1269,9 +1269,9 @@ export function ChatReplay({
             chatSide === 'left'
               ? 'right-2 max-lg:landscape:right-auto max-lg:landscape:left-2 lg:right-auto lg:left-2'
               : 'right-2'
-          } ${showTopBar ? 'top-9' : 'top-2'} z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto dgg-scroll rounded-lg bg-white dark:bg-menu border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 space-y-3.5 text-xs`}
+          } ${showTopBar ? 'top-9' : 'top-2'} z-30 w-[315px] max-w-[calc(100%-1rem)] max-h-[calc(100%-1.5rem)] flex flex-col overflow-hidden rounded-lg bg-white dark:bg-menu border border-zinc-200 dark:border-zinc-700/90 shadow-2xl p-3 text-xs`}
         >
-          <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
+          <div className="chat-settings-head shrink-0 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
             <span className="chat-settings-title font-semibold text-zinc-900 dark:text-zinc-100">Chat Settings</span>
             <button
               type="button"
@@ -1284,6 +1284,8 @@ export function ChatReplay({
             </button>
           </div>
 
+          {/* Only this part scrolls, so its scrollbar stays clear of the rounded corners. */}
+          <div className="chat-settings-body flex-1 min-h-0 overflow-y-auto overscroll-contain dgg-scroll pt-3.5 space-y-3.5">
           {/* Display Preferences */}
           <div className="space-y-3">
             <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
@@ -1652,7 +1654,7 @@ export function ChatReplay({
             )}
 
             {syncResults !== null && (
-              <div className="max-h-40 overflow-y-auto dgg-scroll space-y-1 pr-0.5">
+              <div className="max-h-40 overflow-y-auto dgg-scroll space-y-1 pr-1.5">
                 {syncResults.length === 0 ? (
                   syncSearchHadNick ? (
                     <p className="chat-settings-note text-[11px] font-medium chat-settings-hint text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/35 rounded px-2 py-1.5 leading-snug">
@@ -1774,6 +1776,7 @@ export function ChatReplay({
           </div>
             </>
           )}
+          </div>
         </div>
       )}
 

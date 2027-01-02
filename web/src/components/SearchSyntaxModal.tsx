@@ -1,4 +1,5 @@
 import { LibraryDialog } from './library/LibraryDialog';
+import { dialogBody } from './library/dialogStyles';
 
 interface SearchSyntaxModalProps {
   onClose: () => void;
@@ -55,7 +56,7 @@ export function SearchSyntaxModal({ onClose, onUseExample }: SearchSyntaxModalPr
         </>
       }
     >
-      <div className="px-6 pb-6 max-sm:px-4 max-sm:pb-4 overflow-y-auto overscroll-contain space-y-5 text-[15px]">
+      <div className={`${dialogBody} space-y-5`}>
         {GROUPS.map(({ title, note, rows }) => (
           <section key={title}>
             <h3 className="mb-2 font-bold">{title}</h3>

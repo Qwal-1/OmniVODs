@@ -1,7 +1,7 @@
 /* The chat settings in the look of the other menus. Android TV mode keeps the plain classes in the markup. */
 html:not(.tv-mode) .chat-settings {
   width: 340px;
-  padding: 14px 16px 16px;
+  padding: 0;
   border: 0;
   border-radius: 18px;
   background: var(--menu-surface);
@@ -17,6 +17,26 @@ html:not(.tv-mode) .chat-settings {
   :is(span, label, p, div) {
     color: inherit;
     font-size: inherit;
+  }
+  .chat-settings-head {
+    margin: 14px 22px 0 16px;
+  }
+  .chat-settings-body {
+    margin: 0 4px 10px 0;
+    padding: 14px 10px 0 16px;
+    scrollbar-gutter: stable;
+    scroll-padding-bottom: 32px;
+  }
+  /* Fades out settings that go on below. At the end of the list it lies over empty space. */
+  .chat-settings-body::after {
+    content: '';
+    position: sticky;
+    bottom: 0;
+    display: block;
+    height: 32px;
+    margin-inline: -6px;
+    background: linear-gradient(transparent, var(--menu-surface));
+    pointer-events: none;
   }
   .chat-settings-title {
     font-size: 17px;

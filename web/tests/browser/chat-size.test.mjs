@@ -197,3 +197,32 @@ test('only the slider stays over the chat while a size is dragged', async t => {
   assert.equal(await title.isVisible(), true);
   await page.mouse.up();
 });
+
+test('the settings scroll inside the rounded corners of their menu, and the last one can be reached', async t => {
+  const page = await openChat(t);
+  await page.getByRole('button', { name: 'Chat settings' }).click();
+  const read = () => page.evaluate(() => {
+    const menu = document.querySelector('.chat-settings');
+    const scroller = [menu, ...menu.querySelectorAll('*')].find(el => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY === 'auto');
+    const outer = menu.getBoundingClientRect();
+    const inner = scroller.getBoundingClientRect();
+    const radius = parseFloat(getComputedStyle(menu).borderRadius);
+    // How far a corner of the scrollbar is from the middle of the menu's rounded corner.
+    const reach = gap => Math.hypot(radius - (outer.right - inner.right), Math.max(0, radius - gap));
+    return { radius, top: reach(inner.top - outer.top), bottom: reach(outer.bottom - inner.bottom) };
+  });
+  const { radius, top, bottom } = await read();
+  assert.ok(top <= radius && bottom <= radius, `corners at ${top} and ${bottom} of ${radius}`);
+
+  const last = page.getByRole('button', { name: 'Set custom UTC start' });
+  await page.getByRole('slider', { name: 'Font size' }).hover();
+  await page.mouse.wheel(0, 5000);
+  await page.waitForTimeout(300);
+  const fade = await page.evaluate(() => {
+    const scroller = document.querySelector('.chat-settings-body');
+    return scroller.getBoundingClientRect().bottom - parseFloat(getComputedStyle(scroller, '::after').height);
+  });
+  const box = await last.boundingBox();
+  assert.ok(box.y + box.height <= fade + 1, 'the last setting is clear of the fade');
+  assert.equal(await page.getByRole('button', { name: 'Close chat settings' }).isVisible(), true);
+});

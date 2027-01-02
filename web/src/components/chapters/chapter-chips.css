@@ -51,6 +51,13 @@
   display: none;
 }
 
+/* In line with the scrollbar of the chapters below. */
+@media (min-width: 1024px) {
+  .chapter-chips {
+    margin-right: 10px;
+    padding-right: 4px;
+  }
+}
 /* Room for a finger. */
 @media (pointer: coarse) {
   .chapter-chips button {

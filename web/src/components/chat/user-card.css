@@ -56,7 +56,9 @@
 .user-card-messages {
   max-height: 290px;
   overflow: hidden auto;
-  padding: 0 8px 10px;
+  /* Keeps the scrollbar clear of the rounded corner. */
+  margin: 0 4px 8px 0;
+  padding: 0 4px 2px 8px;
   overflow-wrap: anywhere;
 }
 .user-card-messages > .msg-chat {

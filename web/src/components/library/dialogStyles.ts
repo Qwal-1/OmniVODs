@@ -1,5 +1,7 @@
 /** The looks shared by the forms and links in a LibraryDialog. */
-export const dialogBody = 'px-6 pb-6 max-sm:px-4 max-sm:pb-4 overflow-y-auto overscroll-contain text-[15px]';
+// The margins keep the scrollbar clear of the window's rounded corner.
+export const dialogBody =
+  'mr-1 mb-2.5 pl-6 pr-5 pb-3.5 max-sm:pl-4 max-sm:pr-3 max-sm:pb-1.5 overflow-y-auto overscroll-contain text-[15px]';
 export const dialogTitle = 'text-2xl max-sm:text-xl font-bold leading-tight';
 export const dialogIntro = 'mt-1 text-[15px] leading-snug text-zinc-500 dark:text-zinc-400';
 export const dialogNote = 'text-sm leading-snug text-zinc-500 dark:text-zinc-400';

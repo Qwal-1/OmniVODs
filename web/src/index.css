@@ -55,29 +55,31 @@ html.dark .dgg-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--color-zinc-600);
 }
 
-/* Outside Android TV mode, thin scrollbars everywhere take the colour of the theme's text. */
+/* Outside Android TV mode, every list that scrolls has the same scrollbar, in the colour of the theme's text.
+   A list with rounded corners needs a transparent border or a margin that keeps the scrollbar clear of them. */
 html:not(.tv-mode) {
-  --scroll-thumb: color-mix(in srgb, var(--menu-ink) 28%, transparent);
-  --scroll-thumb-hover: color-mix(in srgb, var(--menu-ink) 48%, transparent);
+  --scroll-thumb: color-mix(in srgb, var(--menu-ink) 62%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--menu-ink) 82%, transparent);
+  --scroll-track: color-mix(in srgb, var(--menu-ink) 14%, transparent);
 }
-html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .library-dialog *)::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .chapter-chips, .library-dialog *)::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
-html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .library-dialog *)::-webkit-scrollbar-track {
-  background: transparent;
+html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .chapter-chips, .library-dialog *)::-webkit-scrollbar-track {
+  border-radius: 4px;
+  background: var(--scroll-track);
 }
-html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .library-dialog *)::-webkit-scrollbar-thumb {
+html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .chapter-chips, .library-dialog *)::-webkit-scrollbar-thumb {
+  border-radius: 4px;
   background: var(--scroll-thumb);
-  border-radius: 3px;
 }
-html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .library-dialog *)::-webkit-scrollbar-thumb:hover {
+html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .chapter-chips, .library-dialog *)::-webkit-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
 }
-/* Firefox. In Chrome these would replace the ones above, which are thinner. */
+/* Firefox, at its normal width. In Chrome this would replace the rules above. */
 @supports not selector(::-webkit-scrollbar) {
-  html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .library-dialog *) {
-    scrollbar-width: thin;
+  html:not(.tv-mode) :is(.dgg-scroll, .watch-menu, .chapter-chips, .library-dialog *) {
     scrollbar-color: var(--scroll-thumb) transparent;
   }
 }

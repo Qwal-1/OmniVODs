@@ -163,7 +163,11 @@ export function ChapterPreviewModal({
         </div>
       )}
 
-      <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain px-3 pb-3 max-sm:px-1 text-[15px]">
+      {/* The margins keep the scrollbar clear of the window's rounded corner. */}
+      <div
+        ref={listRef}
+        className="flex-1 mr-1 mb-2.5 pl-3 pr-2 pb-0.5 max-sm:pl-1 max-sm:pr-0 overflow-y-auto overscroll-y-contain text-[15px]"
+      >
         {loading ? (
           <div aria-busy="true" aria-label="Loading chapters">
             {Array.from({ length: Math.min(8, Math.max(4, vod.chapterCount || 6)) }).map((_, idx) => (

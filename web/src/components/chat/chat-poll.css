@@ -85,6 +85,11 @@ html .poll-widget {
     box-shadow: none;
   }
 }
+/* The scrollbar goes in the padding of the poll, clear of the options. */
+html:not(.tv-mode) .poll-options {
+  margin-right: -8px;
+  padding-right: 8px;
+}
 html.dark .poll-widget {
   --poll-track: color-mix(in srgb, #000 30%, var(--lid-surface));
   --poll-open: #f09a9f;

@@ -301,7 +301,9 @@ html:not(.tv-mode) button:focus-visible .play-lid {
   max-height: clamp(150px, 56.25cqw - 80px, 440px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px;
+  /* The border keeps the scrollbar clear of the rounded corners. */
+  border: 5px solid transparent;
+  padding: 1px;
   border-radius: 16px;
   background: var(--menu-surface);
   color: var(--menu-ink);
