@@ -187,3 +187,10 @@ Date: 2027-01-02 | Status: Accepted
 Decision: "I hate rounded corners" in the colour menu sets `data-corners` on `<html>`, and `square-corners.css` then overrides the radius of everything except a few circles. It is off by default and saved like the rest of the look (D-020). Android TV ignores it.
 Why: The owner wanted the option as a joke that costs next to nothing (owner, 2027-01-02). The radius is set in over 200 places, many with sizes of their own.
 Consequences: Nothing else adapts to the option. New features ignore it, and what doesn't look right with it stays that way.
+
+## D-030: The server writes page details for search engines
+Date: 2027-01-02 | Status: Accepted
+Decision: For each page the server fills in the title, description, picture, main address, video data and a hidden chapter list in `index.html` (`internal/api/pagehead.go`). Crawlers may read `/api/vods`, and the rest of `/api/` stays closed to them.
+Why: Link previews and many crawlers don't run the website's code, and the chapters only enter the page once a viewer opens the list. The owner asked for better search results (owner, 2027-01-02).
+Rejected: Rendering the whole website on the server. It would need Node beside the Go server on a host with 1 GB of RAM.
+Consequences: Opening a VOD page reads the VOD once more from the database. A new route in `App.tsx` also needs an entry in `headFor`, or the server answers 404. The hidden list must only hold what the chapter list shows, because search engines penalise hidden text that viewers can't reach.

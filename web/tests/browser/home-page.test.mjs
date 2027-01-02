@@ -269,3 +269,20 @@ test('the view counter sits on the picture, for admins only', async t => {
   await page.locator('.vod-card').first().waitFor();
   assert.equal(await counters.count(), 0);
 });
+
+test('page numbers are links that keep the search, and a click stays on the page', async t => {
+  const listed = Array.from({ length: 130 }, (_, i) => ({ ...vods[1], id: `yt:many${i}`, externalId: `many${i}` }));
+  const { page, listRequests } = await openApp(t, '/?q=chess', { listed });
+  const pages = page.getByRole('navigation', { name: 'VOD pagination' });
+  const second = pages.getByRole('link', { name: '2', exact: true });
+  await second.waitFor();
+  assert.equal(await second.getAttribute('href'), '/?q=chess&page=2');
+
+  await page.evaluate(() => { window.samePage = true; });
+  await second.click();
+  await page.waitForURL('**/?q=chess&page=2');
+  assert.equal(listRequests.at(-1).offset, '30');
+  assert.equal(await second.getAttribute('aria-current'), 'page');
+  assert.equal(await pages.getByRole('link', { name: '1', exact: true }).getAttribute('href'), '/?q=chess');
+  assert.equal(await page.evaluate(() => window.samePage), true);
+});

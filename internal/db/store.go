@@ -1183,8 +1183,8 @@ func (s *PostgresStore) GetVODTitlesByIDs(ctx context.Context, ids []string) (ma
 }
 
 func (s *PostgresStore) ListSitemapVODs(ctx context.Context, limit int) ([]SitemapVOD, error) {
-	if limit <= 0 || limit > 2000 {
-		limit = 500
+	if limit <= 0 || limit > 50_000 {
+		limit = 50_000
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT v.id, v.date, v.updated_at

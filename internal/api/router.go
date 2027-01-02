@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"encoding/xml"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -203,6 +202,7 @@ func NewRouter(
 	r.Use(s.corsMiddleware)
 
 	r.Route("/api", func(api chi.Router) {
+		api.Use(noIndexMiddleware)
 		api.Use(s.trafficMiddleware)
 
 		api.Get("/health", s.handleHealth)
@@ -554,83 +554,6 @@ func (s *Server) requestBaseURL(r *http.Request) string {
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host
-}
-
-func (s *Server) handleRobotsTxt(w http.ResponseWriter, r *http.Request) {
-	base := s.requestBaseURL(r)
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	_, _ = w.Write([]byte("User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: " + base + "/sitemap.xml\n"))
-}
-
-type sitemapURLSet struct {
-	XMLName xml.Name     `xml:"urlset"`
-	Xmlns   string       `xml:"xmlns,attr"`
-	URLs    []sitemapURL `xml:"url"`
-}
-
-type sitemapURL struct {
-	Loc        string `xml:"loc"`
-	LastMod    string `xml:"lastmod,omitempty"`
-	ChangeFreq string `xml:"changefreq,omitempty"`
-	Priority   string `xml:"priority,omitempty"`
-}
-
-type sitemapLister interface {
-	ListSitemapVODs(ctx context.Context, limit int) ([]db.SitemapVOD, error)
-}
-
-func (s *Server) handleSitemapXML(w http.ResponseWriter, r *http.Request) {
-	base := s.requestBaseURL(r)
-
-	var entries []db.SitemapVOD
-	if sl, ok := s.store.(sitemapLister); ok {
-		var err error
-		entries, err = sl.ListSitemapVODs(r.Context(), 500)
-		if err != nil {
-			writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
-			return
-		}
-	} else {
-		items, _, err := s.store.ListVODs(r.Context(), db.ListVODsParams{Limit: 100})
-		if err != nil {
-			writeServerErr(w, http.StatusInternalServerError, "internal server error", err)
-			return
-		}
-		entries = make([]db.SitemapVOD, 0, len(items))
-		for _, it := range items {
-			entries = append(entries, db.SitemapVOD{ID: it.ID, Date: it.Date, UpdatedAt: it.UpdatedAt})
-		}
-	}
-
-	urls := make([]sitemapURL, 0, len(entries)+1)
-	urls = append(urls, sitemapURL{
-		Loc:        base + "/",
-		ChangeFreq: "hourly",
-		Priority:   "1.0",
-	})
-	for _, it := range entries {
-		lastMod := ""
-		if !it.UpdatedAt.IsZero() {
-			lastMod = it.UpdatedAt.UTC().Format("2006-01-02")
-		} else if it.Date != "" {
-			lastMod = it.Date
-		}
-		urls = append(urls, sitemapURL{
-			Loc:        base + "/watch/" + url.PathEscape(it.ID),
-			LastMod:    lastMod,
-			ChangeFreq: "weekly",
-			Priority:   "0.7",
-		})
-	}
-
-	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=900")
-	_, _ = w.Write([]byte(xml.Header))
-	_ = xml.NewEncoder(w).Encode(sitemapURLSet{
-		Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9",
-		URLs:  urls,
-	})
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -1662,8 +1585,9 @@ func (s *Server) handleSyncStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 	cleanPath := filepath.Clean(r.URL.Path)
-	if cleanPath == "/" {
-		cleanPath = "/index.html"
+	if cleanPath == "/" || cleanPath == "/index.html" {
+		s.servePage(w, r, "/")
+		return
 	}
 	fullPath := filepath.Join(s.staticDir, cleanPath)
 	if info, err := os.Stat(fullPath); err == nil && !info.IsDir() {
@@ -1672,7 +1596,7 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.HasPrefix(cleanPath, "/assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		} else if cleanPath == "/sw.js" || cleanPath == "/index.html" {
+		} else if cleanPath == "/sw.js" {
 			w.Header().Set("Cache-Control", "no-cache")
 		} else if strings.HasPrefix(cleanPath, "/icons/") || cleanPath == "/favicon.svg" || strings.HasSuffix(cleanPath, ".webmanifest") {
 			w.Header().Set("Cache-Control", "public, max-age=86400")
@@ -1680,13 +1604,7 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, fullPath)
 		return
 	}
-	indexPath := filepath.Join(s.staticDir, "index.html")
-	if _, err := os.Stat(indexPath); err == nil {
-		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeFile(w, r, indexPath)
-		return
-	}
-	http.NotFound(w, r)
+	s.servePage(w, r, cleanPath)
 }
 
 func securityHeadersMiddleware(next http.Handler) http.Handler {

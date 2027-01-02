@@ -63,6 +63,7 @@ export function App() {
           <BrowserRouter>
             <PageErrorBoundary>
               <Suspense fallback={<RouteFallback />}>
+                {/* The server answers "not found" for other addresses. Add new routes to headFor in internal/api/pagehead.go too. */}
                 <Routes>
                   <Route path="/" element={<HomeRoute />} />
                   <Route path="/tv" element={<HomeRoute />} />
