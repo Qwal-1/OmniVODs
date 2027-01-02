@@ -336,6 +336,9 @@ func (s *Server) requireAdminMiddleware(next http.Handler) http.Handler {
 
 func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if auth.UserFromContext(r.Context()) != nil {
+		s.authMgr.RenewSession(w, r)
+	}
 	defaults := s.defaults
 	defaults.ChatActivity = s.activityAllowed(r)
 	resp := map[string]any{
@@ -871,6 +874,8 @@ func (s *Server) handleUpdateVODProgress(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
+	// A TV or a tab can stay open for weeks without loading the page again.
+	s.authMgr.RenewSession(w, r)
 
 	rawID := chi.URLParam(r, "id")
 	id, err := url.PathUnescape(rawID)

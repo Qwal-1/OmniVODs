@@ -24,15 +24,17 @@ import (
 const (
 	SessionCookieName      = "omnivods_session"
 	OAuthStateCookieName   = "omnivods_oauth_state"
-	SessionTTL             = 30 * 24 * time.Hour
+	SessionTTL             = 30 * 24 * time.Hour // since the last visit
+	sessionRenewEvery      = 24 * time.Hour
 	OAuthStateTTL          = 10 * time.Minute
 	sessionCacheTTL        = 45 * time.Second
 	sessionCacheMaxEntries = 4096
 )
 
 type cachedSession struct {
-	user      *User
-	expiresAt time.Time
+	user             *User
+	expiresAt        time.Time
+	sessionExpiresAt time.Time
 }
 
 var (
@@ -284,6 +286,12 @@ func (m *Manager) issueSessionCookie(ctx context.Context, w http.ResponseWriter,
 		return fmt.Errorf("create session: %w", err)
 	}
 
+	m.setSessionCookie(w, rawToken)
+	m.InvalidateUserSessions(userID)
+	return nil
+}
+
+func (m *Manager) setSessionCookie(w http.ResponseWriter, rawToken string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookieName,
 		Value:    rawToken,
@@ -293,9 +301,40 @@ func (m *Manager) issueSessionCookie(ctx context.Context, w http.ResponseWriter,
 		Secure:   m.cookieSecure,
 		SameSite: http.SameSiteLaxMode,
 	})
+}
 
-	m.InvalidateUserSessions(userID)
-	return nil
+// RenewSession gives the session of an authenticated request its full time again, at most once a day.
+// It sets a cookie, so only call it for responses that are never cached.
+func (m *Manager) RenewSession(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie(SessionCookieName)
+	if err != nil {
+		return
+	}
+	tokenHash := HashToken(cookie.Value)
+	now := time.Now().UTC()
+	m.sessionCacheMu.RLock()
+	entry, ok := m.sessionCache[tokenHash]
+	m.sessionCacheMu.RUnlock()
+	if !ok || entry.sessionExpiresAt.After(now.Add(SessionTTL-sessionRenewEvery)) {
+		return
+	}
+	expiresAt := now.Add(SessionTTL)
+	renewed, err := m.store.RenewSession(r.Context(), tokenHash, expiresAt)
+	if err != nil {
+		slog.Warn("renew session failed", "err", err)
+		return
+	}
+	if !renewed {
+		return
+	}
+	m.sessionCacheMu.Lock()
+	// A logout or a changed profile may have removed the entry in the meantime.
+	if current, ok := m.sessionCache[tokenHash]; ok {
+		current.sessionExpiresAt = expiresAt
+		m.sessionCache[tokenHash] = current
+	}
+	m.sessionCacheMu.Unlock()
+	m.setSessionCookie(w, cookie.Value)
 }
 
 // AuthenticateRequest returns the signed-in user, or nil for a guest. An error means the session
@@ -348,7 +387,7 @@ func (m *Manager) AuthenticateRequest(r *http.Request) (*User, error) {
 			clear(m.sessionCache)
 		}
 	}
-	m.sessionCache[tokenHash] = cachedSession{user: user, expiresAt: cacheUntil}
+	m.sessionCache[tokenHash] = cachedSession{user: user, expiresAt: cacheUntil, sessionExpiresAt: su.ExpiresAt}
 	m.sessionCacheMu.Unlock()
 	return user, nil
 }

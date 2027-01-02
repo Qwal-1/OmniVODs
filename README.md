@@ -139,7 +139,7 @@ Apply configuration changes with `docker compose up -d`. When running the Go ser
 
 ## Public deployment and sign-in
 
-Guests can watch without OAuth. To enable login, set `PUBLIC_BASE_URL`, a random `SESSION_SECRET` and the client ID and secret for each enabled provider. Register the matching callback URLs from the table above. Keep credentials out of version control.
+Guests can watch without OAuth. To enable login, set `PUBLIC_BASE_URL`, a random `SESSION_SECRET` and the client ID and secret for each enabled provider. Register the matching callback URLs from the table above. Keep credentials out of version control. A sign-in lasts 30 days from the last visit, because loading a page or saving progress renews it at most once a day.
 
 Set `ADMIN_IDENTITIES` for the accounts that manage sync, backfill and Stats. The same admin middleware protects `POST /api/sync`, `GET /api/sync/status` and `GET /api/admin/stats`. If configured, `Authorization: Bearer <ADMIN_SECRET>` also grants access to all three. Treat it as an admin credential.
 

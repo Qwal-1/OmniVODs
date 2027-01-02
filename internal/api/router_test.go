@@ -244,6 +244,15 @@ func (m *memStore) GetSessionUser(ctx context.Context, tokenHash string) (*db.Se
 	}
 	return &su, nil
 }
+func (m *memStore) RenewSession(ctx context.Context, tokenHash string, expiresAt time.Time) (bool, error) {
+	su, ok := m.sessions[tokenHash]
+	if !ok || time.Now().After(su.ExpiresAt) {
+		return false, nil
+	}
+	su.ExpiresAt = expiresAt
+	m.sessions[tokenHash] = su
+	return true, nil
+}
 func (m *memStore) UpdateUserPreferences(ctx context.Context, userID string, patch map[string]any) (map[string]any, error) {
 	return patch, nil
 }

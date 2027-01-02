@@ -53,6 +53,7 @@ type Store interface {
 	UpsertOAuthUser(ctx context.Context, provider, providerUserID, username, displayName, avatarURL string) (*User, error)
 	CreateSession(ctx context.Context, tokenHash, userID, provider, providerUserID string, expiresAt time.Time) error
 	GetSessionUser(ctx context.Context, tokenHash string) (*SessionUser, error)
+	RenewSession(ctx context.Context, tokenHash string, expiresAt time.Time) (bool, error)
 	UpdateUserPreferences(ctx context.Context, userID string, patch map[string]any) (map[string]any, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 	CleanupExpiredSessions(ctx context.Context) error
@@ -1688,6 +1689,15 @@ func (s *PostgresStore) GetSessionUser(ctx context.Context, tokenHash string) (*
 	// adding a synchronous write round-trip to every authenticated read.
 	s.touchSessionAsync(tokenHash)
 	return &su, nil
+}
+
+// RenewSession moves the end of a session. It returns false for one that is gone or already over.
+func (s *PostgresStore) RenewSession(ctx context.Context, tokenHash string, expiresAt time.Time) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE sessions SET expires_at = $2
+		WHERE token_hash = $1 AND expires_at > NOW()
+	`, tokenHash, expiresAt)
+	return tag.RowsAffected() > 0, err
 }
 
 func (s *PostgresStore) touchSessionAsync(tokenHash string) {

@@ -369,6 +369,9 @@ func (m *syncMemStore) CreateSession(ctx context.Context, tokenHash, userID, pro
 func (m *syncMemStore) GetSessionUser(ctx context.Context, tokenHash string) (*db.SessionUser, error) {
 	return nil, nil
 }
+func (m *syncMemStore) RenewSession(ctx context.Context, tokenHash string, expiresAt time.Time) (bool, error) {
+	return false, nil
+}
 func (m *syncMemStore) UpdateUserPreferences(ctx context.Context, userID string, patch map[string]any) (map[string]any, error) {
 	return patch, nil
 }
