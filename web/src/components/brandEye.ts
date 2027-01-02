@@ -65,6 +65,9 @@ const READING_MS = 1600;
 /** How many pixels away something is when the eye turns to it as far as it can. The search is close to the logo. */
 const MOUSE_DISTANCE = 400;
 const TEXT_DISTANCE = 150;
+/** The eye looks straight ahead again when the mouse lies still or has left the page for this long. */
+const MOUSE_STILL_MS = 4000;
+const MOUSE_GONE_MS = 1000;
 
 interface Point {
   x: number;
@@ -155,11 +158,20 @@ export function animateBrandEye(svg: SVGSVGElement, page?: LogoPage): () => void
   let readAt = -Infinity;
   let frame = 0;
   let mouse: Point | null = null;
+  let mouseTimer: ReturnType<typeof setTimeout> | undefined;
+  const forgetMouseIn = (ms: number) => {
+    clearTimeout(mouseTimer);
+    mouseTimer = setTimeout(() => {
+      cancelAnimationFrame(frame);
+      if (!reading) turnTo(0, 0);
+    }, ms);
+  };
   const onMove = (e: PointerEvent) => {
     // Browsers also send this when the page moves under a mouse that lies still.
     if (mouse?.x === e.clientX && mouse.y === e.clientY) return;
     const point = { x: e.clientX, y: e.clientY };
     mouse = point;
+    forgetMouseIn(MOUSE_STILL_MS);
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
       if (reading && performance.now() - readAt < READING_MS) return;
@@ -167,7 +179,13 @@ export function animateBrandEye(svg: SVGSVGElement, page?: LogoPage): () => void
       lookAt(point, MOUSE_DISTANCE);
     });
   };
+  const onLeave = () => {
+    // It may come back at the same place.
+    mouse = null;
+    forgetMouseIn(MOUSE_GONE_MS);
+  };
   window.addEventListener('pointermove', onMove, { passive: true });
+  document.documentElement.addEventListener('pointerleave', onLeave);
 
   let pokes: number[] = [];
   const hadEnough = () => doing === 'shut' || doing === 'peek';
@@ -218,7 +236,9 @@ export function animateBrandEye(svg: SVGSVGElement, page?: LogoPage): () => void
     offColour();
     steps.stop();
     clearTimeout(blinkTimer);
+    clearTimeout(mouseTimer);
     cancelAnimationFrame(frame);
     window.removeEventListener('pointermove', onMove);
+    document.documentElement.removeEventListener('pointerleave', onLeave);
   };
 }

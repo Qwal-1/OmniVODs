@@ -111,6 +111,54 @@ test('the logo stays with the text cursor until the mouse moves or the search is
   await page.waitForFunction(() => document.querySelector('.brand-eye .eye-pupil').style.transform === 'translate(0px, 0px)');
 });
 
+const turned = page => page.evaluate(() => document.querySelector('.brand-eye .eye-pupil').style.transform);
+const STRAIGHT = 'translate(0px, 0px)';
+
+test('the logo looks straight ahead again when the mouse lies still or leaves the page', async t => {
+  const { page } = await openApp(t, '/');
+  await page.clock.install();
+  await page.reload();
+  await page.locator('.vod-card').first().waitFor();
+  const looksAtMouse = async x => {
+    await page.mouse.move(x, 300);
+    await page.clock.runFor(100);
+    assert.ok(await lookX(page) > 5);
+  };
+  // As long as it moves, the eye follows it.
+  for (let x = 900; x < 903; x++) {
+    await looksAtMouse(x);
+    await page.clock.runFor(3000);
+    assert.ok(await lookX(page) > 5);
+  }
+  await page.clock.runFor(1500);
+  assert.equal(await turned(page), STRAIGHT);
+
+  const leave = () => page.mouse.move(-20, -20);
+  await looksAtMouse(910);
+  await leave();
+  await page.clock.runFor(500);
+  assert.ok(await lookX(page) > 5);
+  await page.clock.runFor(700);
+  assert.equal(await turned(page), STRAIGHT);
+
+  // Back before it looked away.
+  await looksAtMouse(920);
+  await leave();
+  await page.clock.runFor(500);
+  await looksAtMouse(930);
+  await page.clock.runFor(1500);
+  assert.ok(await lookX(page) > 5);
+
+  // The text cursor keeps the eye, however long ago the mouse moved.
+  await page.keyboard.press('/');
+  await page.getByPlaceholder(/^Search VOD titles/).pressSequentially('chess');
+  await page.clock.runFor(100);
+  const reading = await turned(page);
+  assert.notEqual(reading, STRAIGHT);
+  await page.clock.runFor(6000);
+  assert.equal(await turned(page), reading);
+});
+
 /** Everything the logo does in half a minute in which nobody does anything. */
 async function seenIn31s(page) {
   await page.clock.install();
