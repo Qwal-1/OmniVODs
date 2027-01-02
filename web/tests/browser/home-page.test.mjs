@@ -228,3 +228,44 @@ test('a live card says in one line where to watch the stream', async t => {
   assert.equal(await page.getByText('LIVE', { exact: true }).count(), 2);
   assert.equal(await page.getByText('Watch live:').count(), 0);
 });
+
+test('the view counter sits on the picture, for admins only', async t => {
+  const views = { viewCount: 1234567 };
+  const listed = [
+    { ...vods[0], ...views },
+    { ...vods[4], ...views, isLive: true },
+    { ...vods[4], ...views, id: 'kick:only', source: 'kick', externalId: 'only', linkedKick: undefined, isLive: true },
+  ];
+  const { page } = await openApp(t, '/', { account: { ...user, isAdmin: true }, listed });
+  const counters = page.locator('[data-view-count]');
+  await counters.first().waitFor();
+  assert.equal(await counters.count(), 3);
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const cards = await page.locator('.vod-card').evaluateAll(all => all.map(card => {
+      const box = el => el.getBoundingClientRect().toJSON();
+      return {
+        picture: box(card.querySelector('.aspect-video')),
+        counter: box(card.querySelector('[data-view-count]')),
+        others: [...card.querySelectorAll('.aspect-video [role="img"], .live-badge')].map(box),
+      };
+    }));
+    for (const { picture, counter, others } of cards) {
+      assert.ok(counter.top >= picture.top && counter.right <= picture.right && counter.bottom <= picture.bottom);
+      assert.ok(others.length > 0);
+      for (const other of others) {
+        assert.ok(other.right <= counter.left || other.top >= counter.bottom, 'the counter covers a logo or the live badge');
+      }
+    }
+  }
+
+  // Clicking the counter still opens the VOD.
+  const box = await counters.first().boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForURL('**/watch/youtube/video1');
+
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { user, providers: [] } }));
+  await page.goto(new URL('/', page.url()).href);
+  await page.locator('.vod-card').first().waitFor();
+  assert.equal(await counters.count(), 0);
+});

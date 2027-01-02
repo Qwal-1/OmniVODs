@@ -34,6 +34,16 @@ export function VODCard({
     <div data-vod={vod.id} className="vod-card group flex flex-col">
       <div className="isolate relative">
         <VODCardThumbnail vod={vod} index={idx} watched={watched} />
+        {/* All-time views, for admins. The top right is the one corner no logo or live badge uses. */}
+        {user?.isAdmin && vod.viewCount !== undefined && (
+          <span
+            data-view-count
+            className="pointer-events-none absolute top-2 right-2 z-30 inline-flex items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white"
+          >
+            <BarChart3 className="w-3 h-3" aria-hidden="true" /> {vod.viewCount.toLocaleString()}
+            <span className="sr-only"> views</span>
+          </span>
+        )}
         {wakes && <div className="card-wake" aria-hidden="true"><CardLids /></div>}
       </div>
 
@@ -77,11 +87,6 @@ export function VODCard({
               );
             })()}
             {!vod.isLive && vod.durationSec > 0 && <span>{formatDuration(vod.durationSec)}</span>}
-            {user?.isAdmin && vod.viewCount !== undefined && (
-              <span className="ml-auto inline-flex items-center gap-1 font-mono" title="All-time VOD views (admin only)">
-                <BarChart3 className="w-3 h-3" /> {vod.viewCount.toLocaleString()}
-              </span>
-            )}
           </div>
 
           {vod.isLive && <WatchLiveLine vod={vod} />}
