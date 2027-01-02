@@ -6,6 +6,9 @@ import Hls, { type HlsConfig } from 'hls.js';
 import type { Chapter, KickStoryboardSpec, StoryboardSpec } from '../../api/client';
 import { useTvMode } from '../../context/TvModeContext';
 import { formatHMS } from '../../lib/format';
+import {
+  readKickMuted, readKickVolume, savedKickLevel, writeKickMuted, writeKickQuality, writeKickVolume,
+} from '../../lib/kickSettings';
 import { KICK_LIVE_HOLD_SEC, LIVE_TOLERANCE_SEC, LiveEdgeTracker, timelinePosition } from '../../lib/livePlayback';
 import { LiveControls } from './LiveControls';
 import { Icon } from '../Icon';
@@ -154,8 +157,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   const switchingModeRef = useRef(false);
 
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(() => readKickMuted() ?? false);
+  const [volume, setVolume] = useState(() => readKickVolume() ?? 1);
   const [currentTime, setCurrentTime] = useState(initialTimeSec);
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -183,6 +186,11 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   const [levels, setLevels] = useState<QualityLevel[]>([]);
   const [selectedLevel, setSelectedLevel] = useState<number>(-1); // -1 = Auto
   const [activeAutoLevel, setActiveAutoLevel] = useState<number>(-1);
+  const chooseQuality = (levelIdx: number) => {
+    setSelectedLevel(levelIdx);
+    writeKickQuality(levels.find((l) => l.index === levelIdx)?.height ?? null);
+    if (hlsRef.current) hlsRef.current.currentLevel = levelIdx;
+  };
 
   // Subtitles state (default OFF)
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrackOption[]>([]);
@@ -347,10 +355,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     setQuality(id: string) {
       const idx = Number.parseInt(id, 10);
       if (!Number.isFinite(idx)) return;
-      setSelectedLevel(idx);
-      if (hlsRef.current) {
-        hlsRef.current.currentLevel = idx;
-      }
+      chooseQuality(idx);
     },
     enterPictureInPicture() {
       enterPip();
@@ -451,9 +456,9 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
           .sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
         setLevels(parsed);
 
-        if (typeof opts.restoreLevel === 'number') {
-          hls.currentLevel = opts.restoreLevel;
-        }
+        const level = opts.restoreLevel ?? savedKickLevel(parsed);
+        setSelectedLevel(level);
+        if (level !== -1 || opts.restoreLevel !== undefined) hls.currentLevel = level;
 
         if (hls.subtitleTracks.length > 0) {
           syncSubtitles(hls.subtitleTracks, opts.restoreSubtitle ?? -1);
@@ -560,6 +565,17 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     lastSubtitleRef.current = -1;
     setProblem(null);
 
+    const savedVolume = readKickVolume();
+    const savedMuted = readKickMuted();
+    if (savedVolume !== null) {
+      video.volume = savedVolume;
+      setVolume(savedVolume);
+    }
+    if (savedMuted !== null) {
+      video.muted = savedMuted;
+      setMuted(savedMuted);
+    }
+
     if (Hls.isSupported()) {
       mountHls(video, {
         startTime: initialTimeSec,
@@ -599,7 +615,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         stripVideo: audioOnlyRef.current,
         autoPlay: true,
         playbackRate: rateRef.current,
-        restoreLevel: selectedLevel,
+        // Before the qualities are known, the saved one still has to be applied.
+        restoreLevel: levels.length > 0 ? selectedLevel : undefined,
         restoreSubtitle: selectedSubtitleRef.current,
       });
     } else {
@@ -609,7 +626,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     }
     // The button that was pressed is gone now.
     controlsRef.current?.querySelector<HTMLElement>('.player-eye')?.focus({ preventScroll: true });
-  }, [getActiveMedia, playbackUrl, mountHls, rateRef, selectedLevel, controlsRef]);
+  }, [getActiveMedia, playbackUrl, mountHls, rateRef, levels, selectedLevel, controlsRef]);
 
   const nativeSwitchCleanupRef = useRef<(() => void) | null>(null);
 
@@ -654,7 +671,8 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
         playbackRate: curRate,
         volume: curVol,
         muted: curMuted,
-        restoreLevel: selectedLevel,
+        // Before the qualities are known, the saved one still has to be applied.
+        restoreLevel: levels.length > 0 ? selectedLevel : undefined,
         restoreSubtitle: selectedSubtitle,
         onDone: () => {
           switchingModeRef.current = false;
@@ -703,7 +721,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     } else {
       switchingModeRef.current = false;
     }
-  }, [exitPip, inPip, mountHls, playbackUrl, rate, selectedLevel, selectedSubtitle]);
+  }, [exitPip, inPip, mountHls, playbackUrl, rate, levels, selectedLevel, selectedSubtitle]);
 
   const togglePlay = useCallback(() => {
     const m = getActiveMedia();
@@ -736,6 +754,7 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
     if (!m) return;
     m.muted = !m.muted;
     setMuted(m.muted);
+    writeKickMuted(m.muted);
   }, [getActiveMedia]);
 
   const toggleFullscreen = useCallback(() => {
@@ -785,15 +804,13 @@ export const KickHlsPlayer = memo(forwardRef<PlayerHandle, KickHlsProps>(functio
   });
 
   const selectQuality = (levelIdx: number) => {
-    setSelectedLevel(levelIdx);
-    if (hlsRef.current) {
-      hlsRef.current.currentLevel = levelIdx;
-    }
+    chooseQuality(levelIdx);
     setOpenMenu(null);
   };
 
   const changeVolume = (val: number) => {
     setVolume(val);
+    writeKickVolume(val);
     const m = getActiveMedia();
     if (m) {
       m.volume = val;
