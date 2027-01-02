@@ -12,11 +12,11 @@ const messages = Array.from({ length: 13_000 }, (_, i) => ({
   text: 'some words to wrap '.repeat(1 + (i % 7)).trim(),
 }));
 
-async function openChat(t) {
+async function openChat(t, { launch, gapMs = 100 } = {}) {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
   t.after(() => server.close());
   await server.listen();
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(launch);
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.route(url => url.pathname.startsWith('/api/'), route => {
@@ -25,7 +25,10 @@ async function openChat(t) {
       const start = Number(url.searchParams.get('startMs'));
       const end = Number(url.searchParams.get('endMs'));
       return route.fulfill({
-        json: { messages: messages.filter(m => m.timestamp >= start && m.timestamp <= end), complete: true },
+        json: {
+          messages: messages.map((m, i) => ({ ...m, timestamp: START_MS + i * gapMs })).filter(m => m.timestamp >= start && m.timestamp <= end),
+          complete: true,
+        },
       });
     }
     if (url.pathname === '/api/polls') return route.fulfill({ json: { polls: [] } });
@@ -93,4 +96,63 @@ test('scrolling up right as a new message arrives still pauses chat', async t =>
     window.setPlaybackTime(1001);
   }));
   await page.getByRole('button', { name: 'More messages below' }).waitFor({ timeout: 5000 });
+});
+
+test('chat only follows again once its dragged scrollbar is let go', async t => {
+  const { page } = await openChat(t, { launch: { ignoreDefaultArgs: ['--hide-scrollbars'] }, gapMs: 600 });
+  const button = page.getByRole('button', { name: 'More messages below' });
+  await page.mouse.move(150, 400);
+  await page.mouse.wheel(0, -2500);
+  await button.waitFor();
+  await page.waitForTimeout(300);
+
+  const bar = await page.evaluate(() => {
+    const el = document.querySelector('.chat-scroller');
+    const box = el.getBoundingClientRect();
+    const seen = window.seen = { toggles: 0, ups: 0 };
+    const isShown = () => document.body.textContent.includes('More messages below');
+    let shown = isShown();
+    new MutationObserver(() => {
+      if (isShown() !== shown) seen.toggles++;
+      shown = isShown();
+    }).observe(document.body, { childList: true, subtree: true });
+    let top = el.scrollTop;
+    el.addEventListener('scroll', () => {
+      if (el.scrollTop < top - 2) seen.ups++;
+      top = el.scrollTop;
+    });
+    let sec = 1000;
+    setInterval(() => window.setPlaybackTime(sec += 0.25), 250);
+    const middle = (el.scrollTop + el.clientHeight / 2) / el.scrollHeight;
+    return { x: (box.left + el.clientWidth + box.right) / 2, y: box.top + middle * el.clientHeight, end: box.bottom + 10 };
+  });
+  const seen = () => page.evaluate(() => window.seen);
+  const drag = async (from, to) => {
+    for (let i = 1; i <= 30; i++) {
+      await page.mouse.move(bar.x, from + (to - from) * i / 30);
+      await page.waitForTimeout(30);
+    }
+  };
+  await page.mouse.move(bar.x, bar.y);
+  await page.mouse.down();
+  await drag(bar.y, bar.end);
+  assert.deepEqual(await seen(), { toggles: 0, ups: 0 });
+  await page.mouse.up();
+  await button.waitFor({ state: 'detached' });
+  const rest = () => page.evaluate(() => {
+    const el = document.querySelector('.chat-scroller');
+    return el.scrollHeight - el.scrollTop - el.clientHeight;
+  });
+  await page.waitForTimeout(1000);
+  assert.ok(await rest() < 2, 'chat follows again');
+
+  // Dragged up, it pauses at once and stays paused after that.
+  const grip = bar.end - 30;
+  await page.mouse.move(bar.x, grip);
+  await page.mouse.down();
+  await drag(grip, bar.y);
+  await button.waitFor();
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  assert.ok(await button.isVisible() && await rest() > 48, 'chat stays paused');
 });
