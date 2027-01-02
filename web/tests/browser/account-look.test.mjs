@@ -7,7 +7,8 @@ import { openApp, user } from './app-page.mjs';
  * Without `preferences` nobody is signed in until `account.signedIn` is set.
  */
 async function openWithAccount(t, { stored = {}, preferences, path = '/', beforeLoad } = {}) {
-  const { page } = await openApp(t, '/');
+  // Not a page of the app: on a busy computer that could still be starting, and overwrite what is stored below.
+  const { page } = await openApp(t, '/favicon.svg');
   const account = { signedIn: Boolean(preferences), preferences: { ...preferences }, saves: [], broken: false, answer: Promise.resolve() };
   await page.route('**/api/auth/me', async route => {
     await account.answer;
