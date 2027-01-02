@@ -179,7 +179,7 @@ html.dark .skeleton-shimmer::after {
 header[data-theater] {
   position: fixed;
   inset-inline: 0;
-  top: calc(-1 * var(--theater-header-height, 56px));
+  top: calc(-1 * var(--watch-bar));
   z-index: 40;
   transition: top 150ms ease-out;
 }
@@ -191,11 +191,6 @@ header[data-theater] .theater-reveal {
 }
 header[data-theater]:is(:hover, :focus-within) {
   top: 0;
-}
-@media (max-width: 1023px) and (orientation: landscape) {
-  header[data-theater] {
-    --theater-header-height: 40px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   header[data-theater] {

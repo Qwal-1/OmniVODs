@@ -4,7 +4,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: 56px;
+  height: var(--watch-bar);
   padding: 0 14px;
   color: var(--menu-ink);
 }
@@ -139,6 +139,7 @@
 
 /* The page behind the video, the chat on it, and the grip between them. Theater mode has none of it. */
 :root {
+  --watch-bar: 56px;
   --watch-edge: 7px;
   --watch-grip: 10px;
 }
@@ -168,10 +169,9 @@
 .chat-pane .chat-surface {
   background: none;
 }
-/* Until the viewer picks a width, chat leaves the video as wide as it needs to be as tall as chat.
-   56px is the top bar. */
+/* Until the viewer picks a width, chat leaves the video as wide as it needs to be as tall as chat. */
 .watch-side {
-  --chat-width: clamp(300px, 100vw - 2 * var(--watch-edge) - var(--watch-grip) - (100dvh - 56px - var(--watch-edge)) * 16 / 9, 560px);
+  --chat-width: clamp(300px, 100vw - 2 * var(--watch-edge) - var(--watch-grip) - (100dvh - var(--watch-bar) - var(--watch-edge)) * 16 / 9, 560px);
 }
 @media (width >= 64rem) {
   .watch-framed .watch-side {
@@ -244,8 +244,10 @@
   }
 }
 @media (max-width: 639px) {
+  :root {
+    --watch-bar: 42px;
+  }
   .watch-bar {
-    height: 50px;
     padding: 0 8px;
     gap: 6px;
   }
@@ -254,11 +256,11 @@
   }
 }
 @media (max-width: 1023px) and (orientation: landscape) {
-  .watch-bar {
-    height: 40px;
+  :root {
+    --watch-bar: 36px;
   }
   .watch-action {
-    height: 34px;
+    height: 32px;
   }
 }
 

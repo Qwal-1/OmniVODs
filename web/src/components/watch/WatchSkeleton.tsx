@@ -17,7 +17,7 @@ export function WatchSkeleton({
       aria-label="Loading VOD"
     >
       {/* Top bar skeleton */}
-      <div className={`${theaterMode ? 'hidden' : 'flex'} h-14 max-sm:h-[50px] max-lg:landscape:h-10 shrink-0 px-3.5 max-sm:px-2 items-center justify-between gap-3`}>
+      <div className={`${theaterMode ? 'hidden' : 'flex'} h-(--watch-bar) shrink-0 px-3.5 max-sm:px-2 items-center justify-between gap-3`}>
         <div className="flex items-center gap-4 max-sm:gap-2.5 min-w-0 flex-1">
           {/* In the place it has on the page, so that the eye doesn't come and go. */}
           <span data-tv-hide className="flex shrink-0">

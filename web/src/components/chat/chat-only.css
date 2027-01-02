@@ -36,7 +36,7 @@
 }
 /* The top bar slides out of the page, and chat grows into its place. */
 .chat-only-top[data-hidden] {
-  margin-top: -56px;
+  margin-top: calc(-1 * var(--watch-bar));
   opacity: 0;
   visibility: hidden;
 }
@@ -57,16 +57,6 @@
   }
   .chat-only-stage[data-bare] .chat-only-pane {
     border-radius: 0;
-  }
-}
-@media (max-width: 639px) {
-  .chat-only-top[data-hidden] {
-    margin-top: -50px;
-  }
-}
-@media (max-width: 1023px) and (orientation: landscape) {
-  .chat-only-top[data-hidden] {
-    margin-top: -40px;
   }
 }
 /* The settings open right below their button. */
