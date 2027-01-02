@@ -1,0 +1,125 @@
+.chapter-find {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 34px;
+  margin: 0 14px 8px;
+  padding: 0 14px;
+  border-radius: 11px;
+  background: var(--lid-field);
+}
+.chapter-find:focus-within {
+  outline: 2px solid var(--menu-accent);
+}
+.chapter-find input {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  outline: none;
+}
+.chapter-find input::placeholder {
+  color: inherit;
+  opacity: 0.7;
+}
+.chapter-find svg {
+  flex: none;
+}
+.find-close {
+  display: none;
+}
+.chapter-filters {
+  display: contents;
+}
+
+/* Room for a finger. */
+@media (pointer: coarse) {
+  .chapter-find {
+    height: 40px;
+  }
+  .chapter-find input {
+    font-size: 16px;
+  }
+}
+@media (max-width: 1023px) and (orientation: landscape) {
+  .chapter-find {
+    height: 34px;
+    margin-bottom: 6px;
+  }
+}
+
+/* An upright phone keeps the height for chapters: the field is an icon before the categories and opens over them. */
+@media (max-width: 1023px) and (orientation: portrait) {
+  .chapter-filters {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: none;
+  }
+  .chapter-filters > .chapter-categories {
+    /* One line, so it needs no limit. */
+    max-height: none;
+    margin-left: 50px;
+    transition: opacity 160ms, visibility 160ms;
+  }
+  .chapter-filters .chapter-chips {
+    padding-left: 4px;
+  }
+  .chapter-filters > .chapter-find {
+    position: absolute;
+    z-index: 1;
+    top: -3px;
+    left: 14px;
+    gap: 8px;
+    width: 34px;
+    height: 34px;
+    margin: 0;
+    padding: 0 7px;
+    border-radius: 17px;
+    /* The colour of the arrows, so it stands out from the categories. */
+    background: color-mix(in srgb, var(--menu-accent) 45%, var(--lid-surface));
+    cursor: pointer;
+    transition: width 240ms cubic-bezier(0.3, 0.5, 0.2, 1), background 240ms;
+  }
+  /* More room for a finger than the icon shows. */
+  .chapter-filters > .chapter-find::before {
+    content: '';
+    position: absolute;
+    inset: -4px -5px -5px -14px;
+  }
+  .chapter-filters > .chapter-find > * {
+    position: relative;
+  }
+  .chapter-filters > .chapter-find input {
+    opacity: 0;
+  }
+
+  .chapter-filters > .chapter-find:is(:focus-within, :has(input:not(:placeholder-shown))) {
+    width: calc(100% - 28px);
+    background: var(--lid-field);
+    cursor: text;
+  }
+  .chapter-find:is(:focus-within, :has(input:not(:placeholder-shown))) + .chapter-categories {
+    visibility: hidden;
+    opacity: 0;
+  }
+  .chapter-filters > .chapter-find:is(:focus-within, :has(input:not(:placeholder-shown))) input {
+    opacity: 1;
+  }
+  .chapter-filters > .chapter-find:is(:focus-within, :has(input:not(:placeholder-shown))) .find-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    height: 100%;
+    margin-right: -7px;
+    cursor: pointer;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chapter-filters > .chapter-find,
+  .chapter-filters > .chapter-categories {
+    transition: none;
+  }
+}

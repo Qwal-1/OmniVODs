@@ -205,30 +205,6 @@
   flex-direction: column;
   height: 100%;
 }
-.chapter-find {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-  height: 34px;
-  margin: 0 14px 8px;
-  padding: 0 14px;
-  border-radius: 11px;
-  background: var(--lid-field);
-}
-.chapter-find:focus-within {
-  outline: 2px solid var(--menu-accent);
-}
-.chapter-find input {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  outline: none;
-}
-.chapter-find input::placeholder {
-  color: inherit;
-  opacity: 0.7;
-}
 .chapter-rows {
   flex: 1;
   min-height: 0;
@@ -391,12 +367,6 @@ a.chapter-row[aria-current] {
   .lid-buttons button {
     height: 34px;
   }
-  .chapter-find {
-    height: 40px;
-  }
-  .chapter-find input {
-    font-size: 16px;
-  }
   .chapter-row {
     padding-block: 8px;
   }
@@ -415,10 +385,6 @@ a.chapter-row[aria-current] {
   }
   .lid-left {
     display: none;
-  }
-  .chapter-find {
-    height: 34px;
-    margin-bottom: 6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

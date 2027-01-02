@@ -5,6 +5,7 @@ import { formatHMS } from '../../lib/format';
 import { Icon } from '../Icon';
 import { usePlaybackFollow } from '../PlaybackFollow';
 import { ChapterChips } from './ChapterChips';
+import { ChapterFind } from './ChapterFind';
 import { ChapterTag } from './ChapterTag';
 import { formatApproxDuration, type IncompleteLwodInfo } from './ChapterPanel';
 
@@ -63,19 +64,13 @@ export const ChapterList = memo(function ChapterList({ chapters, activeIdx, inco
 
   return (
     <div className="chapter-list">
-      <label className="chapter-find">
-        <Icon name="find" className="w-5 h-5" />
-        <input
-          type="text"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="Find a chapter"
-          aria-label="Find a chapter"
-        />
-      </label>
-
-      {subjects.length > 1 && (
-        <ChapterChips subjects={subjects} total={chapters.length} subject={subject} onChoose={setSubject} />
+      {subjects.length > 1 ? (
+        <div className="chapter-filters">
+          <ChapterFind value={filter} onChange={setFilter} />
+          <ChapterChips subjects={subjects} total={chapters.length} subject={subject} onChoose={setSubject} />
+        </div>
+      ) : (
+        <ChapterFind value={filter} onChange={setFilter} />
       )}
 
       <div {...scrollHandlers} className="chapter-rows dgg-scroll">
@@ -106,7 +101,7 @@ export const ChapterList = memo(function ChapterList({ chapters, activeIdx, inco
             </a>
           );
         })}
-        {shown.length === 0 && <p className="chapter-empty">No chapter matches.</p>}
+        {shown.length === 0 && <p className="chapter-empty">No chapter matches{subject && ` in ${subject}`}.</p>}
 
         {incompleteLwod && !filtering && (
           <div className="chapter-row chapter-unlogged">
