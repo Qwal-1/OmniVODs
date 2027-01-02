@@ -49,9 +49,6 @@
 [data-away='true'] .lid-edge {
   display: none;
 }
-[data-away='true'] + .lid-body .poll-widget {
-  margin-right: 48px;
-}
 .lid-show {
   position: absolute;
   z-index: 2;

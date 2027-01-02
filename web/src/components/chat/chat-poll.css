@@ -1,12 +1,16 @@
-/* Polls in the look of the chat panel, still laid out like the ones in DGG chat. */
+/* Polls in the look of the chat panel, still laid out like the ones in DGG chat.
+   A poll fills the width of chat and cuts the messages off with its lower edge. */
 html .poll-widget {
   --poll-muted: color-mix(in srgb, var(--menu-ink) 78%, transparent);
   --poll-track: color-mix(in srgb, var(--menu-ink) 8%, var(--lid-field));
   --poll-open: #c5525a;
   --poll-won: #2f8550;
-  margin: 8px;
-  padding: 11px 13px;
-  border-radius: 14px;
+  --poll-pad: 11px;
+  /* The text of a poll lines up with the messages. */
+  --poll-side: 10px;
+  margin: 0;
+  padding: var(--poll-pad) var(--poll-side);
+  border-radius: 0;
   background: var(--lid-surface);
   color: var(--menu-ink);
   box-shadow: none;
@@ -96,7 +100,7 @@ html.dark .poll-widget {
   --poll-won: #98dba6;
 }
 html .poll-widget[data-dense] {
-  padding: 9px 11px;
+  --poll-pad: 9px;
 
   .poll-header {
     margin-bottom: 7px;
@@ -120,8 +124,21 @@ html .poll-widget[data-dense] {
     margin-top: 8px;
   }
 }
-@media (max-width: 1023px) {
-  html .poll-widget {
-    margin: 6px;
+/* Below the chapter lid a poll also fills the space around chat, up to the lid. */
+.lid-chat .chat-surface > .poll-widget {
+  --poll-side: 16px;
+  margin: calc(var(--lid-depth) * -0.625) -6px 0;
+  max-height: calc(50% + var(--lid-depth) * 0.625);
+  /* The curve of the lid hangs over the top of the poll. */
+  padding-top: calc(var(--poll-pad) + var(--lid-depth) * 0.625);
+}
+/* Unpinned, the lid leaves its bookmark over the corner. Only the header makes room, and the options start below it. */
+[data-away='true'] + .lid-body .chat-surface > .poll-widget {
+  padding-top: var(--poll-pad);
+
+  .poll-header {
+    min-height: calc(58px - var(--poll-pad));
+    margin-bottom: 2px;
+    padding-right: 38px;
   }
 }

@@ -40,6 +40,18 @@ test('a running poll has the colours of the theme', async t => {
   assert.equal(await background(widget.locator('.poll-bar').first()), await themeColour(page, '--poll-open'));
 });
 
+test('a poll fills the width of chat and cuts the messages off without a gap', async t => {
+  const { page, widget } = await openWithPoll(t, { fromSec: 500, toSec: 700, options: ['Chess', 'Factorio'], votes: [120, 80] });
+  const gaps = () => widget.evaluate(el => {
+    const [poll, body, messages] = [el, el.closest('.lid-body'), el.nextElementSibling].map(item => item.getBoundingClientRect());
+    return [poll.top - body.top, poll.left - body.left, body.right - poll.right, messages.top - poll.bottom].map(Math.round);
+  });
+  for (const [width, height] of [[1280, 800], [390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    assert.deepEqual((await gaps()).map(Math.abs), [0, 0, 0, 0], `${width}x${height}`);
+  }
+});
+
 test('an ended poll marks every winner', async t => {
   const { page, widget } = await openWithPoll(t, { fromSec: 400, toSec: 590, options: ['Chess', 'Factorio', 'Nothing'], votes: [90, 90, 20] });
   await widget.getByText('Poll ended').waitFor();
@@ -75,8 +87,14 @@ test('the bookmark of an unpinned chapter covers neither a poll nor the chat set
   const { page, widget } = await openWithPoll(t, { fromSec: 590, toSec: 650, options: ['Chess', 'Factorio'], votes: [3, 1] });
   await page.getByRole('button', { name: 'Unpin chapter from chat' }).click();
   await page.waitForFunction(() => document.querySelector('.chapter-lid').offsetHeight === 0);
-  const poll = await widget.boundingBox();
-  assert.ok(poll.x + poll.width <= (await page.locator('.lid-ribbon').boundingBox()).x);
+  // The bookmark hangs over the corner of the poll, so everything in the poll has to stay clear of it.
+  const covered = await widget.evaluate(root => {
+    const overlaps = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+    const bookmark = ['.lid-ribbon', '.lid-show'].map(name => document.querySelector(name).getBoundingClientRect());
+    return [...root.querySelectorAll('.poll-meta, .poll-question, button, .poll-option, .poll-footer')]
+      .filter(el => bookmark.some(box => overlaps(el.getBoundingClientRect(), box))).map(el => el.className);
+  });
+  assert.deepEqual(covered, []);
   await page.getByRole('button', { name: 'Chapters (2)', exact: true }).click();
   await page.getByRole('button', { name: 'Chat settings', exact: true }).click();
   await page.getByRole('button', { name: 'Close chat settings' }).click({ timeout: 3000 });
