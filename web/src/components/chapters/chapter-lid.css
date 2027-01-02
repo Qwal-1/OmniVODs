@@ -24,7 +24,42 @@
   color: var(--menu-ink);
   background: var(--lid);
   cursor: pointer;
-  transition: background 200ms;
+  transition: background 200ms, padding 260ms cubic-bezier(0.3, 0.5, 0.2, 1);
+}
+.lid-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 260ms cubic-bezier(0.3, 0.5, 0.2, 1);
+}
+.lid-fold > div {
+  min-width: 0;
+  min-height: 0;
+}
+/* Unpinned, only the bookmark is left over the chat. */
+.chapter-lid[data-away='true'] {
+  padding-block: 0;
+}
+[data-away='true'] .lid-fold {
+  grid-template-rows: 0fr;
+}
+[data-away='true'] .lid-fold > div {
+  overflow: clip;
+}
+[data-away='true'] .lid-edge {
+  display: none;
+}
+[data-away='true'] + .lid-body .poll-widget {
+  margin-right: 48px;
+}
+.lid-show {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 4px;
+  width: 46px;
+  height: 58px;
+  border-radius: 8px;
+  cursor: pointer;
 }
 .lid-row {
   display: flex;
@@ -57,6 +92,26 @@
   display: flex;
   cursor: default;
   margin: 0 34px 0 auto;
+}
+.lid-pin svg {
+  transition: rotate 200ms;
+}
+.lid-pin[data-pinned='true'] path {
+  fill: currentColor;
+}
+.lid-pin[data-pinned='false'] svg {
+  rotate: 45deg;
+}
+/* In a very narrow chat, the category needs the room. */
+@media (min-width: 1024px) {
+  .lid-fold {
+    container-type: inline-size;
+  }
+  @container (width < 260px) {
+    .lid-buttons .lid-pin[data-pinned='true'] {
+      display: none;
+    }
+  }
 }
 .lid-buttons button {
   display: inline-flex;
@@ -376,18 +431,30 @@ a.chapter-row[aria-current] {
     padding-block: 6px 3px;
   }
 }
+/* A phone on its side has little height, so the name of the chapter gets one line. */
 @media (max-width: 1023px) and (orientation: landscape) {
   .chapter-lid {
-    padding: 4px 8px 1px 12px;
+    padding: 2px 8px 3px 12px;
   }
   .lid-row {
     gap: 6px;
   }
-  .lid-left {
-    display: none;
+  .lid-buttons button {
+    height: 28px;
+    padding: 0 4px;
+  }
+  .lid-title {
+    padding-block: 0;
+  }
+  .lid-name > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .chapter-lid,
+  .lid-fold,
   .lid-edge path,
   .lid-edge .lid-fill {
     transition: none;

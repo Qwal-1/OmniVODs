@@ -4,6 +4,12 @@ const solid = { fill: 'currentColor' } as const;
 
 /** One family of round, thick icons that sit well next to the eye. */
 const SHAPES = {
+  pin: (
+    <>
+      <path d="M12 16.5v5" />
+      <path d="M8.6 3h6.8M9.6 3v6.6L6 13.4v3.1h12v-3.1l-3.6-3.8V3" />
+    </>
+  ),
   play: <path d="M8 5.6v12.8L18.4 12z" {...solid} />,
   pause: <path d="M8.4 6v12M15.6 6v12" strokeWidth="4" />,
   back10: (

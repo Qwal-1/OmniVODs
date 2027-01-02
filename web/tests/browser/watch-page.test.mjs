@@ -265,6 +265,55 @@ test('a narrow chat hides the time left before it cuts the category, and no titl
   assert.ok(name.x + name.width <= (await page.locator('.lid-ribbon').boundingBox()).x);
 });
 
+test('the current chapter can be unpinned from chat, and always shows above the list', async t => {
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600');
+  const unpin = page.getByRole('button', { name: 'Unpin chapter from chat' });
+  const pin = page.getByRole('button', { name: 'Pin chapter above chat' });
+  const bookmark = page.getByRole('button', { name: 'Chapters (2)', exact: true });
+  const title = page.getByRole('button', { name: 'Chapters (2), now: Opening the budget' });
+  const search = page.getByPlaceholder('Find a chapter');
+  const height = expected => page.waitForFunction(
+    full => (document.querySelector('.chapter-lid').offsetHeight > 0) === full, expected);
+  await page.getByRole('button', { name: 'Chat settings' }).click();
+  await page.getByText('Chat Settings', { exact: true }).waitFor();
+  const spot = await unpin.boundingBox();
+  await unpin.click();
+  await height(false);
+  assert.equal(await page.getByText('Chat Settings', { exact: true }).count(), 0);
+  assert.ok(await title.evaluate(el => Boolean(el.closest('[inert]'))), 'nothing in the hidden bar can be reached');
+  await page.reload();
+  await bookmark.waitFor();
+  await height(false);
+  await bookmark.click();
+  await search.waitFor();
+  await page.waitForFunction(() => document.querySelector('.lid-fold').offsetHeight > 40);
+  const inList = await pin.boundingBox();
+  assert.ok(Math.abs(inList.x - spot.x) < 1 && Math.abs(inList.width - spot.width) < 1, 'the pin is in the same spot');
+  await title.click();
+  await height(false);
+  await bookmark.click();
+  await pin.click();
+  await unpin.click();
+  await pin.click();
+  assert.ok(await search.isVisible(), 'the pin leaves the list open');
+  await title.click();
+  await search.waitFor({ state: 'detached' });
+  await height(true);
+});
+
+test('on a phone held sideways the chapter name is one line, and the chat settings move chat', async t => {
+  const device = { viewport: { width: 802, height: 284 }, hasTouch: true, isMobile: true };
+  const { page } = await openApp(t, '/watch/youtube/video1?t=600', { device });
+  await page.locator('.lid-name > span').evaluate(el => { el.textContent = 'A very long name of a chapter that needs several lines'; });
+  assert.ok(await page.locator('.chapter-lid').evaluate(el => el.offsetHeight) <= 52);
+  const [name, buttons, ribbon] = await Promise.all(['.lid-name', '.lid-buttons', '.lid-ribbon'].map(s => page.locator(s).boundingBox()));
+  assert.ok(name.x + name.width <= ribbon.x && buttons.x + buttons.width <= ribbon.x);
+  assert.ok(await page.locator('.lid-left').evaluate(el => el.getBoundingClientRect().bottom <= el.parentElement.getBoundingClientRect().bottom + 1), 'the time left has room');
+  await page.getByRole('button', { name: 'Chat settings' }).click();
+  await page.getByRole('switch', { name: 'Chat on the left' }).click();
+  await page.waitForFunction(() => document.querySelector('.watch-side').getBoundingClientRect().x === 0);
+});
+
 test('the chapter lid is a calm curve at every size and can be straight', async t => {
   const { page } = await openApp(t, '/watch/youtube/video1?t=600');
   const edge = page.locator('.lid-edge');

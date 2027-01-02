@@ -71,6 +71,17 @@ test('nothing in a poll overlaps in a chat of 300px', async t => {
   }
 });
 
+test('the bookmark of an unpinned chapter covers neither a poll nor the chat settings', async t => {
+  const { page, widget } = await openWithPoll(t, { fromSec: 590, toSec: 650, options: ['Chess', 'Factorio'], votes: [3, 1] });
+  await page.getByRole('button', { name: 'Unpin chapter from chat' }).click();
+  await page.waitForFunction(() => document.querySelector('.chapter-lid').offsetHeight === 0);
+  const poll = await widget.boundingBox();
+  assert.ok(poll.x + poll.width <= (await page.locator('.lid-ribbon').boundingBox()).x);
+  await page.getByRole('button', { name: 'Chapters (2)', exact: true }).click();
+  await page.getByRole('button', { name: 'Chat settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Close chat settings' }).click({ timeout: 3000 });
+});
+
 test('the video shows through a poll in the floating TV chat, but not through its bars', async t => {
   const { widget } = await openWithPoll(t, { fromSec: 500, toSec: 700, options: ['Chess', 'Factorio'], votes: [120, 80], query: '&tv=1' });
   assert.equal(await widget.evaluate(el => el.closest('.tv-chat-overlay') !== null), true);

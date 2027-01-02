@@ -1354,6 +1354,28 @@ export function ChatReplay({
               </button>
             </label>
 
+            {/* Where the chapter bar has no room for its button. */}
+            {hideInternalSettingsButton && onToggleChatSide && (
+              <label className="hidden max-lg:landscape:flex items-center justify-between gap-2 cursor-pointer select-none">
+                <span className="text-zinc-700 dark:text-zinc-200">Chat on the left</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={chatSide === 'left'}
+                  onClick={onToggleChatSide}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                    chatSide === 'left' ? 'bg-go' : 'bg-zinc-300 dark:bg-zinc-700'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                      chatSide === 'left' ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </label>
+            )}
+
             {!isTvMode && (
               <>
                 <ChatSliderSetting

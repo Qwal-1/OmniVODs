@@ -149,13 +149,14 @@ export function WatchSidebar({
             setRightTab(listOpen ? 'chat' : 'chapters');
             setChatSettingsOpen(false);
           }}
+          onUnpin={() => setChatSettingsOpen(false)}
           onSeek={handleChapterSeek}
           buttons={
             <>
               <button
                 type="button"
                 onClick={toggleChatSide}
-                className="max-lg:portrait:!hidden"
+                className="max-lg:!hidden"
                 title={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
                 aria-label={chatSide === 'left' ? 'Move chat to right side' : 'Move chat to left side'}
               >

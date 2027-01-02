@@ -5,6 +5,7 @@ import { LEAVE, SLIDE, standsStill } from '../../lib/motion';
 import { Icon } from '../Icon';
 import { ChapterRibbon } from './ChapterRibbon';
 import { ChapterTag } from './ChapterTag';
+import { useChapterPinned } from './chapterPin';
 import { chapterStatus, type IncompleteLwodInfo } from './ChapterPanel';
 import './chapter-lid.css';
 
@@ -65,9 +66,10 @@ function useSlidingList(open: boolean, onShut: () => void) {
 
 /**
  * The current chapter as an eyelid over the chat. Opening it slides the lid down with all chapters on it.
+ * Unpinned, it only shows together with the list. Over the chat, only the bookmark is left.
  */
 export function ChapterLid({
-  chapters, activeIdx, currentTimeSec, durationSec, incompleteLwod, isLive, syncing, open, onToggle, onSeek, buttons, list, children,
+  chapters, activeIdx, currentTimeSec, durationSec, incompleteLwod, isLive, syncing, open, onToggle, onUnpin, onSeek, buttons, list, children,
 }: {
   chapters: Chapter[];
   activeIdx: number;
@@ -78,6 +80,7 @@ export function ChapterLid({
   syncing: boolean;
   open: boolean;
   onToggle: () => void;
+  onUnpin: () => void;
   onSeek: (sec: number) => void;
   /** Buttons that belong to the chat. */
   buttons: ReactNode;
@@ -96,6 +99,8 @@ export function ChapterLid({
     ? Math.min(1, Math.max(0, (currentTimeSec - current.startSec) / (endSec - current.startSec)))
     : 0;
   const empty = chapters.length === 0;
+  const [pinned, setPinned] = useChapterPinned();
+  const away = !pinned && !open;
   const title = current?.topic || current?.subject || 'Chapter';
   const incompleteNote = isLive
     ? 'LWOD in progress. Chapters refresh every 5 min.'
@@ -108,74 +113,93 @@ export function ChapterLid({
         data-tv-hide
         className="chapter-lid"
         data-open={open}
+        data-away={away}
         onClick={(e) => {
           if (!(e.target as Element).closest('.lid-buttons')) onToggle();
         }}
       >
-        <div className="lid-row">
-          {empty ? (
-            <button
-              type="button"
-              className="lid-empty"
-              aria-expanded={open}
-              title={open ? 'Back to chat' : 'Show all chapters'}
-            >
-              {syncing ? 'Looking for chapters…' : 'No chapters yet'}
-            </button>
-          ) : (
-            <span className="lid-about">
-              {current?.subject && <ChapterTag subject={current.subject} />}
-              {unlogged ? (
-                <span className="lid-left" title={incompleteNote}>{isLive ? 'In progress' : 'Unlogged'}</span>
-              ) : remainingSec !== null && (
-                <span className="lid-left" title="Time left in this chapter">
-                  {remainingSec < 60 ? `${remainingSec} s` : formatDuration(remainingSec)} left
+        <div className="lid-fold" inert={away}>
+          <div>
+            <div className="lid-row">
+              {empty ? (
+                <button
+                  type="button"
+                  className="lid-empty"
+                  aria-expanded={open}
+                  title={open ? 'Back to chat' : 'Show all chapters'}
+                >
+                  {syncing ? 'Looking for chapters…' : 'No chapters yet'}
+                </button>
+              ) : (
+                <span className="lid-about">
+                  {current?.subject && <ChapterTag subject={current.subject} />}
+                  {unlogged ? (
+                    <span className="lid-left" title={incompleteNote}>{isLive ? 'In progress' : 'Unlogged'}</span>
+                  ) : remainingSec !== null && (
+                    <span className="lid-left" title="Time left in this chapter">
+                      {remainingSec < 60 ? `${remainingSec} s` : formatDuration(remainingSec)} left
+                    </span>
+                  )}
                 </span>
               )}
-            </span>
-          )}
-          <span className="lid-buttons">
+              <span className="lid-buttons">
+                {!empty && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!prev}
+                      onClick={() => prev && onSeek(prev.startSec)}
+                      title={prev ? `Previous: ${prev.topic}` : 'No previous chapter'}
+                      aria-label="Previous chapter"
+                    >
+                      <Icon name="previous" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!next}
+                      onClick={() => next && onSeek(next.startSec)}
+                      title={next ? `Next: ${next.topic}` : 'No next chapter'}
+                      aria-label="Next chapter"
+                    >
+                      <Icon name="next" />
+                    </button>
+                  </>
+                )}
+                {buttons}
+                <button
+                  type="button"
+                  className="lid-pin"
+                  data-pinned={pinned}
+                  onClick={() => {
+                    setPinned(!pinned);
+                    if (pinned) onUnpin();
+                  }}
+                  title={pinned ? 'Unpin chapter from chat' : 'Pin chapter above chat'}
+                  aria-label={pinned ? 'Unpin chapter from chat' : 'Pin chapter above chat'}
+                >
+                  <Icon name="pin" />
+                </button>
+              </span>
+            </div>
             {!empty && (
-              <>
-                <button
-                  type="button"
-                  disabled={!prev}
-                  onClick={() => prev && onSeek(prev.startSec)}
-                  title={prev ? `Previous: ${prev.topic}` : 'No previous chapter'}
-                  aria-label="Previous chapter"
-                >
-                  <Icon name="previous" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!next}
-                  onClick={() => next && onSeek(next.startSec)}
-                  title={next ? `Next: ${next.topic}` : 'No next chapter'}
-                  aria-label="Next chapter"
-                >
-                  <Icon name="next" />
-                </button>
-              </>
+              <button
+                type="button"
+                className="lid-title"
+                aria-expanded={open}
+                aria-label={`Chapters (${chapters.length}), now: ${title}`}
+                title={open ? 'Back to chat' : 'Show all chapters'}
+              >
+                <RollingName id={current?.id} name={title} />
+              </button>
             )}
-            {buttons}
-          </span>
+          </div>
         </div>
-        {!empty && (
-          <button
-            type="button"
-            className="lid-title"
-            aria-expanded={open}
-            aria-label={`Chapters (${chapters.length}), now: ${title}`}
-            title={open ? 'Back to chat' : 'Show all chapters'}
-          >
-            <RollingName id={current?.id} name={title} />
-          </button>
-        )}
         <ChapterRibbon
           count={chapters.length}
           note={syncing ? 'Checking LWOD archive for chapters…' : incompleteLwod && incompleteNote}
           busy={syncing}
         />
+        {away && <button type="button" className="lid-show" title="Show all chapters" aria-label={`Chapters (${chapters.length})`} />}
         <svg viewBox="0 0 100 16" preserveAspectRatio="none" className="lid-edge" aria-hidden="true">
           <path className="lid-fill" d="M0 0Q50 32 100 0" />
           <path className="lid-track" d="M0 0Q50 32 100 0" />
